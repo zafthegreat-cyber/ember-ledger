@@ -39,7 +39,6 @@ html body .app[data-theme] :is(.auth-login-story-panel, .signed-out-auth-card) {
 }
 html body .app[data-theme] :is(.auth-login-scene-copy h2, .auth-login-promise strong) { color: var(--text-primary); }
 html body .app[data-theme] :is(.auth-login-scene-copy p, .auth-login-promise p) { color: var(--text-secondary); }
-html body .app[data-theme] .auth-login-promise { border-color: var(--border-subtle); }
 html body .app[data-theme] :is(.ops-button--primary, .primary-button, .command-board-v4-primary-action, .auth-form button[type="submit"]) {
   background: var(--action-primary) !important;
   color: var(--on-primary) !important;
@@ -759,10 +758,6 @@ html body .app.app-command-shell[data-theme] .settings-layout__detail-content :i
 }
 
 /* A44 (2026-10-31): surfaces that kept a cream gradient in dark mode. */
-.app.app-theme-dark.app-kidsprogram .web-command-sidebar,
-.app.app-theme-dark .web-command-sidebar {
-  background: var(--et-surface-2, var(--surface-primary));
-}
 .app.app-theme-dark.app-adminreview,
 .app.app-theme-dark .admin-view-mode,
 .app.app-theme-dark .admin-edit-mode,

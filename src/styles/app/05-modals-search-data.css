@@ -164,22 +164,6 @@ html body .app[data-theme]:has(.app-toast-viewport) :is(.app-confirmation-backdr
   padding: 0 18px;
 }
 
-.mobile-quick-add-fab {
-  right: 20px;
-  bottom: 96px;
-  width: 56px;
-  height: 56px;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(10px);
-}
-
-.mobile-quick-add-fab.is-visible {
-  opacity: 1;
-  pointer-events: auto;
-  transform: translateY(0);
-}
-
 .back-to-top-button {
   right: 20px;
   bottom: 158px;
@@ -210,41 +194,6 @@ html body .app[data-theme]:has(.app-toast-viewport) :is(.app-confirmation-backdr
   background: rgba(8, 24, 40, 0.95);
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.34);
   backdrop-filter: blur(16px);
-}
-
-.mobile-dock-item,
-.mobile-dock-add {
-  min-width: 0;
-  min-height: 54px;
-  display: grid;
-  place-items: center;
-  gap: 2px;
-  padding: 5px;
-  border: 1px solid transparent;
-  border-radius: 16px;
-  color: rgba(255, 244, 224, 0.78);
-  background: transparent;
-  box-shadow: none;
-}
-
-.mobile-dock-item b,
-.mobile-dock-add b {
-  color: currentColor;
-  font-size: 0.66rem;
-  line-height: 1;
-}
-
-.mobile-dock-item.active,
-.mobile-dock-add.active {
-  color: #f9c96d;
-  border-color: rgba(249, 201, 109, 0.48);
-  background: rgba(249, 201, 109, 0.12);
-}
-
-.mobile-dock-add .mobile-tab-icon {
-  color: #fff;
-  border-color: transparent;
-  background: linear-gradient(135deg, var(--et-ember), var(--et-gold));
 }
 
 /* Search, catalog, cards with images */

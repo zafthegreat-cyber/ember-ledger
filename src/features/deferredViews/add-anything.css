@@ -48,14 +48,6 @@ html body .app[data-theme] .flow-modal[data-flow="addActionSheet"] .add-anything
 html body .app[data-theme] .flow-modal[data-flow="addActionSheet"] .add-anything-option > small { grid-row: 2; font-size: 13px !important; font-weight: 400; line-height: 1.5 !important; }
 html body .app[data-theme] .flow-modal[data-flow="addActionSheet"] .add-anything-option > em { grid-row: 3; justify-self: start; margin-top: 4px; padding: 3px 8px; border: 1px solid var(--border-subtle); border-radius: 5px; background: var(--surface-secondary); color: var(--text-secondary); font: 500 11px/1.4 var(--font-ui); }
 html body .app[data-theme] .flow-modal[data-flow="addActionSheet"] .add-anything-option--locked:disabled { opacity: 1; cursor: not-allowed; }
-.flow-modal[data-flow="addActionSheet"] .scan-anything-unavailable { border: 1px solid var(--border-subtle); border-radius: 10px; }
-.flow-modal[data-flow="addActionSheet"] .scan-anything-unavailable > summary { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 12px; color: var(--text-primary); font: 600 14px/1.4 var(--font-ui); cursor: pointer; list-style: none; }
-.flow-modal[data-flow="addActionSheet"] .scan-anything-unavailable > summary::-webkit-details-marker { display: none; }
-.flow-modal[data-flow="addActionSheet"] .scan-anything-unavailable > summary > span { flex: 1; color: var(--text-secondary); font-size: 12px; font-weight: 400; text-align: right; }
-.flow-modal[data-flow="addActionSheet"] .scan-anything-unavailable > summary::after { content: ""; flex: 0 0 6px; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
-.flow-modal[data-flow="addActionSheet"] .scan-anything-unavailable[open] > summary::after { transform: rotate(225deg); }
-.flow-modal[data-flow="addActionSheet"] .scan-anything-coming-soon-grid { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0 6px 6px; }
-html body .app[data-theme] .flow-modal[data-flow="addActionSheet"] .scan-anything-coming-soon-grid > .add-anything-option:last-child { border-bottom: 0 !important; }
 
 /* Set progress after scanning several cards (Nov 19 2026). */
 .card-scan-set-progress { display: grid; gap: 10px; margin: 12px 0; }

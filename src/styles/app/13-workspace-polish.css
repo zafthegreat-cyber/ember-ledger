@@ -40,11 +40,6 @@ html body .app.app-signed-out .auth-login-story-panel {
 .app.app-signed-out .auth-login-scene { display: grid; align-content: start; gap: 36px; }
 html body .app.app-signed-out .auth-login-scene-copy h2 { max-width: 21ch; margin: 0 0 20px; color: inherit; font-family: var(--font-display, var(--font-ui)) !important; font-size: clamp(28px, 3vw, 38px); font-weight: 600; line-height: 1.15; letter-spacing: -.04em; text-wrap: balance; }
 .app.app-signed-out .auth-login-scene-copy p { margin: 0; color: var(--text-secondary); line-height: 1.7; }
-.app.app-signed-out .auth-login-promise-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
-.app.app-signed-out .auth-login-promise { min-width: 0; padding-top: 14px; border-top: 1px solid var(--border-subtle); }
-.app.app-signed-out .auth-login-promise strong { color: var(--text-primary); font: 500 11px/1.5 var(--font-mono, monospace); letter-spacing: .06em; text-transform: uppercase; }
-.app.app-signed-out .auth-login-promise p { color: var(--text-secondary); font-size: 13px; margin: 6px 0 0; }
-.app.app-signed-out .auth-login-promise-icon { display: none; }
 html body .app.app-signed-out .signed-out-auth-card {
   min-width: 0;
   margin: 0;
@@ -98,7 +93,6 @@ html body .app.app-signed-out .auth-link-stack .auth-preview-link { border-color
   html body .app.app-signed-out .restock-welcome-steps { display: none; }
   html body .app.app-signed-out .auth-login-scene-copy h2 { margin-bottom: 12px; font-size: 24px; }
   .app.app-signed-out .auth-name-grid { grid-template-columns: minmax(0, 1fr); }
-  .app.app-signed-out .auth-login-promise-grid { display: none; }
 }
 .app.app-command-shell {
   --radius-sm: 8px;
@@ -182,35 +176,6 @@ html body .app.app-command-shell button { box-shadow: none !important; text-shad
   background: var(--surface-primary);
 }
 .app.app-command-shell .ops-home-section .ops-section-header p { display: block; }
-.app.app-command-shell .ops-workspace-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  border: 0;
-}
-.app.app-command-shell .ops-workspace-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 18px; }
-.app.app-command-shell .ops-workspace-grid button {
-  display: grid;
-  align-content: start;
-  gap: 10px;
-  min-width: 0;
-  min-height: 140px;
-  padding: 20px;
-  border: 1px solid var(--border-subtle) !important;
-  border-radius: 12px;
-  background: var(--surface-primary) !important;
-  color: var(--text-primary) !important;
-  text-align: left;
-  cursor: pointer;
-}
-.app.app-command-shell .ops-workspace-grid button:hover {
-  border-color: var(--brand-primary) !important;
-  background: var(--surface-secondary) !important;
-}
-.app.app-command-shell .ops-workspace-grid strong { font-size: 16px; font-weight: 700; }
-.app.app-command-shell .ops-workspace-grid button > span { color: var(--text-secondary); font-size: 13px; font-weight: 400; line-height: 1.6; }
-.app.app-command-shell .ops-workspace-grid .ops-workspace-icon { font-size: 22px; color: var(--brand-primary); }
-.app.app-command-shell .ops-workspace-grid .ops-workspace-link { margin-top: 6px; font-size: 12px; font-weight: 650; color: var(--brand-primary); }
 .app.app-command-shell .ops-desktop-sidebar { border-right: 1px solid var(--border-subtle); box-shadow: none; }
 .app.app-command-shell .ops-desktop-sidebar button { border-radius: 8px; }
 /* Find and the older command boards share the same visual vocabulary. */
@@ -256,21 +221,9 @@ html body .app.app-command-shell .command-board-v4-plan-grid button span,
 html body .app.app-command-shell .command-board-v4-route-strip button span { font-size: 11px; line-height: 1.4; color: var(--text-primary); }
 html body .app.app-command-shell .command-board-v4-plan-grid button small { font-size: 11px; line-height: 1.4; color: var(--text-secondary); }
 html body .app.app-command-shell .command-board-v4-route-strip button.is-active { background: var(--surface-secondary) !important; border-bottom: 2px solid var(--brand-primary); }
-html body .app.app-command-shell .you-v4-quick-links button {
-  min-height: 116px;
-  padding: 16px;
-  border: 1px solid var(--border-subtle) !important;
-  background: var(--surface-primary) !important;
-  color: var(--text-primary) !important;
-}
-html body .app.app-command-shell .you-v4-quick-links button strong { color: var(--text-primary); font-size: 15px; }
-html body .app.app-command-shell .you-v4-quick-links button small,
-html body .app.app-command-shell .you-v4-profile-metrics small { color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
-html body .app.app-command-shell .you-v4-quick-links button > span { color: var(--brand-primary); font-size: 11px; }
 html body .app.app-command-shell .command-board-v4-hero-copy p,
 html body .app.app-command-shell .you-v4-panel-heading p,
 html body .app.app-command-shell .you-v4-profile-identity p { color: var(--text-secondary); font-size: 13px; line-height: 1.6; }
-html body .app.app-command-shell .you-v4-profile-metrics strong { font-size: 13px; }
 @media (max-width: 859px) {
   html body .app.app-command-shell .command-board-v4-plan-grid button {
     height: auto !important;
@@ -289,16 +242,11 @@ html body .app.app-command-shell .you-v4-profile-metrics strong { font-size: 13p
     font-size: 11px !important;
     line-height: 1.45 !important;
   }
-  .app.app-command-shell .ops-workspace-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .app.app-command-shell .ops-home-page { padding-top: 20px; }
   .app.app-command-shell .ops-home-section { padding: 18px; }
 }
 @media (max-width: 480px) {
   .app.app-command-shell .ops-page-header { gap: 14px; padding-bottom: 18px; }
   .app.app-command-shell .ops-home-section { padding: 16px; }
-  .app.app-command-shell .ops-workspace-grid { grid-template-columns: minmax(0, 1fr); }
-  .app.app-command-shell .ops-workspace-grid button { min-height: 0; grid-template-columns: 30px minmax(0, 1fr); gap: 4px 12px; padding: 16px; }
-  .app.app-command-shell .ops-workspace-grid .ops-workspace-icon { grid-row: span 3; }
-  .app.app-command-shell .ops-workspace-grid button > span:not(.ops-workspace-icon) { grid-column: 2; }
   .app.app-command-shell .ops-state { padding: 20px; }
 }

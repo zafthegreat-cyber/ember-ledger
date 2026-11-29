@@ -11,10 +11,6 @@ html:root body .app.app-command-shell[data-theme] :is(.ops-eyebrow, .persona-che
   font-weight: 600;
   font-size: 13.5px;
 }
-html:root body .app.app-command-shell[data-theme] .home-glance__stats strong {
-  font: 800 28px/1 var(--c3-font-body, "DM Sans", sans-serif);
-  letter-spacing: -.02em;
-}
 
 /* 2. Clearer active tab: a filled tab as well as the gold line. */
 html:root body .app.app-command-shell[data-theme="dark"] { --app-brand-selected: #2B2530; --app-brand-selected-ink: #F3D987; }
@@ -125,17 +121,6 @@ html:root body .app.app-command-shell[data-theme] .home-layout .ops-page-header 
 }
 
 /* ---------- Competitive features (Nov 17) ---------- */
-/* Home: collection value, the number other trackers open on. */
-html:root body .app.app-command-shell[data-theme] .home-glance .home-glance__value {
-  display: grid; gap: 2px; justify-items: start; width: 100%; padding: 16px 18px;
-  border: 1px solid var(--holo-edge) !important; border-radius: 14px !important;
-  background: var(--holo-panel), var(--c3-surface) !important;
-  color: var(--text-primary) !important; text-align: left; cursor: pointer;
-  box-shadow: var(--binder-card-shadow);
-}
-html:root body .app.app-command-shell[data-theme] .home-glance__value span { font-size: 13.5px; font-weight: 600; color: var(--text-secondary); }
-html:root body .app.app-command-shell[data-theme] .home-glance__value strong { font: 800 34px/1.1 var(--c3-font-body, "DM Sans", sans-serif); letter-spacing: -.03em; color: var(--c3-gold-ink, #E8C86B); font-variant-numeric: tabular-nums; }
-html:root body .app.app-command-shell[data-theme] .home-glance__value small { font-size: 13px; color: var(--text-secondary); }
 
 /* Restock map: followed state. */
 .restock-map-card__following { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--status-success, #24633D); color: var(--text-primary); font-weight: 700; font-size: 14px; }
@@ -156,6 +141,3 @@ html:root body .app.app-command-shell[data-theme] .home-glance__value small { fo
   html:root body .app.app-command-shell[data-theme] .collection-sets-controls > .collection-sets-tabs { gap: 0 12px; }
   html:root body .app.app-command-shell[data-theme] .collection-sets-tabs > button { font-size: 14px !important; }
 }
-/* Map store chips: quiet outline; only the selected one is filled. */
-html:root body .app .restock-map-card__legend button { background: transparent !important; color: var(--text-primary) !important; border: 1px solid var(--holo-edge) !important; }
-html:root body .app .restock-map-card__legend button[aria-pressed="true"] { background: var(--app-brand-selected, var(--c3-surface-secondary)) !important; border-color: var(--c3-gold, #D4AF37) !important; }

@@ -91,7 +91,6 @@
 /* Sections and fields */
 .multi-destination-flow .flow-form-section,
 .multi-destination-flow .wizard-review-section { display: grid; gap: 12px; min-width: 0; }
-.multi-destination-flow .add-item-step-heading { display: grid; gap: 4px; }
 .multi-destination-flow .flow-form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));

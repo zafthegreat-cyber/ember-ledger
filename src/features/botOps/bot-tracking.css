@@ -36,13 +36,6 @@
 .bot-tracking-field input::placeholder, .bot-tracking-field textarea::placeholder { color: var(--text-muted); }
 .bot-tracking-field :disabled { opacity: .72; cursor: not-allowed; }
 .bot-tracking-search { margin-bottom: 14px; }
-.bot-tracking-filter-details { border-top: 1px solid var(--border-subtle); }
-.bot-tracking-filter-details > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 0; color: var(--text-primary); cursor: pointer; font-size: .85rem; font-weight: 700; }
-.bot-tracking-filter-details > summary::after { content: "+"; margin-left: auto; font-size: 1.1rem; }
-.bot-tracking-filter-details[open] > summary::after { content: "−"; }
-.bot-tracking-filter-details[open] > summary { margin-bottom: 8px; }
-.bot-tracking-filter-count { padding: 3px 8px; border-radius: 20px; background: var(--surface-secondary); color: var(--text-secondary); font-size: .72rem; }
-.bot-tracking-clear { margin-top: 8px; }
 .bot-tracking-filter-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .bot-tracking-filter-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-top: 12px; }
 .bot-tracking-filter-options > label { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; color: var(--text-secondary); font-size: .82rem; cursor: pointer; }
@@ -73,7 +66,6 @@
 .bot-task-row__main strong { color: var(--text-primary); font-size: .9rem; line-height: 1.45; overflow-wrap: anywhere; }
 .bot-task-row small { color: var(--text-secondary); font-size: .76rem; line-height: 1.5; overflow-wrap: anywhere; }
 .bot-task-row__status { justify-items: end; text-align: right; }
-.bot-task-row__status .ops-status-badge { white-space: normal; }
 .bot-task-row .bot-task-row__attention { color: var(--status-warning); }
 .bot-tracking-browser .bot-tracking-card { box-shadow: none; border: 1px solid var(--border-subtle); padding: clamp(16px, 2vw, 24px); background: var(--surface-primary); }
 .bot-tracking-browser .bot-tracking-card .bot-tracking-heading { flex-direction: column; }

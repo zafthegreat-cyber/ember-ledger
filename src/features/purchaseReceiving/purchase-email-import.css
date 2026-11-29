@@ -39,7 +39,6 @@
 .purchase-email-item-summary strong { color: var(--text-primary); }
 .purchase-email-item-summary span { font-size: .8rem; color: var(--text-secondary); }
 .purchase-email-import .purchase-order-toolbar { margin-bottom: 0; }
-.purchase-email-import .purchase-order-toolbar .ops-search-field { margin: 0; }
 .purchase-email-import .purchase-email-results .ops-record-browser__detail-pane { min-width: 0; }
 .purchase-email-import .purchase-email-results .purchase-email-receipt { border: 0; border-radius: 0; padding: 0; }
 .purchase-email-review { padding-top: 4px; }
