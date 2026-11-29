@@ -554,6 +554,7 @@ import { ExperiencePresentationContext } from "./utils/experiencePresentationCon
 import { AdminPlanPreviewControls, ExperiencePreferences } from "./components/ExperienceControls.jsx";
 import { APP_SETUP_PAGE_GROUPS, appSetupOptionAllowed, applyAppSetupRecommendation, buildAppSetupRecommendations, buildRecommendedAppPreferences, dismissAppSetupRecommendation, normalizeAppPersonalizationPreferences, sanitizeAppSetupVisibleKeys } from "./utils/appPersonalizationUtils";
 import { PURCHASER_NAME_MAX_LENGTH, CATEGORIES, VAULT_STATUS_OPTIONS, VAULT_CONDITIONS, FORGE_PHYSICAL_LOCATION_OPTIONS, ITEM_COMPARE_TYPES, normalizeItemCompareType, normalizeVaultStatus, vaultStatusLabel, isWishlistLikeVaultItem, hasValue, money, normalizeSearchText, catalogClassificationText, isCatalogCodeCardLike, catalogSourceSuggestsSealed, catalogNameSuggestsSealedProduct, isInventorySealedProduct, isInventoryCardProduct, detectCollectorItemVisualType, collectorVisualTypeLabel, vaultItemDisplayImage, MASTER_CARD_VARIANT_LABELS, inferMasterCardVariantType, vaultItemTypeLabel, vaultItemSetLabel, vaultCardNumberLabel, vaultVariantLabel, vaultItemLocationLabel, firstKnownVaultNumber, vaultItemLastUpdatedLabel, catalogHasStrongCardIndicators, classifyCatalogItem, getCatalogDisplayKind, toNumber, getCatalogImage, getImageSourceLabel, shortDate, forgePhysicalLocationLabel, PERSON_TYPE_OPTIONS, INFO_TOOLTIP_COPY, friendlyInventoryLabel, itemPurchaserName, itemPurchaserKey, summarizeBreakdownRows, inventoryGroupEntries, inventoryEntryLabel, statusClass, sealedProductFrameMeta, collectorShowcaseInitials, isCatalogCardProduct, GRADE_ASSIST_LOCAL_STORAGE_KEY } from "./features/vault/vaultItemHelpers.jsx";
+import { editCatalogRow, markLocalCatalogSeedRows, replaceUneditedSeedCopies, shouldPersistLocalCatalogProduct } from "./utils/catalogSeedRows.mjs";
 import { MarketPriceHistoryPanel, PremiumCardImage, MasterVariantRail, MasterCardFamilyNote, InfoTooltip, Field, PurchaserSelect, DetailItem, CollectorShowcaseCard, CollectorFlipDetailCard, LazyToolBoundary, ForgeItemDetail, VaultSetCardRow, VaultGroupedCardDetail, VaultItemDetail, CompactInventoryCard, VaultEditForm, InventoryForm, ListPanel, ReportList, ActionReport } from "./features/vault/VaultPanels.jsx";
 
 const HEARTH_FOUNDATION_TRUST_MESSAGE = "We help families collect fairly without exposing harmful restock patterns.";
@@ -608,7 +609,6 @@ const WorkspaceHomePage = lazy(() => import("./features/workspaces/WorkspaceHome
 const CollectionWorkspace = lazy(() => import("./pages/EverydayWorkspaces").then((module) => ({ default: module.CollectionWorkspace })));
 const BusinessWorkspace = lazy(() => import("./pages/EverydayWorkspaces").then((module) => ({ default: module.BusinessWorkspace })));
 
-const LOCAL_CATALOG_SEED_SOURCE = "local_catalog_seed";
 const EMPTY_CATALOG_IMPORT_STATUS = {
   source: "supabase",
   totalCards: 0,
@@ -802,14 +802,10 @@ async function loadScoutRestockIntelOnDemand() {
   return scoutRestockIntelBundlePromise;
 }
 
+// Built-in rows are tagged here (localCatalogSeed: true) and never saved to a
+// person's local data; see src/utils/catalogSeedRows.mjs.
 function normalizeLocalCatalogSeedProducts(products = []) {
-  return Array.isArray(products)
-    ? products.map((product) => ({
-      ...product,
-      sourceType: product.sourceType || LOCAL_CATALOG_SEED_SOURCE,
-      source: product.source || LOCAL_CATALOG_SEED_SOURCE,
-    }))
-    : [];
+  return markLocalCatalogSeedRows(products);
 }
 
 function catalogProductMergeKey(product = {}) {
@@ -3916,14 +3912,6 @@ function normalizeTidepoolCircleEntry(entry = {}) {
     verificationClaim: "not_verified",
     invitationStatus: "not_sent",
   };
-}
-
-function shouldPersistLocalCatalogProduct(product = {}) {
-  const sourceType = String(product.sourceType || product.source_type || product.source || "").toLowerCase();
-  if (!sourceType) return false;
-  if (sourceType === "supabase" || sourceType === LOCAL_CATALOG_SEED_SOURCE || sourceType === "local_catalog_seed") return false;
-  if (/tcgcsv|generated|recovery|official_release|pokemon_tcg_api/.test(sourceType)) return false;
-  return /manual|user|admin|custom|suggest|approved|phase2|smoke/.test(sourceType);
 }
 
 function getDefaultImageSource(item = {}) {
@@ -15699,7 +15687,8 @@ export default function App() {
         localCatalogSeedProductsRef.current = seededProducts;
         setLocalCatalogSeedProducts(seededProducts);
         setLocalCatalogProductUpcs(Array.isArray(catalogData.POKEMON_PRODUCT_UPCS) ? catalogData.POKEMON_PRODUCT_UPCS : []);
-        setCatalogProducts((current) => mergeCatalogProductLists(current, seededProducts));
+        // Copies of built-in rows saved by older versions, with no edits of their own, give way to the tagged row.
+        setCatalogProducts((current) => mergeCatalogProductLists(replaceUneditedSeedCopies(current, seededProducts), seededProducts));
         localCatalogSeedStatusRef.current = "ready";
         setLocalCatalogSeedStatus("ready");
         return seededProducts;
@@ -23492,6 +23481,8 @@ function mapCatalog(row) {
 
   return {
     id: row.id,
+    // A built-in row stays built-in after search mapping, so it is never saved.
+    ...(row.localCatalogSeed === true ? { localCatalogSeed: true } : {}),
     catalogType,
     catalogDisplayKind,
     classificationConflict: catalogHasClassificationConflict(classificationProbe),
@@ -36108,7 +36099,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     }
 
     if (BETA_LOCAL_MODE || !isSupabaseConfigured || !supabase) {
-      setCatalogProducts((current) => current.map((item) => String(item.id) === String(product.id) ? { ...item, ...nextProduct } : item));
+      setCatalogProducts((current) => current.map((item) => String(item.id) === String(product.id) ? editCatalogRow(item, nextProduct) : item));
       setCatalogDetailExtras((current) => ({
         ...current,
         [product.id]: {
@@ -36139,7 +36130,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       admin_user_id: user?.id || null,
     });
 
-    setCatalogProducts((current) => current.map((item) => String(item.id) === String(product.id) ? { ...item, ...nextProduct } : item));
+    setCatalogProducts((current) => current.map((item) => String(item.id) === String(product.id) ? editCatalogRow(item, nextProduct) : item));
     setCatalogDetailExtras((current) => ({
       ...current,
       [product.id]: {
@@ -36770,7 +36761,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     setCatalogProducts((current) =>
       current.map((product) =>
         String(product.id) === String(productId)
-          ? { ...product, ...updates, imageLastUpdated: new Date().toISOString(), lastUpdated: new Date().toISOString() }
+          ? editCatalogRow(product, { ...updates, imageLastUpdated: new Date().toISOString(), lastUpdated: new Date().toISOString() })
           : product
       )
     );
@@ -38236,22 +38227,21 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
 
     if (suggestion.targetTable === "catalog_items" || suggestion.targetTable === "product_catalog") {
       if (suggestion.suggestionType === SUGGESTION_TYPES.ADD_MISSING_CATALOG_PRODUCT) {
-        const approvedProduct = {
-          ...submitted,
+        const approvedProduct = editCatalogRow(submitted, {
           id: submitted.id || makeId("catalog"),
           sourceType: "approved_user_suggestion",
           lastUpdated: now,
-        };
+        });
         setCatalogProducts((current) =>
           current.some((product) => String(product.id) === String(approvedProduct.id))
-            ? current.map((product) => (String(product.id) === String(approvedProduct.id) ? { ...product, ...approvedProduct } : product))
+            ? current.map((product) => (String(product.id) === String(approvedProduct.id) ? editCatalogRow(product, approvedProduct) : product))
             : [approvedProduct, ...current]
         );
       } else if (suggestion.targetRecordId) {
         setCatalogProducts((current) =>
           current.map((product) =>
             String(product.id) === String(suggestion.targetRecordId)
-              ? { ...product, ...submitted, lastUpdated: now }
+              ? editCatalogRow(product, { ...submitted, lastUpdated: now })
               : product
           )
         );
@@ -38277,15 +38267,14 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
             seen.add(key);
             return true;
           });
-          return {
-            ...product,
+          return editCatalogRow(product, {
             identifiers,
             upc: submitted.upc || product.upc,
             barcode: submitted.upc || product.barcode,
             msrpPrice: submitted.msrpPrice || product.msrpPrice,
             msrpSource: submitted.msrpPrice ? "approved_user_suggestion" : product.msrpSource,
             updatedAt: now,
-          };
+          });
         })
       );
     }
@@ -38312,7 +38301,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                   },
                 ]
               : product.variants || [];
-          return { ...product, variants, variantNames: variants.map((variant) => variant.variantName).filter(Boolean).join(", "), updatedAt: now };
+          return editCatalogRow(product, { variants, variantNames: variants.map((variant) => variant.variantName).filter(Boolean).join(", "), updatedAt: now });
         })
       );
     }
@@ -38321,8 +38310,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       setCatalogProducts((current) =>
         current.map((product) =>
           String(product.id) === String(suggestion.targetRecordId)
-            ? {
-                ...product,
+            ? editCatalogRow(product, {
                 marketPrice: Number(submitted.marketPrice || submitted.currentMarketPrice || product.marketPrice || 0),
                 lowPrice: Number(submitted.lowPrice || product.lowPrice || 0),
                 midPrice: Number(submitted.midPrice || submitted.marketPrice || product.midPrice || 0),
@@ -38330,7 +38318,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 marketSource: submitted.source || product.marketSource || "approved_user_suggestion",
                 marketStatus: "manual",
                 updatedAt: now,
-              }
+              })
             : product
         )
       );
@@ -47596,7 +47584,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
 
   return (
     <ExperiencePresentationContext.Provider value={{ ...experiencePresentation, showFamilyTools: showFamilyExperience, showCommunityTools: showCommunityExperience }}>
-    <AppShell className={`app app-command-shell app-${String(activeMainTab || activeTab || "home").toLowerCase()} ${roleModeClass}${activeTab === "market" ? " app-market" : ""} app-adaptive-${adaptiveUiState.mode} app-header-${headerMode} app-theme-${resolvedAppTheme}${guestPreviewActive ? " guest-preview-mode" : ""}${adminViewingAsAdmin ? " admin-view-mode" : ""}${adminEditModeActive ? " admin-edit-mode" : ""}`} data-theme={resolvedAppTheme} data-role-mode={activeRoleMode}>
+    <AppShell className={`app app-command-shell app-${String(activeMainTab || activeTab || "home").toLowerCase()} ${roleModeClass}${activeTab === "market" ? " app-market" : ""} app-adaptive-${adaptiveUiState.mode} app-header-${headerMode} app-theme-${resolvedAppTheme}${guestPreviewActive ? " guest-preview-mode" : ""}${adminViewingAsAdmin ? " admin-view-mode" : ""}${adminEditModeActive ? " admin-edit-mode" : ""}`} data-theme={resolvedAppTheme} data-role-mode={activeRoleMode} data-catalog-seed={localCatalogSeedStatus}>
     <header className={`header app-shell-header app-shell-header--${headerMode}`}>
   <h1
     onClick={() => {

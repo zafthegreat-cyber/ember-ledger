@@ -50,7 +50,8 @@ async function warmCatalog(page) {
   await page.getByRole("button", { name: "Open global Add menu", exact: true }).filter({ visible: true }).first().click();
   await expect.poll(() => page.evaluate(() => {
     const catalog = JSON.parse(localStorage.getItem("et-tcg-beta-data")).catalogProducts;
-    return Boolean(catalog.find(row => row.id === "phone-preserved-price" && row.marketValue === 37.25) && catalog.find(row => row.id === "sealed-pokemon-booster-box-assorted"));
+    // Built-in catalog rows are never saved (Nov 29 2026); the app shell says when they are loaded.
+    return Boolean(catalog.find(row => row.id === "phone-preserved-price" && row.marketValue === 37.25) && document.querySelector('[data-catalog-seed="ready"]'));
   }), { timeout: 30000 }).toBe(true);
   await page.keyboard.press("Escape");
   await expect(page.locator('.flow-modal[data-flow="addActionSheet"]')).toHaveCount(0);
