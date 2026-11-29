@@ -1,19 +1,6 @@
 export const EMBER_ASSIST_THREAD_STORAGE_KEY = "et-ember-assist-thread";
 export const EMBER_ASSIST_CATEGORY = "ember_assist_admin_message";
 
-export const EMBER_ASSIST_VOICE = {
-  name: "Business Assistant",
-  stance: "founder-guided app helper",
-  doesNotClaimToBeFounder: true,
-  values: [
-    "bring Pokemon back to kids",
-    "fair collecting",
-    "community trust",
-    "clean business records",
-    "practical help for parents, collectors, and sellers",
-  ],
-};
-
 export const EMBER_ASSIST_ESCALATION_CATEGORIES = [
   "App bug",
   "Missing product/catalog issue",

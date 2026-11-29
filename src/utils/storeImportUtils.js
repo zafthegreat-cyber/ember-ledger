@@ -217,8 +217,6 @@ export function inferStoreRegion(store = {}) {
   return inferStoreRegionForState({ ...store, region }, stateCode);
 }
 
-export const inferVirginiaRegion = inferStoreRegion;
-
 export function makeStoreId(store = {}) {
   return `store-${String(`${store.retailerStoreId || store.storeNumber || ""}-${store.chain || store.retailer || ""}-${store.address || ""}-${store.zipCode || store.zip || store.city || ""}`)
     .toLowerCase()
@@ -358,59 +356,3 @@ export function dedupeStoresByChainAddress(stores = []) {
   return [...byKey.values()];
 }
 
-function parseCsvRows(csvText = "") {
-  const rows = [];
-  let cell = "";
-  let row = [];
-  let quoted = false;
-  const text = String(csvText || "");
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index];
-    const next = text[index + 1];
-    if (char === '"' && quoted && next === '"') {
-      cell += '"';
-      index += 1;
-    } else if (char === '"') {
-      quoted = !quoted;
-    } else if (char === "," && !quoted) {
-      row.push(cell);
-      cell = "";
-    } else if ((char === "\n" || char === "\r") && !quoted) {
-      if (char === "\r" && next === "\n") index += 1;
-      row.push(cell);
-      if (row.some((value) => String(value).trim())) rows.push(row);
-      row = [];
-      cell = "";
-    } else {
-      cell += char;
-    }
-  }
-  row.push(cell);
-  if (row.some((value) => String(value).trim())) rows.push(row);
-  return rows;
-}
-
-export function parseStoreCsv(csvText = "") {
-  const rows = parseCsvRows(csvText);
-  if (!rows.length) return [];
-  const headers = rows[0].map((header) => header.trim());
-  return rows.slice(1).map((cells) =>
-    Object.fromEntries(headers.map((header, index) => [header, String(cells[index] || "").trim()]))
-  );
-}
-
-export function flagStoreImportIssues(stores = []) {
-  const seen = new Map();
-  const issues = [];
-  stores.forEach((store) => {
-    const normalized = normalizeImportedStore(store);
-    const key = `${normalized.retailerStoreId || normalized.storeNumber || ""}|${normalized.chain}|${normalized.address}|${normalized.zip}`.toLowerCase();
-    if (!normalized.address || !normalized.zip) issues.push({ type: "missing_address_or_zip", store: normalized });
-    if (!normalized.region || normalized.region === getStoreDirectoryState(normalized.state)?.otherRegion) issues.push({ type: "missing_or_uncertain_region", store: normalized });
-    if (!normalized.source) issues.push({ type: "missing_source", store: normalized });
-    if (!normalized.pokemonStockLikelihood || normalized.pokemonStockLikelihood === "unknown") issues.push({ type: "unknown_pokemon_stock_likelihood", store: normalized });
-    if (seen.has(key)) issues.push({ type: "possible_duplicate", store: normalized, duplicateOf: seen.get(key) });
-    seen.set(key, normalized);
-  });
-  return issues;
-}

@@ -173,10 +173,6 @@ export function StatCard({ stat }: { stat: Stat }) {
   );
 }
 
-export function StatPill({ label }: { label: string }) {
-  return <span className="ets-stat-pill">{label}</span>;
-}
-
 export function ActionTile({ item }: { item: ActionItem }) {
   return (
     <button className={`ets-action-tile ets-item-${item.accent || "more"}`} type="button">
@@ -202,25 +198,6 @@ export function IconButton({ label, icon }: { label: string; icon: string }) {
   return <button className="ets-icon-button" type="button" aria-label={label}><Icon name={icon} /></button>;
 }
 
-export function SearchBar({ placeholder }: { placeholder: string }) {
-  return (
-    <label className="ets-search-field">
-      <span className="sr-only">Search</span>
-      <input type="search" placeholder={placeholder} />
-    </label>
-  );
-}
-
-export function SegmentedTabs({ tabs }: { tabs: string[] }) {
-  return (
-    <div className="ets-chip-row" role="tablist" aria-label="Screen filters">
-      {tabs.map((tab, index) => (
-        <button className={index === 0 ? "active" : ""} type="button" role="tab" aria-selected={index === 0} key={tab}>{tab}</button>
-      ))}
-    </div>
-  );
-}
-
 export function PageTabs({ tabs, active }: { tabs: string[]; active?: string }) {
   return (
     <div className="ets-chip-row" role="tablist" aria-label="Page sections">
@@ -242,43 +219,7 @@ export function ConfidenceRing({ value }: { value: string }) {
   return <span className="ets-confidence-ring">{value}</span>;
 }
 
-export function RestockReportCard({ item }: { item: ActionItem }) {
-  return <ActionTile item={item} />;
-}
-
 export function ProductCard({ item }: { item: ActionItem }) {
-  return <ActionTile item={item} />;
-}
-
-export function CollectionItemCard({ item }: { item: ActionItem }) {
-  return <ActionTile item={item} />;
-}
-
-export function DeckCard({ item }: { item: ActionItem }) {
-  return <ActionTile item={item} />;
-}
-
-export function TradeBalanceCard({ item }: { item: ActionItem }) {
-  return <ActionTile item={item} />;
-}
-
-export function PriceTrendCard({ item }: { item: ActionItem }) {
-  return <ActionTile item={item} />;
-}
-
-export function EventCard({ item }: { item: ActionItem }) {
-  return <ActionTile item={item} />;
-}
-
-export function DonationCard({ item }: { item: ActionItem }) {
-  return <ActionTile item={item} />;
-}
-
-export function CommunityPostCard({ item }: { item: ActionItem }) {
-  return <ActionTile item={item} />;
-}
-
-export function AssistantActionCard({ item }: { item: ActionItem }) {
   return <ActionTile item={item} />;
 }
 
@@ -382,100 +323,3 @@ export function OriginalMascot() {
 
 type LiveTone = "hearth" | "scout" | "vault" | "market" | "forge" | "spark" | "assist" | "more";
 
-export function LiveEmberPanel({
-  children,
-  className = "",
-  tone = "hearth",
-  ariaLabel,
-}: {
-  children: ReactNode;
-  className?: string;
-  tone?: LiveTone;
-  ariaLabel?: string;
-}) {
-  return (
-    <section className={`et-live-panel et-live-tone-${tone} ${className}`.trim()} aria-label={ariaLabel}>
-      {children}
-    </section>
-  );
-}
-
-export function LiveEmberStatCard({
-  label,
-  value,
-  detail,
-  tone = "hearth",
-  onClick,
-}: {
-  label: string;
-  value: string | number;
-  detail?: string;
-  tone?: LiveTone;
-  onClick?: () => void;
-}) {
-  const contents = (
-    <>
-      <span>{label}</span>
-      <strong>{value}</strong>
-      {detail ? <small>{detail}</small> : null}
-    </>
-  );
-
-  if (onClick) {
-    return (
-      <button type="button" className={`et-live-stat et-live-tone-${tone}`} onClick={onClick}>
-        {contents}
-      </button>
-    );
-  }
-
-  return <div className={`et-live-stat et-live-tone-${tone}`}>{contents}</div>;
-}
-
-export function LiveEmberActionCard({
-  title,
-  detail,
-  meta,
-  icon = "shield",
-  tone = "hearth",
-  onClick,
-  cta,
-}: {
-  title: string;
-  detail?: string;
-  meta?: string;
-  icon?: string;
-  tone?: LiveTone;
-  onClick?: () => void;
-  cta?: string;
-}) {
-  const content = (
-    <>
-      <span className="et-live-action-icon" aria-hidden="true"><Icon name={icon} /></span>
-      <span className="et-live-action-copy">
-        <strong>{title}</strong>
-        {detail ? <small>{detail}</small> : null}
-      </span>
-      {meta || cta ? <b>{cta || meta}</b> : null}
-    </>
-  );
-
-  if (onClick) {
-    return (
-      <button type="button" className={`et-live-action et-live-tone-${tone}`} onClick={onClick}>
-        {content}
-      </button>
-    );
-  }
-
-  return <div className={`et-live-action et-live-tone-${tone}`}>{content}</div>;
-}
-
-export function LiveEmberTrustNote({ message }: { message: string }) {
-  return (
-    <aside className="et-live-trust-note">
-      <span aria-hidden="true"><Icon name="shield" /></span>
-      <strong>{message}</strong>
-    </aside>
-  );
-}

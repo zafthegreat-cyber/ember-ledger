@@ -72,10 +72,6 @@ function validValidation(preference) {
   });
 }
 
-export function isPublicProductWorkspace(value) {
-  return normalizeWorkspaceId(value) !== "";
-}
-
 /**
  * Validates the exact serialized preference contract. This intentionally
  * never accepts Owner Center, entitlement, role, or session information. Bot

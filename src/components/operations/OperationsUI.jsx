@@ -240,8 +240,6 @@ export function Dialog({ open, title, description = "", children, actions = null
 
 export function Toast({ children, tone = "info" }) { return <div className={cx("ops-toast", `ops-toast--${tone}`)} role="status" aria-live="polite">{children}</div>; }
 
-export function MobileRecordList({ children, label = "Records" }) { return <div className="ops-mobile-record-list" aria-label={label}>{children}</div>; }
-
 export function DesktopDataTable({ columns = [], rows = [], rowKey = "id", caption = "Records" }) {
   return <div className="ops-table-wrap"><table><caption className="sr-only">{caption}</caption><thead><tr>{columns.map((column) => <th key={column.key} scope="col">{column.label}</th>)}</tr></thead><tbody>{rows.map((row) => <tr key={row[rowKey]}>{columns.map((column) => <td key={column.key} data-label={column.label}>{column.render ? column.render(row) : row[column.key]}</td>)}</tr>)}</tbody></table></div>;
 }

@@ -1,6 +1,4 @@
 import { useState } from "react";
-import { PortfolioItemGrid } from "./CollectionPortfolioViews.jsx";
-import { getPortfolioItemValuation } from "../utils/collectionPortfolio.mjs";
 import "./collection-sets.css";
 
 const EMPTY_ROWS = Object.freeze([]);
@@ -81,8 +79,3 @@ function setCollectionSummary(row) {
   return parts.join(" · ") || `${row.itemCount} saved record${row.itemCount === 1 ? "" : "s"}`;
 }
 
-function itemValue(item) { return getPortfolioItemValuation(item).value; }
-
-export function CollectionSetItems({ items = EMPTY_ROWS, onOpenItem, resolveItemImage, showValues = true }) {
-  return <div className="collection-sets-items"><PortfolioItemGrid items={items} onOpen={onOpenItem} resolveItemImage={resolveItemImage} valueForItem={itemValue} hidden={!showValues} mode="grid" /></div>;
-}

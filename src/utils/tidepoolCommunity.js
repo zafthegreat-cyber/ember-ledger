@@ -57,7 +57,6 @@ export function tidepoolPendingReviewCopy(post = {}) {
     ? `Held for a closer look (${post.safetyReviewReason || post.flagReason || "safety check"}). ${TIDEPOOL_REVIEW_EXPECTATION}`
     : `Saved on this device: it passed the automatic safety check. ${TIDEPOOL_REVIEW_EXPECTATION}`;
 }
-export const TIDEPOOL_PUBLIC_POST_STATUS = "Published";
 
 const CATEGORY_ALIASES = new Map([
   ["general_post", "Community Update"],

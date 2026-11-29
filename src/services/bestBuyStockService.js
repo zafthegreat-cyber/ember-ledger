@@ -48,16 +48,6 @@ export function checkBestBuyOnlineAvailability(sku, products = []) {
   return product ? normalizeBestBuyStockResult(product) : normalizeBestBuyStockResult({ bestBuySku: sku, productName: "Unknown Best Buy item", sourceStatus: BEST_BUY_SOURCE_STATUS.UNKNOWN });
 }
 
-export function checkBestBuyStoreAvailability(sku, zipOrStoreId, products = []) {
-  const product = checkBestBuyOnlineAvailability(sku, products);
-  return {
-    ...product,
-    zipChecked: zipOrStoreId || product.zipChecked,
-    storeAvailability: product.storeAvailability || "Check Store",
-    stockStatus: statusFromAvailability(product),
-  };
-}
-
 export function normalizeBestBuyStockResult(result = {}) {
   const checkedAt = result.lastChecked || nowIso();
   return {
@@ -264,25 +254,6 @@ export function pullBestBuyStockData({ query = "pokemon", zip = "", products = [
       storeMatchReason: storeMatch.reason,
     };
   });
-}
-
-export function syncBestBuyPokemonProducts(options = {}) {
-  return pullBestBuyStockData({ ...options, query: options.query || "pokemon" });
-}
-
-export function syncBestBuyAvailabilityForWatchlist(watchlist = [], options = {}) {
-  const names = watchlist.map((item) => item.name || item.productName).filter(Boolean);
-  return names.length
-    ? names.flatMap((name) => pullBestBuyStockData({ ...options, query: name }))
-    : pullBestBuyStockData(options);
-}
-
-export function syncBestBuyAvailabilityForNearbyStores(options = {}) {
-  return pullBestBuyStockData(options);
-}
-
-export function syncBestBuyAvailabilityForFavoriteStores(options = {}) {
-  return pullBestBuyStockData(options).filter((result) => result.favoriteStore || result.matchedStoreId || /pickup|limited/i.test(result.stockStatus));
 }
 
 export function generateNightlyBestBuyStockReport({ results = [], history = [], settings = {} } = {}) {

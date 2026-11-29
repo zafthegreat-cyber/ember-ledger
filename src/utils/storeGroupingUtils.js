@@ -47,6 +47,3 @@ export function normalizeStoreGroup(store = {}) {
   return { ...store, storeGroup: getStoreGroup(store) };
 }
 
-export function sortStoresByDisplayName(a, b) {
-  return String(a.nickname || a.name || "").localeCompare(String(b.nickname || b.name || ""));
-}

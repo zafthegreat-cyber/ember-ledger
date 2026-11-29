@@ -1,5 +1,5 @@
 import { MARKET_STATUS, MARKET_STATUS_LABELS } from "../data/marketSources";
-import { matchExternalCardId, matchExternalProductId, syncPokemonTcgPrices, syncTcgCsvProductPrices } from "./catalogSyncService";
+import { syncPokemonTcgPrices, syncTcgCsvProductPrices } from "./catalogSyncService";
 import { getCachedPricesForItem, normalizeMarketPrice, updateCachedMarketPrice } from "./priceCacheService";
 
 export function calculateMarketConfidence(item = {}, price = {}) {
@@ -62,27 +62,6 @@ export function getBestAvailableMarketPrice(item = {}, cache = { prices: [] }) {
     statusLabel: MARKET_STATUS_LABELS[best.marketStatus] || "Unknown",
     confidence,
   };
-}
-
-export function getMarketPriceForCatalogItem(catalogItemId, catalog = [], cache = { prices: [] }) {
-  const item = catalog.find((entry) => String(entry.id) === String(catalogItemId));
-  return item ? getBestAvailableMarketPrice(item, cache) : null;
-}
-
-export function getMarketPriceForCard(cardId, catalog = [], cache = { prices: [] }) {
-  const item = catalog.find((entry) => String(entry.id) === String(cardId) || String(entry.cardId) === String(cardId));
-  return item ? getBestAvailableMarketPrice(item, cache) : null;
-}
-
-export function getMarketPriceForSealedProduct(productId, catalog = [], cache = { prices: [] }) {
-  const item = catalog.find((entry) => String(entry.id) === String(productId) || String(entry.productId) === String(productId));
-  return item ? getBestAvailableMarketPrice(item, cache) : null;
-}
-
-export function matchExternalId(item = {}, externalData = []) {
-  return item.catalogType === "card"
-    ? matchExternalCardId(item, externalData)
-    : matchExternalProductId(item, externalData);
 }
 
 export function applyMarketPriceToCatalogItem(item = {}, price = {}) {

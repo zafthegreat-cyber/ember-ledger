@@ -52,7 +52,3 @@ export function recordCurrency(record = {}) {
   return /^[A-Z]{3}$/.test(code) ? code : "";
 }
 
-export function isUsdOrUnspecified(record = {}) {
-  const code = recordCurrency(record);
-  return !code || code === "USD";
-}
