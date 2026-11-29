@@ -17,7 +17,7 @@ const { chromium, expect } = require('@playwright/test');
     { key: 'alerts', route: '/settings', disclosure: 'Alert choices' },
     { key: 'places', route: '/settings', disclosure: 'Home area & stores' },
     { key: 'experience', route: '/settings', disclosure: 'Your experience' },
-    { key: 'privacy', route: '/settings', disclosure: 'Privacy & safeguards' },
+    { key: 'privacy', route: '/settings', disclosure: 'Privacy & safeguards', category: 'Privacy' },
   ].filter(screen => (!desktopOnly || !screen.disclosure) && (!organizationOnly || ['profile', 'plans'].includes(screen.key)));
   try {
     for (const theme of ['light', 'dark']) for (const width of desktopOnly ? [1440] : [360, 1440]) {
@@ -32,6 +32,7 @@ const { chromium, expect } = require('@playwright/test');
         await page.evaluate(() => document.fonts.ready);
         let root;
         if (screen.disclosure) {
+          if (screen.category) await page.getByRole('button', {name: screen.category, exact: true}).click();
           const summary = page.locator('.settings-layout__disclosure > summary').filter({ hasText: screen.disclosure });
           await summary.focus();
           await page.keyboard.press('Enter');
