@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { getEbaySoldHealth, searchEbaySoldComparables } from "../features/flipScout/ebayClient.js";
+import { retryGuidance } from "../utils/retryGuidance.mjs";
 import { supabase } from "../supabaseClient.js";
 import "./market-source-comparison.css";
 
@@ -81,7 +82,7 @@ export default function EbaySoldPriceComparison({ item, name }) {
       const next = await searchEbaySoldComparables(match, { signal: request.signal });
       if (ticket === sequence.current && !request.signal.aborted) setResult(next);
     } catch (requestError) {
-      if (ticket === sequence.current && !request.signal.aborted) setError(requestError.message);
+      if (ticket === sequence.current && !request.signal.aborted) setError(`${requestError.message}${retryGuidance(requestError)}`);
     } finally { if (ticket === sequence.current) setBusy(""); }
   }
 

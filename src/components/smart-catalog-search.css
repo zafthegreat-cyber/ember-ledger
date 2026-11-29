@@ -9,7 +9,7 @@
 .smart-catalog-empty-state { display: grid; gap: 8px; }
 .smart-catalog-suggestion { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 64px; padding: 10px 12px; border: 0; border-top: 1px solid var(--border-subtle, #d9cdbc); border-radius: 0; color: inherit; background: transparent; text-align: start; cursor: pointer; }
 .smart-catalog-suggestion:hover, .smart-catalog-suggestion.active { background: var(--surface-secondary, #f5ecdf); box-shadow: inset 3px 0 var(--action-primary, #7a0f1e); }
-.smart-catalog-suggestion:focus-visible { outline: 2px solid var(--focus-ring, #247080); outline-offset: -3px; }
+.smart-catalog-suggestion:focus-visible { outline: 2px solid var(--focus-ring, var(--action-primary)); outline-offset: -3px; }
 .smart-catalog-suggestion-thumb, .smart-catalog-suggestion > img { display: grid; place-content: center; flex: 0 0 48px; width: 48px; height: 48px; overflow: hidden; border-radius: 8px; object-fit: contain; }
 .smart-catalog-suggestion-thumb { border: 1px solid var(--border-subtle, #d9cdbc); padding: 3px; box-sizing: border-box; font-size: 0.65rem; text-align: center; overflow-wrap: anywhere; }
 .smart-catalog-suggestion-copy { display: grid; gap: 4px; flex: 1; min-width: 0; overflow-wrap: anywhere; }

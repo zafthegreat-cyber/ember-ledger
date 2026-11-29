@@ -5,4 +5,4 @@
 .market-history-data caption { padding: 12px; font-weight: 600; text-align: start; color: var(--text-secondary, #665b4e); }
 .market-history-data :is(th, td) { padding: 10px 12px; border-bottom: 1px solid var(--border-subtle, #d9cdbc); vertical-align: top; }
 .market-history-data thead th { position: sticky; top: 0; background: var(--surface-secondary, #f5ecdf); }
-.market-history-data :is(summary, [role="region"]):focus-visible { outline: 3px solid var(--focus-ring, #247080); outline-offset: 2px; }
+.market-history-data :is(summary, [role="region"]):focus-visible { outline: 3px solid var(--focus-ring, var(--action-primary)); outline-offset: 2px; }

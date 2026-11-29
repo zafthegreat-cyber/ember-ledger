@@ -140,7 +140,15 @@ function useRevealLimit(total, memoryKey) {
     return () => observer.disconnect();
   }, [limit, remaining]);
   const remember = () => { rememberedGridLimits.set(memoryKey, limit); };
-  const more = remaining ? <div ref={moreRef} className="collection-portfolio-reveal-more"><QuietButton onClick={() => setLimit((current) => current + PORTFOLIO_GRID_STEP)}>Show {Math.min(PORTFOLIO_GRID_STEP, remaining)} more</QuietButton><small>Showing {limit} of {total}</small></div> : null;
+  // #83 (Nov 29 2026): after "Show more", focus moves to the first new item, so keyboard and
+  // screen-reader users keep their place even when the button goes away at the end of the list.
+  const showMore = (event) => {
+    const list = event.currentTarget.closest(".collection-portfolio-reveal-more")?.previousElementSibling;
+    const first = limit;
+    setLimit((current) => current + PORTFOLIO_GRID_STEP);
+    requestAnimationFrame(() => list?.children?.[first]?.querySelector("button")?.focus({ preventScroll: false }));
+  };
+  const more = remaining ? <div ref={moreRef} className="collection-portfolio-reveal-more"><QuietButton onClick={(event) => showMore(event)}>Show {Math.min(PORTFOLIO_GRID_STEP, remaining)} more</QuietButton><small>Showing {limit} of {total}</small></div> : null;
   return { limit, more, remember };
 }
 

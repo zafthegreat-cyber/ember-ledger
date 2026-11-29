@@ -288,6 +288,11 @@ function usePreservedDraft(key, initialValue) {
   const [value, setValue] = useState(() => {
     try { return { ...initialValue, ...JSON.parse(sessionStorage.getItem(storageKey) || "null") }; } catch { return initialValue; }
   });
+  // #73 (Nov 29 2026): say when a form opens with a draft kept from earlier in this tab, and let it be
+  // discarded. Drafts are already kept per account (switchSessionDraftOwner); the stored bytes are unchanged.
+  const [restored, setRestored] = useState(() => {
+    try { const saved = JSON.parse(sessionStorage.getItem(storageKey) || "null"); return Boolean(saved && typeof saved === "object") && JSON.stringify({ ...initialValue, ...saved }) !== JSON.stringify(initialValue); } catch { return false; }
+  });
   const [persistence, setPersistence] = useState({ value: null, status: "saving" });
   useEffect(() => {
     let canceled = false; let status = "saved";
@@ -298,7 +303,8 @@ function usePreservedDraft(key, initialValue) {
   const clear = () => {
     try { sessionStorage.removeItem(storageKey); } catch { /* Ignore unavailable session storage. */ }
   };
-  return [value, setValue, clear, persistence.value === value ? persistence.status : "saving"];
+  const discard = () => { clear(); setValue(initialValue); setRestored(false); };
+  return [value, setValue, clear, persistence.value === value ? persistence.status : "saving", restored, discard];
 }
 
 function WorkspaceMoreMenu({ label = "More", items, active, onChange }) {
@@ -394,7 +400,7 @@ function RecordForm({ type, seed = {}, draftScope = "", state, onSave, onCancel,
   const config = FORM_CONFIG[type];
   const [step, setStep] = useState(initialStep);
   const [inventoryQuery, setInventoryQuery] = useState("");
-  const [form, setForm, clearDraft, draftStatus] = usePreservedDraft(`${type}.${draftScope || seed.id || "new"}`, blankForm(type, seed));
+  const [form, setForm, clearDraft, draftStatus, draftRestored, discardDraft] = usePreservedDraft(`${type}.${draftScope || seed.id || "new"}`, blankForm(type, seed));
   const [error, setError] = useState("");
   const saveInFlightRef = useRef(false);
   const [saving, setSaving] = useState(false);
@@ -458,6 +464,7 @@ function RecordForm({ type, seed = {}, draftScope = "", state, onSave, onCancel,
 
   return <GuidedFormPage title={config.title} description={config.description} steps={config.steps} activeStep={step} onStepChange={setStep} onCancel={cancel} onSubmit={submit} canContinue={canContinue && !saving} submitLabel={saving ? "Saving…" : seed.id ? "Save changes" : config.submit} draftLabel={draftStatus === "saved" ? "Draft saved in this tab" : draftStatus === "failed" ? "Draft could not be kept" : "Saving draft…"} error={error === REQUIRED_FIELD_MESSAGE && problems.length ? "" : error} problems={problems}>
     {draftStatus === "failed" ? <p role="alert" className="ops-form-error">This browser could not keep a recovery draft. Keep this tab open until you save or copy the details you need.</p> : null}
+    {draftRestored ? <p className="everyday-draft-restored" role="status" data-draft-restored="true">This form has a draft you started earlier in this tab. <QuietButton onClick={discardDraft}>Discard draft</QuietButton></p> : null}
     <div className="ops-form-group"><header><h2>{config.steps[step]}</h2><p>Required fields are marked. Additional detail can be added later.</p></header><div className="ops-form-grid">
       {(["collection", "inventory"].includes(type) && step === 0) ? <><TextField label="Item name" required value={form.name} onChange={set("name")} error={!form.name && error ? "Item name is required." : ""} /><SelectField label="Trading card game" value={getRecordGame(form)} onChange={changeGame} options={[...COLLECTIBLE_GAMES.map((game) => ({ value: game.id, label: game.name })), { value: "unspecified", label: "Unspecified / other" }]} />{seed.id && (form.tcgGameAssignmentHistory?.length || 0) > (seed.tcgGameAssignmentHistory?.length || 0) ? <p className="collection-game-filter-note">Saving will change the game label to {getRecordGameLabel(form)}. Previous game labels are kept in the record's history.</p> : null}<TextField label="Quantity" type="number" inputMode="numeric" min="1" value={form.quantity} onChange={set("quantity")} /><SelectField label="Product classification" value={form.productClassification} onChange={set("productClassification")} options={PRODUCT_CLASSIFICATIONS} /><TextField label={getRecordGame(form) === "pokemon" ? "Pokémon" : "Character or subject"} value={form.pokemonName} onChange={set("pokemonName")} /><TextField label="Set" value={form.setName} onChange={set("setName")} /><TextField label="Card number" value={form.cardNumber} onChange={set("cardNumber")} /><TextField label="Condition" value={form.condition} onChange={set("condition")} /></> : null}
 {(["collection", "inventory"].includes(type) && !seed.id && step === 0 && (isGradedCopy(form) || /card|single|graded|slab/i.test(form.productClassification || "") || form.cardNumber)) ? <GradingFields record={form} disabled={saving} onChange={patch => { setForm(current => ({...current,...patch})); setError(""); }} /> : null}

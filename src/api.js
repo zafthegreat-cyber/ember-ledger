@@ -40,8 +40,14 @@ async function request(path, options = {}) {
     const candidates = typeof payload === "object" && payload !== null
       ? [payload.error?.message, payload.message, payload.error]
       : [payload];
-    const message = candidates.find(value => typeof value === "string" && value.trim());
-    throw new Error(message || `Request failed: ${response.status}`);
+    const message = candidates.find(value => typeof value === "string" && value.trim()) || `Request failed: ${response.status}`;
+    // #95 (Nov 29 2026): a server failure answers with a request id. Keep it, and show its first
+    // part as a reference, so the failure can be found in the server log without logging the data sent.
+    const requestId = typeof payload === "object" && payload !== null && typeof payload.requestId === "string" && /^[0-9a-f-]{36}$/i.test(payload.requestId) ? payload.requestId : "";
+    const error = new Error(requestId ? `${message}${/[.!?]$/.test(message) ? "" : "."} Reference: ${requestId.slice(0, 8)}.` : message);
+    error.status = response.status;
+    if (requestId) error.requestId = requestId;
+    throw error;
   }
 
   return payload;

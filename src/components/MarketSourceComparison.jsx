@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchMarketSourceQuotes, resolveMarketSourceIdentity } from "../services/liveMarketSources.mjs";
 import { searchEbayListings } from "../features/flipScout/ebayClient.js";
+import { retryGuidance } from "../utils/retryGuidance.mjs";
 import { supabase } from "../supabaseClient.js";
 import EbaySoldPriceComparison from "./EbaySoldPriceComparison.jsx";
 import "./market-source-comparison.css";
@@ -101,7 +102,7 @@ function ComparisonSession({ item, name }) {
     } catch (requestError) {
       if (ticket === sequence.current) {
         const message = requestError?.status === 404 ? "The eBay connector is not available in this app session." : requestError?.message || "Could not check eBay asking prices.";
-        setError(`${message} Your saved value is unchanged.`);
+        setError(`${message}${retryGuidance(requestError)} Your saved value is unchanged.`);
       }
     } finally {
       if (ticket === sequence.current) { inFlight.current = false; setBusy(""); }

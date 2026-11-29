@@ -1,3 +1,6 @@
 .item-photo { display: block; min-width: 0; max-width: 100%; object-fit: contain; object-position: center; }
 .item-photo[data-photo-fallback="true"] { display: grid; place-items: center; color: var(--text-secondary, #8b8580); }
 .item-photo[data-photo-fallback="true"] > svg { width: 36px; height: 36px; max-width: 60%; max-height: 60%; }
+/* #85 (Nov 29 2026): a quiet, steady placeholder while a photo loads, in the box the tile already
+   reserves, instead of an empty gap that flashes in. */
+.item-photo[data-photo-state="loading"] { background: color-mix(in srgb, var(--text-secondary, #8b8580) 12%, transparent); border-radius: inherit; }

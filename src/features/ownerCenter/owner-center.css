@@ -310,3 +310,11 @@
   .code3-restock-intelligence > div:nth-child(3n) { border-right: 0; }
   .code3-restock-intelligence > div:nth-last-child(-n+3) { border-bottom: 0; }
 }
+/* #93 (Nov 29 2026): compact owner-only integration status. */
+.owner-integration-status { display: grid; gap: 8px; margin: 0 0 16px; }
+.owner-integration-status h3 { margin: 0; font-size: 1rem; }
+.owner-integration-status > p { margin: 0; color: var(--text-secondary); font-size: 0.875rem; }
+.owner-integration-status ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.owner-integration-status li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px; border: 1px solid var(--border-subtle, currentColor); border-radius: 12px; }
+.owner-integration-status li > div { display: grid; flex: 1 1 220px; gap: 2px; min-width: 0; }
+.owner-integration-status li span { color: var(--text-secondary); font-size: 0.875rem; }

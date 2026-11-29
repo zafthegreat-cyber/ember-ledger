@@ -4670,16 +4670,28 @@ function PaginationControls({
   const start = safeTotal ? (safePage - 1) * pageSize + 1 : 0;
   const end = safeTotal ? Math.min(safePage * pageSize, safeTotal) : 0;
   const visiblePages = pageNumberItems(safePage, safePageCount, compact ? 5 : 7);
+  // #83 (Nov 29 2026): the current page stays focusable, and when Previous or Next turns off at the
+  // first or last page, focus moves to the current page number instead of being lost.
+  const navRef = useRef(null);
+  const goToPage = (target) => {
+    if (target === safePage) return;
+    onPageChange?.(target);
+    requestAnimationFrame(() => {
+      const nav = navRef.current;
+      const active = document.activeElement;
+      if (nav && (!active || active === document.body || active.disabled)) nav.querySelector('[aria-current="page"]')?.focus({ preventScroll: true });
+    });
+  };
 
   if (safeTotal <= pageSize && !pageSizeOptions) return null;
 
   return (
-    <nav className={`pagination-controls ${compact ? "pagination-controls--compact" : ""}`.trim()} aria-label={`${label} pagination`}>
+    <nav ref={navRef} className={`pagination-controls ${compact ? "pagination-controls--compact" : ""}`.trim()} aria-label={`${label} pagination`}>
       <div className="pagination-count">
         {safeTotal ? `Showing ${start}-${end} of ${safeTotal} ${label.toLowerCase()}` : `No ${label.toLowerCase()}`}
       </div>
       <div className="pagination-actions">
-        <button type="button" className="secondary-button" disabled={disabled || safePage <= 1} onClick={() => onPageChange?.(safePage - 1)}>
+        <button type="button" className="secondary-button" disabled={disabled || safePage <= 1} onClick={() => goToPage(safePage - 1)}>
           Previous
         </button>
         <div className="pagination-page-list" aria-label="Page numbers">
@@ -4690,8 +4702,8 @@ function PaginationControls({
                 key={item}
                 className={item === safePage ? "active" : ""}
                 aria-current={item === safePage ? "page" : undefined}
-                disabled={disabled || item === safePage}
-                onClick={() => onPageChange?.(item)}
+                disabled={disabled}
+                onClick={() => goToPage(item)}
               >
                 {item}
               </button>
@@ -4701,7 +4713,7 @@ function PaginationControls({
           )}
         </div>
         <span className="pagination-mobile-current">Page {safePage} of {safePageCount}</span>
-        <button type="button" className="secondary-button" disabled={disabled || safePage >= safePageCount} onClick={() => onPageChange?.(safePage + 1)}>
+        <button type="button" className="secondary-button" disabled={disabled || safePage >= safePageCount} onClick={() => goToPage(safePage + 1)}>
           Next
         </button>
       </div>

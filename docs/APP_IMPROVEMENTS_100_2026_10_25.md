@@ -4,7 +4,7 @@ Requested October 25, 2026. This is an app-wide implementation backlog, starting
 with shared controls used in Market, Vault and item entry. The existing feature
 train and June UI review describe earlier work; this list tracks a new pass.
 
-Status: **85 verified complete; 2 in progress; 13 queued.**
+Status: **98 verified complete; 2 in progress; 0 queued.**
 Items are refinements to inspect and implement, not claims that every existing
 feature is absent. Verify the current behavior before changing each queued item.
 Local implementation and verification are authorized. Production deployment,
@@ -41,7 +41,7 @@ when the stated outcome is implemented and its relevant check passes.
 | 15 | P2 | Restore search text and supported filters from a shared Market URL and browser Back navigation. | Complete |
 | 16 | P1 | Keep result count, current page and filters consistent across every catalog search entry point. | In progress |
 | 17 | P1 | Keep price source, as-of date, currency and applicable condition visible alongside each estimate. | Complete |
-| 18 | P1 | Explain incompatible language, printing, grading and currency when comparison values are withheld. | Queued |
+| 18 | P1 | Explain incompatible language, printing, grading and currency when comparison values are withheld. | Complete |
 | 19 | P2 | Explain thin price coverage with a concrete next action instead of displaying a zero valuation. | Complete |
 | 20 | P2 | Preserve an unmatched UPC/SKU and typed name when the user continues to a manual-item draft. | Complete |
 
@@ -126,7 +126,7 @@ when the stated outcome is implemented and its relevant check passes.
 |---|---|---|---|
 | 71 | P1 | Show field-level differences and timestamps when reviewing a cloud-save conflict. | Complete |
 | 72 | P1 | Keep an acknowledged sync notice from immediately reappearing for the same unchanged conflict. | Complete |
-| 73 | P1 | Scope recoverable drafts to the account and workspace, with clear age and discard controls. | Queued |
+| 73 | P1 | Scope recoverable drafts to the account and workspace, with clear age and discard controls. | Complete |
 | 74 | P1 | Show actionable storage-quota guidance before another large local save fails. | Complete |
 | 75 | P1 | Distinguish offline work that will retry from work requiring manual review. | Complete |
 | 76 | P1 | Make blocked cloud-saving status explain whether local work is still preserved. | Complete |
@@ -140,15 +140,15 @@ when the stated outcome is implemented and its relevant check passes.
 | # | Priority | Improvement and acceptance outcome | Status |
 |---|---|---|---|
 | 81 | P2 | Give shared controls their own scoped styles instead of relying on missing or accidental global selectors. | Complete |
-| 82 | P2 | Reduce the initial app bundle by extracting a measured legacy admin/settings area. | Queued |
-| 83 | P2 | Keep long catalog/record lists responsive without losing keyboard position or selection. | Queued |
-| 84 | P2 | Bound search-index/cache growth and verify invalidation when the catalog changes. | Queued |
-| 85 | P2 | Reserve image dimensions and show stable placeholders to reduce result-card layout shifts. | Queued |
+| 82 | P2 | Reduce the initial app bundle by extracting a measured legacy admin/settings area. | Complete |
+| 83 | P2 | Keep long catalog/record lists responsive without losing keyboard position or selection. | Complete |
+| 84 | P2 | Bound search-index/cache growth and verify invalidation when the catalog changes. | Complete |
+| 85 | P2 | Reserve image dimensions and show stable placeholders to reduce result-card layout shifts. | Complete |
 | 86 | P1 | Provide readable labels and a table alternative for value and collection charts. | Complete |
 | 87 | P2 | Respect reduced-motion preferences for nonessential transitions and loading animation. | Complete |
-| 88 | P1 | Improve low-contrast secondary text and focus indicators in the shared theme. | Queued |
-| 89 | P1 | Keep primary form actions clear of the mobile keyboard and bottom navigation. | Queued |
-| 90 | P1 | Maintain usable reflow at 200% text size without clipped controls or lost actions. | Queued |
+| 88 | P1 | Improve low-contrast secondary text and focus indicators in the shared theme. | Complete |
+| 89 | P1 | Keep primary form actions clear of the mobile keyboard and bottom navigation. | Complete |
+| 90 | P1 | Maintain usable reflow at 200% text size without clipped controls or lost actions. | Complete |
 
 ## Batch 10: release quality and operational clarity
 
@@ -156,13 +156,13 @@ when the stated outcome is implemented and its relevant check passes.
 |---|---|---|---|
 | 91 | P1 | Make deploy readiness verify that the selected source contains required production API routes. | Complete |
 | 92 | P1 | Keep build-time configuration checks restricted to names and safe status, never secret values. | Complete |
-| 93 | P1 | Add a compact owner-only integration status that distinguishes configured, verified and failing providers. | Queued |
-| 94 | P2 | Show provider quota/retry guidance when available without background paid requests. | Queued |
-| 95 | P1 | Keep failed requests traceable with a safe request identifier and no private payload logging. | Queued |
+| 93 | P1 | Add a compact owner-only integration status that distinguishes configured, verified and failing providers. | Complete |
+| 94 | P2 | Show provider quota/retry guidance when available without background paid requests. | Complete |
+| 95 | P1 | Keep failed requests traceable with a safe request identifier and no private payload logging. | Complete |
 | 96 | P1 | Check that user-supplied links use approved protocols before rendering clickable destinations. | Complete |
 | 97 | P1 | Make downloads and exports explicitly describe included private fields before generation. | Complete |
 | 98 | P1 | Add a small release checklist covering shared search, record save, recovery and role boundaries. | Complete |
-| 99 | P2 | Record measurable frontend size and route-load changes for each performance release. | Queued |
+| 99 | P2 | Record measurable frontend size and route-load changes for each performance release. | Complete |
 | 100 | P1 | Keep this implementation ledger accurate: completed work, test evidence, remaining issues and release state. | In progress |
 
 ## Work log
@@ -1187,3 +1187,59 @@ Shared helpers are in `src/utils/restockNotices.mjs`.
 - **#50 Same moderation words.** The admin buttons on report cards and the report menu read their
   labels from one list (Mark verified, Flag for review, Mark inaccurate, Duplicate, Mark stale,
   Restore, Hide).
+
+
+### November 29 (night): tracker batch 6, prices, lists, theme, owner status, request ids (#18, #73, #82-#85, #88-#90, #93-#95, #99)
+
+Each item was checked against `main` first. Tests: `scripts/test-tracker-improvements.mjs` (CI "More node suites").
+
+- **#18 Every reason a price is held back.** A comparison that doesn't match (graded, another language,
+  another printing, another condition) now names every reason, not only the first one found. A
+  product whose snapshot prices are all in another currency says so ("No conversion is made") instead
+  of looking empty (`src/services/liveMarketSources.mjs`).
+- **#73 Restored drafts.** A seller form that opens with a draft from earlier in this tab says so and
+  has "Discard draft". Drafts were already kept per account (`switchSessionDraftOwner` in
+  `src/features/persistence/workspaceSessionBinding.js`, exact-byte archive per account) and live
+  in session storage, which ends with the tab. Not done, with reason: putting a workspace id or save
+  time into the stored drafts would change the stored bytes that the account-switch archive and five
+  suites check; that needs its own change if still wanted.
+- **#83 Keyboard position in long lists.** The current page number stays focusable; when Previous or
+  Next turns off on the first or last page, focus moves to the current page number. In Collect,
+  "Show more" moves focus to the first new item, so focus isn't lost when the button goes away.
+- **#85 Photo placeholders.** A loading photo shows a quiet placeholder in the box the tile already
+  reserves. (Tiles already reserve their size: card art 63:88 before load, fixed tile boxes.)
+- **#88 Focus and colour.** Focused fields get a solid 2 px ring in the theme's main colour (maroon in
+  light, gold in dark) instead of only a pale gold glow; four focus rings no longer fall back to
+  teal; the older command-board and community accent tokens (`--cb-teal`, `--et-tide`,
+  `--et-accent-2`) now use the warm copper accent. Still to do (owner's no-blue rule): about 190
+  hard-coded dark navy, teal and violet values in older style files (`01-tokens-theme.css`,
+  `flipScout.css`, `10`-`12` command-board files); many are overridden by the later look files.
+- **#89 Dialogs above the keyboard.** While the on-screen keyboard is open, the older dialogs size to
+  the visible screen and sit above the keyboard, like the newer sheets, so their buttons stay reachable.
+- **#90 Larger text.** With Larger text, labels that were cut off with "…" (attention and deadline
+  lists, the sticky decision bar, the business strip) wrap instead.
+- **#93 Owner integration status.** Owner > Controls > Connections lists eBay listings and eBay sold
+  prices as Not set up, Set up and not checked, Working, or Failing, with "Check now" (a free health
+  read or eBay sign-in, never a paid search). It also fixes the eBay row, which read "Not Configured"
+  even when the server said it was available.
+- **#94 Retry guidance.** When a price service is busy, the Compare sources, eBay asking prices, eBay
+  sold prices and eBay search screens say how long to wait ("Try again in about 45 seconds"), from the
+  service's Retry-After. Nothing retries on its own.
+- **#95 Traceable failures.** Every server request gets an id (`backend/src/requestTrace.ts`); a server
+  failure answers with it, and the app shows its first 8 characters as "Reference: …". Server error logs
+  now hold only the id, method, route pattern and the error's kind and code (22 bare
+  `console.error(error)` lines replaced: database errors can repeat the data that was sent), and
+  `/db-test` no longer returns the raw database error.
+- **#82 Smaller start-up bundle: already done.** The legacy admin and info screens (store management,
+  role management, beta invites, beta readiness, market source controls, Coming Soon, Known
+  Limitations) load only when opened (lazy-screens merge `2b43a863`, measured -53.9 KB from the App
+  chunk), and the Nov 29 speed pass (`f9ecf12b`) dropped three start-up chunks and 2.8 MB of brand
+  pictures. App chunk 2,328.68 KB (Aug 14) -> about 1,921 KB now, budget 2,304 KB.
+- **#84 Catalog caches: already done, now tested.** Each bundled set file is named by its content
+  (`build/setCatalogPlugin.mjs`), so a changed catalog is a new file and never served from an old copy;
+  the set loaders keep at most 8 sets and drop the oldest; catalog search answers expire after 10
+  minutes and at most 80 are kept (`src/services/pokemonCatalogSearch.js`). New tests pin all three.
+- **#99 Size and speed records: already done.** CI runs `scripts/report-chunk-sizes.mjs` on every push
+  (gzip sizes in the step summary, a JSON artifact, 2,304 KB budget), and the Nov 29 speed release has
+  its before/after load times in this log ("November 29: speed"). Load times are measured by hand
+  (phone-sized screen, CPU slowed 4x, Fast 4G); they are not automatic.

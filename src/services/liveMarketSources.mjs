@@ -1,4 +1,5 @@
 import { getApiBase } from "../native/nativeRuntime.js";
+import { retryGuidance } from "../utils/retryGuidance.mjs";
 
 // TCGCSV forbids requests from user-facing apps. Its quotes come ONLY from our
 // generated daily snapshot endpoint; TCGdex permits its public card API.
@@ -105,7 +106,13 @@ function requestJson(url, fetchImpl, signal) {
   entry.promise = Promise.race([
     Promise.resolve().then(async () => {
       const response = await fetchImpl(url, { method: "GET", credentials: "omit", redirect: "error", signal: controller.signal, headers: { Accept: "application/json" } });
-      if (!response.ok) throw new Error(`Source returned HTTP ${response.status}`);
+      if (!response.ok) {
+        // #94: keep the status and any Retry-After so the source can say when to try again.
+        const failure = new Error(`Source returned HTTP ${response.status}`);
+        failure.status = response.status;
+        failure.retryAfterSeconds = Number(response.headers?.get?.("retry-after")) || 0;
+        throw failure;
+      }
       return readBoundedJson(response);
     }),
     timedOut,
@@ -128,10 +135,13 @@ function apiSnapshotUrl(id) {
 }
 
 function compatibility(identity, variant) {
-  if (identity.graded) return { marketEligible: false, matchNote: "Raw product reference; this is not a graded-card quote." };
-  if (identity.language && identity.language !== "en") return { marketEligible: false, matchNote: "English-market reference; the recorded language differs." };
-  if (identity.variant && finish(identity.variant) !== finish(variant)) return { marketEligible: false, matchNote: "Different printing; review the selected variant before comparing." };
-  if (identity.condition && !["raw", "ungraded", "sealed", "new", "unknown", "unspecified"].includes(normalized(identity.condition))) return { marketEligible: false, matchNote: "Aggregate across conditions; this is not a quote for the recorded condition." };
+  // #18 (Nov 29 2026): name every reason a price is held back, not only the first one found.
+  const reasons = [];
+  if (identity.graded) reasons.push("Raw product reference; this is not a graded-card quote.");
+  if (identity.language && identity.language !== "en") reasons.push("English-market reference; the recorded language differs.");
+  if (identity.variant && finish(identity.variant) !== finish(variant)) reasons.push("Different printing; review the selected variant before comparing.");
+  if (identity.condition && !["raw", "ungraded", "sealed", "new", "unknown", "unspecified"].includes(normalized(identity.condition))) reasons.push("Aggregate across conditions; this is not a quote for the recorded condition.");
+  if (reasons.length) return { marketEligible: false, matchNote: reasons.join(" ") };
   return { marketEligible: true, matchNote: "Exact provider identity; aggregate across conditions, not a condition-specific quote." };
 }
 
@@ -143,7 +153,9 @@ const state = (id, label, status, message) => ({
 function failedState(id, label, error, signal) {
   return signal?.aborted || error?.name === "AbortError"
     ? state(id, label, "aborted", "Price comparison cancelled.")
-    : state(id, label, "unavailable", "This source could not be reached. Your saved value is unchanged.");
+    : error?.status === 429
+      ? state(id, label, "unavailable", `This source is busy right now.${retryGuidance(error)} Your saved value is unchanged.`)
+      : state(id, label, "unavailable", "This source could not be reached. Your saved value is unchanged.");
 }
 
 async function snapshotQuotes(identity, fetchImpl, signal, checkedAt) {
@@ -151,8 +163,10 @@ async function snapshotQuotes(identity, fetchImpl, signal, checkedAt) {
   try {
     const data = await requestJson(apiSnapshotUrl(identity.tcgplayerProductId), fetchImpl, signal);
     if (data.productId !== identity.tcgplayerProductId || !Array.isArray(data.quotes) || data.quotes.length > 20) throw new Error("Unexpected product response");
+    let otherCurrency = 0; // #18: prices in another currency are left out, and the source says so.
     const quotes = data.quotes.flatMap((quote, index) => {
       const amount = positive(quote.amount);
+      if (amount !== null && quote.currency && quote.currency !== "USD") otherCurrency += 1;
       if (amount === null || quote.currency !== "USD" || !["market", "listing"].includes(quote.kind)) return [];
       const variant = clean(quote.variant) || "Unspecified printing";
       const match = compatibility(identity, variant);
@@ -166,7 +180,7 @@ async function snapshotQuotes(identity, fetchImpl, signal, checkedAt) {
         matchNote: !match.marketEligible ? match.matchNote : priceBasis === "unknown" ? "Cached reference; upstream price basis and observation date were not recorded." : priceBasis === "mid" ? "Median asking price; this is not a completed-sale price." : match.matchNote,
       }];
     });
-    return { quotes, source: state("tcgplayer", "TCGplayer", quotes.length ? "ready" : "no_quote", quotes.length ? "Daily TCGCSV snapshot; product-level reference prices." : "No valid quote is available for this exact product in the daily snapshot.") };
+    return { quotes, source: state("tcgplayer", "TCGplayer", quotes.length ? "ready" : "no_quote", quotes.length ? "Daily TCGCSV snapshot; product-level reference prices." : otherCurrency ? "This product's prices are in another currency, so they aren't shown next to dollar values. No conversion is made." : "No valid quote is available for this exact product in the daily snapshot.") };
   } catch (error) { return { quotes: [], source: failedState("tcgplayer", "TCGplayer", error, signal) }; }
 }
 

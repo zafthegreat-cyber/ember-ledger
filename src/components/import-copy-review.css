@@ -12,4 +12,4 @@
 .import-copy-review :is(td, th) { padding: 10px; border-bottom: 1px solid var(--border-subtle, #d9cdbc); overflow-wrap: anywhere; max-width: 260px; font-size: 14px; }
 .import-copy-review thead { background: var(--surface-secondary, #f5ecdf); }
 .import-copy-review thead th { white-space: nowrap; overflow-wrap: normal; }
-.import-copy-review :is(summary, [role="region"]):focus-visible, .import-review-issues a:focus-visible { outline: 3px solid var(--focus-ring, #247080); outline-offset: 2px; }
+.import-copy-review :is(summary, [role="region"]):focus-visible, .import-review-issues a:focus-visible { outline: 3px solid var(--focus-ring, var(--action-primary)); outline-offset: 2px; }

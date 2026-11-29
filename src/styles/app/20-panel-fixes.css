@@ -165,3 +165,32 @@ html:root body .app[data-theme] .scout-store-record-breadcrumb {
 :root[data-text-size="larger"] body .app.app-command-shell[data-theme] .home-layout .ops-page-header h1 {
   font-size: 1.5rem !important;
 }
+/* #88 (Nov 29 2026): a focused field gets a solid ring in the theme's main colour (maroon in light,
+   gold in dark), not only a pale gold glow that was hard to see on the light theme. */
+html:root body .app:is(.app-command-shell, .app-signed-out)[data-theme] :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--focus-ring, var(--action-primary)) !important;
+  outline-offset: 1px !important;
+}
+/* #88: the older command-board and community accents were teal; they now use the warm copper accent
+   (owner: no blue or teal anywhere, including hover and focus). */
+html:root body .app[data-theme] {
+  --cb-teal: var(--accent-teal);
+  --et-tide: var(--accent-teal);
+  --et-accent-2: var(--accent-teal);
+}
+/* #89 (Nov 29 2026): the older dialogs fit above the on-screen keyboard like the newer sheets do, so
+   their main buttons stay reachable (--ops-visual-viewport-height and --ops-keyboard-offset come from
+   AppShell in OperationsUI.jsx). */
+html:root body .app[data-keyboard-open="true"][data-theme] :is(.app-confirmation-backdrop, .location-modal-backdrop, .flow-modal-backdrop) {
+  bottom: var(--ops-keyboard-offset, 0px) !important;
+}
+html:root body .app[data-keyboard-open="true"][data-theme] :is(.app-confirmation-backdrop, .location-modal-backdrop, .flow-modal-backdrop) > [role="dialog"] {
+  max-height: calc(var(--ops-visual-viewport-height, 100dvh) - 24px) !important;
+}
+/* #90 (Nov 29 2026): with Larger text, short labels wrap instead of being cut off with "…". */
+:root[data-text-size="larger"] body .app[data-theme] :is(.ops-sticky-decision strong, .ops-attention-list strong, .ops-deadline-list strong, .ops-business-strip small) {
+  overflow: visible !important;
+  white-space: normal !important;
+  text-overflow: clip !important;
+  overflow-wrap: anywhere;
+}

@@ -32,6 +32,10 @@ import { activeOrderFilterLabel, keepSelectedVisible } from "../src/features/pur
 import { ALERT_DELIVERY_NOTE, RESTOCK_LABEL_MEANINGS, formVisitTime, quantityBand, recentStoreReportNote, reportShareChecks, reportTimeLabel, staleVisitNote } from "../src/utils/restockNotices.mjs";
 import { privateDetailList } from "../src/utils/privateDetailRedaction.mjs";
 import { RETAILER_DROP_SOURCE_LABELS } from "../src/utils/retailerDropSources.mjs";
+import { fetchMarketSourceQuotes } from "../src/services/liveMarketSources.mjs";
+import { retryGuidance } from "../src/utils/retryGuidance.mjs";
+import { ebayBrowseState, integrationState, soldPricesState } from "../src/features/ownerCenter/integrationStatus.mjs";
+import { createSetCatalogLoader } from "../src/services/setCatalogLoader.mjs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
@@ -1067,5 +1071,176 @@ describe("#44 the map offers a city or ZIP when location is off", () => {
     assert.equal(map.split("setLocateFailed(true);").length - 1, 2);
     assert.ok(map.includes("<NationwideLocationPicker allowModes={false} allowRadius={false} label=\"Your city or ZIP\" onAreaSelected={() => { setLocateFailed(false); setLocateNote(\"\"); }} />"));
     assert.match(map, /choose your city or ZIP below, or drag the map to your area./);
+  });
+});
+
+describe("#18 a withheld comparison names every reason", () => {
+  const response = (value, init = {}) => new Response(JSON.stringify(value), { headers: { "content-type": "application/json", ...(init.headers || {}) }, status: init.status || 200 });
+  const item = { tcgplayerProductId: "451397", groupId: "3170", game: "Pokemon TCG", variant: "Reverse Holofoil", language: "Japanese", catalogType: "card", grade: "PSA 10", gradingCompany: "PSA" };
+  it("a graded Japanese card of another printing gets all three reasons", async () => {
+    const snapshot = { productId: "451397", quotes: [{ amount: 25, currency: "USD", variant: "Holofoil", kind: "market", priceBasis: "market", observedAt: "2026-10-18T20:00:00.000Z" }] };
+    const result = await fetchMarketSourceQuotes(item, { now: "2026-10-19T17:00:00.000Z", fetchImpl: async () => response(snapshot) });
+    const note = result.quotes[0]?.matchNote || "";
+    assert.equal(result.quotes[0].marketEligible, false);
+    assert.match(note, /not a graded-card quote/);
+    assert.match(note, /language differs/);
+    assert.match(note, /Different printing/);
+  });
+  it("prices only in another currency say so instead of looking empty", async () => {
+    const snapshot = { productId: "451398", quotes: [{ amount: 25, currency: "EUR", variant: "Normal", kind: "market", priceBasis: "market", observedAt: "2026-10-18T20:00:00.000Z" }] };
+    const result = await fetchMarketSourceQuotes({ tcgplayerProductId: "451398", game: "Pokemon TCG", catalogType: "card" }, { now: "2026-10-19T17:00:00.000Z", fetchImpl: async () => response(snapshot) });
+    const source = result.sources.find((row) => row.id === "tcgplayer");
+    assert.match(source.message, /in another currency, so they aren't shown next to dollar values\. No conversion is made\./);
+  });
+});
+
+describe("#94 busy price services say when to try again", () => {
+  it("turns Retry-After into plain words", () => {
+    assert.equal(retryGuidance({ retryAfterSeconds: 30 }), " Try again in about 30 seconds.");
+    assert.equal(retryGuidance({ retryAfterSeconds: 1 }), " Try again in about 1 second.");
+    assert.equal(retryGuidance({ retryAfterSeconds: 300 }), " Try again in about 5 minutes.");
+    assert.equal(retryGuidance({ status: 429 }), " The price service has had too many checks. Wait a minute before trying again.");
+    assert.equal(retryGuidance({ status: 500 }), "");
+    assert.equal(retryGuidance(null), "");
+  });
+  it("a rate-limited source says it is busy and when to retry", async () => {
+    const result = await fetchMarketSourceQuotes({ tcgplayerProductId: "451399", game: "Pokemon TCG", catalogType: "card" }, { now: "2026-10-19T17:00:00.000Z", fetchImpl: async () => new Response("{}", { status: 429, headers: { "content-type": "application/json", "retry-after": "45" } }) });
+    const source = result.sources.find((row) => row.id === "tcgplayer");
+    assert.equal(source.message, "This source is busy right now. Try again in about 45 seconds. Your saved value is unchanged.");
+  });
+  it("all three eBay price screens use it", () => {
+    assert.ok(read("src/components/MarketSourceComparison.jsx").includes("${retryGuidance(requestError)} Your saved value is unchanged."));
+    assert.ok(read("src/components/EbaySoldPriceComparison.jsx").includes("setError(`${requestError.message}${retryGuidance(requestError)}`)"));
+    assert.ok(read("src/features/flipScout/screens/EbayDiscoveryScreen.jsx").includes("setError(`${searchError.message}${retryGuidance(searchError)}`)"));
+  });
+});
+
+describe("#95 failed requests carry a safe request id", () => {
+  it("the server gives every request an id and logs only the id, route and error kind", () => {
+    const trace = read("backend/src/requestTrace.ts");
+    assert.ok(trace.includes("res.setHeader(\"X-Request-Id\", id);"));
+    assert.ok(trace.includes("res.statusCode >= 500"));
+    assert.ok(trace.includes("console.error(`[request ${requestIdOf(req) || \"untracked\"}] ${req.method} ${route} failed: ${safeErrorSummary(error)}`);"));
+    const server = read("backend/src/server.ts");
+    assert.ok(server.includes("app.use(assignRequestId);"));
+    assert.ok(!server.includes("console.error(error);"));
+    assert.ok(!server.includes("details: error instanceof Error ? error.message : String(error)"));
+    assert.equal(server.split("logRequestError(").length - 1, 22);
+  });
+  it("the app keeps the id and shows its first part as a reference", () => {
+    const api = read("src/api.js");
+    assert.ok(api.includes("Reference: ${requestId.slice(0, 8)}."));
+    assert.ok(api.includes("error.status = response.status;"));
+  });
+});
+
+describe("#93 owner integration status separates set up, working and failing", () => {
+  it("a key that is only set up is never called working", () => {
+    assert.equal(integrationState({ configured: false }).label, "Not set up");
+    assert.equal(integrationState({ configured: true }).label, "Set up, not checked");
+    assert.equal(integrationState({ configured: true, verified: true }).label, "Working");
+    assert.equal(integrationState({ configured: true, verified: true, failed: true }).label, "Failing");
+    assert.equal(integrationState().label, "Not checked");
+  });
+  it("reads the eBay and sold-price health answers", () => {
+    assert.equal(ebayBrowseState({ ok: true, configured: true, healthy: null }).key, "unchecked");
+    assert.equal(ebayBrowseState({ ok: true, configured: true, healthy: true }).key, "working");
+    assert.equal(ebayBrowseState({ ok: false, configured: false }).key, "missing");
+    assert.equal(ebayBrowseState({ ok: false, error: { code: "token_failed" } }).key, "failing");
+    assert.equal(ebayBrowseState({ status: "Not Configured", message: "Unavailable here." }).key, "unknown");
+    assert.equal(soldPricesState({ ok: true, configured: true }).key, "unchecked");
+    assert.equal(soldPricesState({ ok: true, configured: false }).key, "missing");
+    assert.equal(soldPricesState({ failed: true }).key, "failing");
+    assert.equal(soldPricesState(null).key, "unknown");
+  });
+  it("the owner Connections section shows the list and reads the server's status field", () => {
+    const page = read("src/features/ownerCenter/OwnerCenterPage.jsx");
+    assert.ok(page.includes("<IntegrationStatusList ebayHealth={ebayHealth} />"));
+    assert.ok(page.includes("status={ebayHealth?.status || ebayHealth?.capabilityStatus || \"Not Configured\"}"));
+    assert.ok(read("src/features/ownerCenter/IntegrationStatusList.jsx").includes("it never runs a paid search."));
+  });
+});
+
+describe("#83 long lists keep keyboard position", () => {
+  it("the current page stays focusable and focus never drops when Previous or Next turns off", () => {
+    const app = read("src/App.jsx");
+    assert.ok(app.includes("                disabled={disabled}\n                onClick={() => goToPage(item)}"));
+    assert.ok(app.includes("nav.querySelector('[aria-current=\"page\"]')?.focus({ preventScroll: true });"));
+  });
+  it("Show more moves focus to the first new item", () => {
+    assert.ok(read("src/components/CollectionPortfolioViews.jsx").includes("requestAnimationFrame(() => list?.children?.[first]?.querySelector(\"button\")?.focus({ preventScroll: false }));"));
+  });
+});
+
+describe("#85 photos hold their place while loading", () => {
+  it("a loading photo shows a quiet placeholder in the reserved box", () => {
+    assert.match(read("src/components/item-photo.css"), /\.item-photo\[data-photo-state="loading"\] \{ background:/);
+  });
+});
+
+describe("#88 focus rings are solid and nothing is teal", () => {
+  it("focused fields get a solid ring in the theme's main colour", () => {
+    const css = read("src/styles/app/20-panel-fixes.css");
+    assert.ok(css.includes("outline: 2px solid var(--focus-ring, var(--action-primary)) !important;"));
+    assert.ok(css.includes("--cb-teal: var(--accent-teal);"));
+  });
+  it("no focus ring falls back to teal", () => {
+    for (const file of ["src/components/import-copy-review.css", "src/components/market-history-table.css", "src/components/smart-catalog-search.css", "src/pages/market-search-results.css"]) {
+      assert.ok(!read(file).includes("#247080"), file);
+    }
+  });
+});
+
+describe("#89 older dialogs fit above the keyboard", () => {
+  it("their size follows the visible screen while the keyboard is open", () => {
+    const css = read("src/styles/app/20-panel-fixes.css");
+    assert.ok(css.includes("html:root body .app[data-keyboard-open=\"true\"][data-theme] :is(.app-confirmation-backdrop, .location-modal-backdrop, .flow-modal-backdrop) > [role=\"dialog\"] {"));
+    assert.ok(css.includes("max-height: calc(var(--ops-visual-viewport-height, 100dvh) - 24px) !important;"));
+  });
+});
+
+describe("#90 Larger text wraps labels instead of cutting them off", () => {
+  it("the clipped labels wrap with Larger text", () => {
+    assert.ok(read("src/styles/app/20-panel-fixes.css").includes(":root[data-text-size=\"larger\"] body .app[data-theme] :is(.ops-sticky-decision strong, .ops-attention-list strong, .ops-deadline-list strong, .ops-business-strip small) {"));
+  });
+});
+
+describe("#73 restored drafts say so and can be discarded", () => {
+  it("only a draft that differs from a blank form counts as restored", () => {
+    const page = read("src/pages/EverydayWorkspaces.jsx");
+    assert.ok(page.includes("JSON.stringify({ ...initialValue, ...saved }) !== JSON.stringify(initialValue)"));
+    assert.ok(page.includes("const discard = () => { clear(); setValue(initialValue); setRestored(false); };"));
+    assert.ok(page.includes("<QuietButton onClick={discardDraft}>Discard draft</QuietButton>"));
+  });
+});
+
+describe("#84 catalog caches stay bounded and a changed catalog is fetched again", () => {
+  it("the set loader keeps at most its limit and drops the oldest", async () => {
+    const fetched = [];
+    const manifest = async () => Object.fromEntries(["a", "b", "c"].map((key) => [key, { url: `/assets/set-catalog-${key}-v1.json`, cards: 1, sealed: 0 }]));
+    const fetcher = async (url) => { fetched.push(url); const key = url.split("-")[2]; return new Response(JSON.stringify({ schemaVersion: 1, key, products: [{ id: key }] }), { status: 200 }); };
+    const load = createSetCatalogLoader({ manifest, fetcher, maxCachedSets: 2 });
+    await load("a"); await load("b"); await load("a"); await load("c");
+    assert.deepEqual(fetched, ["/assets/set-catalog-a-v1.json", "/assets/set-catalog-b-v1.json", "/assets/set-catalog-c-v1.json"]);
+    await load("b");
+    assert.equal(fetched.length, 4, "b was the oldest and was dropped, so it loads again");
+  });
+  it("a set whose content changed has a new file name, so it is never served from the old copy", async () => {
+    let version = 1;
+    const fetched = [];
+    const manifest = async () => ({ a: { url: `/assets/set-catalog-a-v${version}.json`, cards: 1, sealed: 0 } });
+    const fetcher = async (url) => { fetched.push(url); return new Response(JSON.stringify({ schemaVersion: 1, key: "a", products: [{ id: url }] }), { status: 200 }); };
+    const load = createSetCatalogLoader({ manifest, fetcher });
+    assert.equal((await load("a")).products[0].id, "/assets/set-catalog-a-v1.json");
+    version = 2;
+    assert.equal((await load("a")).products[0].id, "/assets/set-catalog-a-v2.json");
+    assert.equal(fetched.length, 2);
+  });
+  it("the build names each set file by its content, and search answers expire and are capped", () => {
+    assert.ok(read("build/setCatalogPlugin.mjs").includes("one content-hashed asset per set"));
+    const search = read("src/services/pokemonCatalogSearch.js");
+    assert.ok(search.includes("export const CATALOG_SEARCH_CACHE_TTL_MS = 10 * 60 * 1000;"));
+    assert.ok(search.includes("const CATALOG_SEARCH_CACHE_MAX_ENTRIES = 80;"));
+    assert.ok(read("src/services/gameCatalog.mjs").includes("while (cache.size > Math.max(1, maxCachedSets)) cache.delete(cache.keys().next().value);"));
   });
 });
