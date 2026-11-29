@@ -23,7 +23,7 @@
 .app.app-command-shell[data-theme] .product-inspect__object[data-shape="box"] .product-inspect__face{border-radius:2px}
 .app.app-command-shell[data-theme] .product-inspect__missing{display:grid;place-content:center;justify-items:center;gap:12px;max-width:90%;text-align:center;color:inherit;font:500 .875rem/1.5 var(--font-ui,system-ui)}
 .app.app-command-shell[data-theme] .product-inspect__missing>span:first-child{font-size:2rem;color:#d4af37}
-.app.app-command-shell[data-theme] .product-inspect__glare,.app.app-command-shell[data-theme] .product-inspect__foil{position:absolute;inset:0;pointer-events:none;opacity:0}
+.app.app-command-shell[data-theme] .product-inspect__glare,.app.app-command-shell[data-theme] .product-inspect__foil,.app.app-command-shell[data-theme] .product-inspect__glint{position:absolute;inset:0;pointer-events:none;opacity:0}
 .app.app-command-shell[data-theme] .product-inspect__hint,.app.app-command-shell[data-theme] .product-inspect__note,.app.app-command-shell[data-theme] .product-inspect__view{margin:0;font:400 .8125rem/1.5 var(--font-ui,system-ui);color:var(--text-secondary,#c7bdc5)}
 .app.app-command-shell[data-theme] .product-inspect__view{text-align:center;font-variant-numeric:tabular-nums}
 .app.app-command-shell[data-theme] .product-inspect__rotation{display:grid;grid-template-columns:44px 44px minmax(90px,1fr) 44px 44px;gap:6px}
@@ -44,15 +44,38 @@
 .app.app-command-shell[data-theme] .product-inspect__front{box-shadow:inset 0 0 0 .5px #fff5,0 6px 14px #0003;border-color:#17191c}
 .app.app-command-shell[data-theme] .product-inspect__object[data-shape="box"] .product-inspect__face{background:var(--surface-color,#2b2c2e);border-color:#292b2a}
 /* The laminate has a small white reflection; foil lives under ink, in its own mask. */
-.app.app-command-shell[data-theme] .product-inspect__object[data-art-ready="true"] .product-inspect__glare{opacity:var(--gloss-power,.06);background:radial-gradient(ellipse 52% 72% at var(--reflection-x,30%) var(--reflection-y,25%),#fff 0%,#fff8 18%,#fff1 50%,transparent 76%);mix-blend-mode:screen}
-.app.app-command-shell[data-theme] .product-inspect__object[data-art-ready="true"]:is([data-finish="holo"],[data-finish="reverse"]) .product-inspect__foil{opacity:var(--foil-power,.35);mask-image:var(--foil-mask);mask-size:100% 100%;mask-repeat:no-repeat;mix-blend-mode:screen}
-.app.app-command-shell[data-theme] .product-inspect__material{position:absolute;inset:0;mask-image:var(--ink-mask);mask-size:100% 100%;mask-repeat:no-repeat}
+.app.app-command-shell[data-theme] .product-inspect__object[data-art-ready="true"] .product-inspect__glare{opacity:calc(var(--gloss-power,.06)*.75);background:radial-gradient(ellipse 52% 72% at var(--reflection-x,30%) var(--reflection-y,25%),#fff 0%,#fff8 18%,#fff1 50%,transparent 76%);mix-blend-mode:screen}
+/* Foil sits in its own mask: the artwork window for holo, the card body around
+   it for reverse holo. Normal cards get neither. Colours are warm only, and
+   neither blend lifts dark ink much, so card text stays readable. */
+.app.app-command-shell[data-theme] .product-inspect__object[data-art-ready="true"]:is([data-finish="holo"],[data-finish="reverse"]) :is(.product-inspect__foil,.product-inspect__glint){-webkit-mask-image:var(--foil-mask);mask-image:var(--foil-mask);-webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+/* Holo: a warm rainbow lifts the artwork's colours where the light falls. */
+.app.app-command-shell[data-theme] .product-inspect__object[data-art-ready="true"][data-finish="holo"] .product-inspect__foil{opacity:calc(var(--foil-power,.5)*.92);mix-blend-mode:color-dodge}
+/* Reverse holo: warm rainbow bands tint the frame and text box, even where the
+   paper is pale; the bright band below does the shining. */
+.app.app-command-shell[data-theme] .product-inspect__object[data-art-ready="true"][data-finish="reverse"] .product-inspect__foil{opacity:calc(var(--foil-power,.5)*.5);mix-blend-mode:multiply}
+.app.app-command-shell[data-theme] .product-inspect__material{position:absolute;inset:0;-webkit-mask-image:var(--ink-mask);mask-image:var(--ink-mask);-webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
 .app.app-command-shell[data-theme] :is(.product-inspect__diffraction,.product-inspect__metal,.product-inspect__grain){position:absolute;inset:0;pointer-events:none}
-.app.app-command-shell[data-theme] .product-inspect__diffraction{background:linear-gradient(var(--foil-angle),transparent 24%,#70b0cd15 34%,#c7b9d333 41%,#f0d7b148 47%,#e3e9d05c 51%,#a5d0d44a 57%,#b5a1c333 63%,transparent 75%);background-size:210% 180%;background-position:calc(50% + var(--foil-shift,0%)) var(--reflection-y);mask-image:radial-gradient(ellipse 100% 85% at var(--reflection-x) var(--reflection-y),#000 10%,#0009 38%,transparent 85%)}
-.app.app-command-shell[data-theme] .product-inspect__metal{background:radial-gradient(ellipse 18% 70% at var(--reflection-x) var(--reflection-y),#fff9,#dce5ed28 45%,transparent 90%);opacity:.65}
-.app.app-command-shell[data-theme] .product-inspect__grain{background:url('/assets/inspection/foil-grain.svg');background-size:88px 88px;opacity:.15;mask-image:radial-gradient(ellipse 40% 55% at var(--reflection-x) var(--reflection-y),#000,transparent 76%)}
-.app.app-command-shell[data-theme] .product-inspect__object[data-finish="reverse"] .product-inspect__metal{background:linear-gradient(var(--foil-angle),transparent 18%,#a6b2c72a 34%,#dce5ee90 47%,#fff6 50%,#c4d3e160 54%,transparent 73%);background-size:225% 160%;background-position:var(--reflection-x) var(--reflection-y);opacity:.85}
-.app.app-command-shell[data-theme] .product-inspect__object[data-finish="reverse"] .product-inspect__grain{opacity:.08}
+.app.app-command-shell[data-theme] .product-inspect__diffraction{background:linear-gradient(var(--foil-angle),transparent 10%,#d9479a70 20%,#ff4fa390 29%,#ff7a6e98 37%,#ffb23fa0 45%,#f3d987a8 51%,#e8875a98 58%,#c94f8a88 66%,#ff4fa370 74%,transparent 88%);background-size:230% 210%;background-position:calc(50% + var(--foil-shift,0%)) var(--reflection-y);-webkit-mask-image:radial-gradient(ellipse 120% 100% at var(--reflection-x) var(--reflection-y),#000 12%,#0009 46%,#0003 92%);mask-image:radial-gradient(ellipse 120% 100% at var(--reflection-x) var(--reflection-y),#000 12%,#0009 46%,#0003 92%)}
+.app.app-command-shell[data-theme] .product-inspect__metal{background:radial-gradient(ellipse 24% 78% at var(--reflection-x) var(--reflection-y),#fff6,#ffe0b833 45%,transparent 90%);opacity:.6}
+.app.app-command-shell[data-theme] .product-inspect__grain{background:url('/assets/inspection/foil-grain.svg');background-size:88px 88px;opacity:.16;-webkit-mask-image:radial-gradient(ellipse 45% 60% at var(--reflection-x) var(--reflection-y),#000,transparent 78%);mask-image:radial-gradient(ellipse 45% 60% at var(--reflection-x) var(--reflection-y),#000,transparent 78%)}
+.app.app-command-shell[data-theme] .product-inspect__object[data-finish="reverse"] .product-inspect__diffraction{background:linear-gradient(var(--foil-angle),#fff 4%,#ffa8cc 16%,#ffb89a 28%,#ffd77a 40%,#fff0c8 50%,#f2a888 60%,#ff9cc4 72%,#ffc2a0 84%,#fff 96%);background-size:200% 180%;-webkit-mask-image:none;mask-image:none}
+.app.app-command-shell[data-theme] .product-inspect__object[data-finish="reverse"] :is(.product-inspect__metal,.product-inspect__grain){display:none}
+/* The bright light itself: a spot for holo, a sweeping band plus a spot for
+   reverse holo. Colour dodge brightens paper and foil, not dark ink. */
+.app.app-command-shell[data-theme] .product-inspect__object[data-art-ready="true"]:is([data-finish="holo"],[data-finish="reverse"]) .product-inspect__glint{opacity:calc(var(--foil-glint,.5)*.72);mix-blend-mode:color-dodge}
+.app.app-command-shell[data-theme] .product-inspect__object[data-art-ready="true"][data-finish="reverse"] .product-inspect__glint{opacity:calc(var(--foil-glint,.5)*.8)}
+.app.app-command-shell[data-theme] .product-inspect__glint::before,.app.app-command-shell[data-theme] .product-inspect__glint::after{content:"";position:absolute;inset:0}
+.app.app-command-shell[data-theme] .product-inspect__glint::after{background:radial-gradient(ellipse 36% 48% at var(--reflection-x,42%) var(--reflection-y,38%),#fffd 0%,#ffe9c888 26%,#ffcfa238 52%,transparent 76%)}
+.app.app-command-shell[data-theme] .product-inspect__object[data-finish="reverse"] .product-inspect__glint::after{background:radial-gradient(ellipse 30% 40% at var(--reflection-x,42%) var(--reflection-y,38%),#fff9 0%,#ffe9c855 30%,transparent 70%),linear-gradient(var(--foil-angle),transparent 34%,#ffd9b855 43%,#fffa 50%,#ffd9b855 57%,transparent 66%) calc(100% - var(--reflection-x,42%)) calc(100% - var(--reflection-y,38%))/200% 200% no-repeat}
+/* Fine glitter near the light for cosmos and cracked-ice foil. Ball and
+   energy patterns are already printed in the scan, so nothing is drawn. */
+.app.app-command-shell[data-theme] .product-inspect__glint::before{-webkit-mask-image:radial-gradient(ellipse 62% 72% at var(--reflection-x,42%) var(--reflection-y,38%),#000,#0007 42%,transparent 82%);mask-image:radial-gradient(ellipse 62% 72% at var(--reflection-x,42%) var(--reflection-y,38%),#000,#0007 42%,transparent 82%)}
+.app.app-command-shell[data-theme] .product-inspect__object[data-foil-pattern="cosmos"] .product-inspect__glint::before{background:radial-gradient(circle,#fff 0 .8px,transparent 1.3px) 0 0/11px 11px,radial-gradient(circle,#ffe2b0 0 1.2px,transparent 1.8px) 4px 7px/23px 23px,radial-gradient(circle,#ffc0d8 0 1.6px,transparent 2.3px) 15px 3px/37px 37px}
+.app.app-command-shell[data-theme] .product-inspect__object[data-foil-pattern="cracked-ice"] .product-inspect__glint::before{background:repeating-linear-gradient(62deg,transparent 0 11px,#fff8 11px 12px,transparent 12px 27px),repeating-linear-gradient(-31deg,transparent 0 14px,#ffe6c4aa 14px 15px,transparent 15px 33px),repeating-linear-gradient(121deg,transparent 0 19px,#ffd0e0aa 19px 20px,transparent 20px 41px)}
+/* Pattern foils (Poke Ball, Master Ball, energy) catch the light more sharply. */
+.app.app-command-shell[data-theme] .product-inspect__object[data-art-ready="true"]:is([data-foil-pattern="poke-ball"],[data-foil-pattern="master-ball"],[data-foil-pattern="energy"]) .product-inspect__glint{opacity:calc(var(--foil-glint,.5)*.72)}
+.app.app-command-shell[data-theme] .product-inspect__object[data-foil-pattern="master-ball"] .product-inspect__diffraction{background-image:linear-gradient(var(--foil-angle),#fff 4%,#ffd77a 18%,#ffb89a 32%,#fff0c8 50%,#f3d987 66%,#ffa8cc 82%,#fff 96%)}
 .app.app-command-shell[data-theme] .product-inspect__faces{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 .app.app-command-shell[data-theme] .product-inspect__faces button{flex:1 0 44px;font-size:.8125rem;padding:7px 5px}
 .app.app-command-shell[data-theme] .card-version-picker{display:grid;gap:10px;min-width:0;padding-bottom:14px;border-bottom:1px solid var(--border-subtle)}
@@ -76,8 +99,8 @@
 .app.app-command-shell[data-theme] .product-inspect__faces button[aria-pressed="true"]{border-color:var(--action-primary,#d4af37)!important;background:var(--surface-selected,#3e3425)!important;color:var(--text-primary)!important}
 
 /* Off-angle foil darkens slightly; the printed illustration and paper stay intact. */
-.app.app-command-shell[data-theme] .product-inspect__foil-shade{position:absolute;inset:0;pointer-events:none;opacity:0;mask-image:var(--foil-mask);mask-size:100% 100%;mask-repeat:no-repeat;mix-blend-mode:multiply}
-.app.app-command-shell[data-theme] .product-inspect__foil-shade .product-inspect__material{background:#101926}
+.app.app-command-shell[data-theme] .product-inspect__foil-shade{position:absolute;inset:0;pointer-events:none;opacity:0;-webkit-mask-image:var(--foil-mask);mask-image:var(--foil-mask);-webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;mix-blend-mode:multiply}
+.app.app-command-shell[data-theme] .product-inspect__foil-shade .product-inspect__material{background:#3a1d24}
 .app.app-command-shell[data-theme] .product-inspect__object[data-art-ready="true"]:is([data-finish="holo"],[data-finish="reverse"]) .product-inspect__foil-shade{opacity:var(--foil-shade,0)}
 
 @media(max-width:599px){.app.app-command-shell[data-theme] .product-inspect__faces{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.app.app-command-shell[data-theme] .product-inspect__faces button{width:100%}}
@@ -146,21 +169,14 @@
 .app.app-command-shell[data-theme] .product-inspect__object[data-shape="photo"] :is(.product-inspect__left,.product-inspect__right,.product-inspect__top,.product-inspect__bottom,.product-inspect__glare){display:none}
 /* Unknown card layouts retain the printed scan and laminate reflection. A
    Pokémon artwork-window mask must never be imposed on another game's card. */
-.app.app-command-shell[data-theme] .product-inspect__object[data-foil-layout="unknown"] :is(.product-inspect__foil,.product-inspect__foil-shade){display:none}
-.app.app-command-shell[data-theme] .product-inspect__object[data-finish="reverse"] .product-inspect__diffraction{opacity:.38}
-.app.app-command-shell[data-theme] .product-inspect__object[data-finish="reverse"] .product-inspect__metal{opacity:.62}
-.app.app-command-shell[data-theme] .product-inspect__object[data-finish="holo"] .product-inspect__metal{opacity:.5}
-.app.app-command-shell[data-theme] .product-inspect__object[data-foil-pattern="cosmos"] .product-inspect__grain{background-size:110px 110px;opacity:.19}
+.app.app-command-shell[data-theme] .product-inspect__object[data-foil-layout="unknown"] :is(.product-inspect__foil,.product-inspect__foil-shade,.product-inspect__glint){display:none}
+.app.app-command-shell[data-theme] .product-inspect__object:is([data-foil-pattern="cosmos"],[data-foil-pattern="cracked-ice"]) .product-inspect__grain{display:none}
 .app.app-command-shell[data-theme] .product-inspect__stage[data-dragging="true"] .product-inspect__object,.app.app-command-shell[data-theme] .product-inspect__object[data-moving="true"]{will-change:transform}
 
 .app.app-command-shell[data-theme] .product-inspect__object[data-shape="photo"][data-has-back="false"] .product-inspect__back{display:none}
 
-/* Reverse foil is metallic on the card body, while the artwork window remains printed.
-   Normal cards never receive either foil layer. Directional contrast follows tilt. */
-.app.app-command-shell[data-theme] .product-inspect__object[data-art-ready="true"][data-finish="reverse"] .product-inspect__foil{opacity:min(.88,calc(var(--foil-power,.35)*1.5 + .14));}
-.app.app-command-shell[data-theme] .product-inspect__object[data-art-ready="true"][data-finish="reverse"] .product-inspect__foil-shade{opacity:calc(.075 + var(--foil-shade,0)*1.8);}
-.app.app-command-shell[data-theme] .product-inspect__object[data-finish="reverse"] .product-inspect__metal{background:linear-gradient(var(--foil-angle),#2c354c08 5%,#8197aa45 29%,#e5eef9b5 45%,#ffffffe0 50%,#b9c9da90 55%,#52637830 70%,transparent 88%);background-size:190% 160%;background-position:var(--reflection-x) var(--reflection-y);opacity:.94;}
-.app.app-command-shell[data-theme] .product-inspect__object[data-finish="reverse"] .product-inspect__diffraction{opacity:.56;}
+/* Reverse foil darkens a little more as it turns away from the light. */
+.app.app-command-shell[data-theme] .product-inspect__object[data-art-ready="true"][data-finish="reverse"] .product-inspect__foil-shade{opacity:calc(.04 + var(--foil-shade,0)*1.5)}
 
 /* A loose wrapper has two photographed faces and a thin folded foil edge. */
 .app.app-command-shell[data-theme] .product-inspect__object[data-shape="pack"]{--object-width:min(180px,48vw);--object-height:calc(var(--object-width)*var(--box-height,1.846));--object-depth:calc(var(--object-width)*var(--box-depth,.035))}

@@ -10,6 +10,8 @@ import { getPortfolioItemKey } from "../utils/collectionPortfolio.mjs";
 import { copyRecognition, priceMetadataLabel } from "../utils/collectionBrowse.mjs";
 import { cardVersionLabel } from "../utils/cardVersions.mjs";
 import GradedCopiesPanel from './GradedCopiesPanel.jsx';
+import CollectionCopyQuickEdit from "./CollectionCopyQuickEdit.jsx";
+import { setCatalogKind } from "../utils/setCatalog.mjs";
 import { gradingDetails } from '../utils/gradedCopies.mjs';
 import "./collection-product-detail.css";
 
@@ -45,7 +47,7 @@ function purposeForRecord(record, purposeCounts) {
   const purpose = inferOwnedItemPurpose(record);
   const summary = purposeCounts.find((entry) => entry.purpose === purpose);
   const label = summary?.label || OWNED_ITEM_PURPOSE_OPTIONS.find((entry) => entry.value === purpose)?.label || "Unassigned";
-  return { label, shortLabel: summary?.shortLabel || (purpose === "PERSONAL_COLLECTION" ? "PC" : label) };
+  return { label, shortLabel: summary?.shortLabel || (purpose === "PERSONAL_COLLECTION" ? "Collection" : label) };
 }
 
 function PurposeBreakdown({ purposeCounts }) {
@@ -55,7 +57,7 @@ function PurposeBreakdown({ purposeCounts }) {
 }
 
 /** A derived product view. Every editable action opens its original copy record. */
-export default function CollectionProductDetail({ group, allRecords, onAddGradedCopy, onBack, onOpenRecord, onEditRecord, canEditRecord = () => true, resolveItemImage, activeTab = "overview", onTabChange, showValues = true, hiddenValues = false, getAcquisitionCost = acquisitionCost }) {
+export default function CollectionProductDetail({ group, allRecords, onAddGradedCopy, onBack, onOpenRecord, onEditRecord, onQuickEdit, canEditRecord = () => true, resolveItemImage, activeTab = "overview", onTabChange, showValues = true, hiddenValues = false, getAcquisitionCost = acquisitionCost }) {
   const tabsId = useId();
   if (!group?.item) return null;
   const item = group.item;
@@ -68,6 +70,10 @@ export default function CollectionProductDetail({ group, allRecords, onAddGraded
   const tab = activeTab === "copies" ? "copies" : "overview";
   const title = itemTitle(item);
   const identity = [getRecordGameLabel(item), item.setName || item.set_name, item.productClassification || item.productType || item.category].filter(Boolean).join(" · ");
+  // Nov 28 2026 (simpler app): a card's condition, printing, grade and language change with
+  // one tap on this page (sealed products keep the full edit form).
+  const canQuickEdit = (record) => Boolean(onQuickEdit) && canEditRecord(record) && setCatalogKind(record) === "card";
+  const singleCopy = records.length === 1 && canQuickEdit(records[0]) ? records[0] : null;
 
   return <main className="collection-product-detail" data-testid="collection-product-detail">
     <QuietButton className="collection-product-back" onClick={onBack}><span aria-hidden="true">←</span>Back to collection</QuietButton>
@@ -84,6 +90,7 @@ export default function CollectionProductDetail({ group, allRecords, onAddGraded
           <QuietButton onClick={() => onTabChange?.("copies")}>View your copies</QuietButton>{!hiddenValues && showValues && priceMetadataLabel(records) ? <p className="collection-product-note">{priceMetadataLabel(records)}</p> : null}
         </div>
       </section>
+      {singleCopy ? <section className="collection-product-quick-edit" aria-labelledby={`${tabsId}-quick-edit`}><h2 id={`${tabsId}-quick-edit`}>Your card</h2><p className="collection-product-note">Tap to change it. Changes save on their own.</p><CollectionCopyQuickEdit key={singleCopy.id || "copy"} record={singleCopy} title={title} onSave={onQuickEdit} />{onEditRecord ? <QuietButton onClick={() => onEditRecord(singleCopy, "purchase")}>Edit price, date and more</QuietButton> : null}</section> : null}
       <section className="collection-product-identification" aria-labelledby={`${tabsId}-identification`}><h2 id={`${tabsId}-identification`}>Product details</h2><DetailList items={[
         { label: "Trading card game", value: getRecordGameLabel(item) },
         { label: "Set", value: item.setName || item.set_name },
@@ -116,7 +123,8 @@ export default function CollectionProductDetail({ group, allRecords, onAddGraded
                 { label: "Storage", value: record.storageLocation || record.storage_location },
               ]} />
               {!hiddenValues && showValues && priceMetadataLabel([record]) ? <p className="collection-product-note">{priceMetadataLabel([record])}</p> : null}
-              {onEditRecord && canEditRecord(record) ? <div className="collection-product-copy-actions"><QuietButton onClick={() => onEditRecord(record,"purchase")}>{record._recordOrigin === "legacy" ? "Edit purchase record" : "Edit purchase details"}</QuietButton><QuietButton onClick={() => onEditRecord(record,"purpose")}>Change purpose</QuietButton></div> : null}
+              {canQuickEdit(record) ? <CollectionCopyQuickEdit key={record.id || index} record={record} title={`${title}, copy ${index + 1}`} onSave={onQuickEdit} /> : null}
+              {onEditRecord && canEditRecord(record) ? <div className="collection-product-copy-actions"><QuietButton aria-label={`Edit copy ${index + 1}`} onClick={() => onEditRecord(record,"purchase")}>Edit</QuietButton><QuietButton onClick={() => onEditRecord(record,"purpose")}>Change purpose</QuietButton></div> : null}
               <SecondaryButton data-copy-record-key={getPortfolioItemKey(record)} onClick={(event) => onOpenRecord?.(record, event.currentTarget)} aria-label={`Open copy record ${index + 1}: ${purpose.label}, quantity ${quantity}`}>Open copy record<span aria-hidden="true"> →</span></SecondaryButton>
             </article></li>;
           })}

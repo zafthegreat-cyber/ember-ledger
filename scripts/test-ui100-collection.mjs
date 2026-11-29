@@ -59,10 +59,31 @@ test("catalog missing filter and expanded results survive item navigation state"
   await click("Missing from collection");assert.equal(savedView.ownership,"missing");assert.equal(document.querySelectorAll('[data-owned="true"]').length,0);await click("Clear filters");assert.equal(savedView.ownership,"all");
 }));
 
-test("copy shortcuts target original objects and honor management guards",async()=>environment(async({root,click})=>{
+test("copy shortcuts target original objects and honor management guards",async()=>environment(async({root,click,button})=>{
   let opened;const group={item:record,records:[record],quantity:2,purposeCounts:[{purpose:"PERSONAL_COLLECTION",label:"Personal collection",shortLabel:"PC",quantity:2}],valuation:{value:84,knownCount:1,unknownCount:0}};
-  await act(async()=>root.render(React.createElement(Product,{group,activeTab:"copies",onEditRecord:(...args)=>opened=args})));await click("Edit purchase details");assert.strictEqual(opened[0],record);assert.equal(opened[1],"purchase");await click("Change purpose");assert.equal(opened[1],"purpose");
-  await act(async()=>root.render(React.createElement(Product,{group,activeTab:"copies",hiddenValues:true,onEditRecord:()=>{},canEditRecord:()=>false})));assert.equal(document.body.textContent.includes("Edit purchase details"),false);assert.equal(document.body.textContent.includes("$13.20"),false);
+  await act(async()=>root.render(React.createElement(Product,{group,activeTab:"copies",onEditRecord:(...args)=>opened=args})));await click("Edit copy 1");assert.strictEqual(opened[0],record);assert.equal(opened[1],"purchase");await click("Change purpose");assert.equal(opened[1],"purpose");
+  await act(async()=>root.render(React.createElement(Product,{group,activeTab:"copies",hiddenValues:true,onEditRecord:()=>{},canEditRecord:()=>false})));assert.equal(Boolean(button("Edit copy 1")),false);assert.equal(document.body.textContent.includes("$13.20"),false);
+}));
+
+test("a card's condition, printing, grade and language change with one tap on its page and save on their own",async()=>environment(async({root,click,button})=>{
+  const saves=[];const group={item:record,records:[record],quantity:2,purposeCounts:[{purpose:"PERSONAL_COLLECTION",label:"Personal collection",shortLabel:"Collection",quantity:2}],valuation:{value:84,knownCount:1,unknownCount:0}};
+  const onQuickEdit=async(copy,patch)=>{saves.push([copy,patch]);return {...copy,...patch};};
+  await act(async()=>root.render(React.createElement(Product,{group,activeTab:"overview",onQuickEdit,onEditRecord:()=>{}})));
+  assert.ok(document.body.textContent.includes("Your card"));
+  await click("Condition: Near Mint. Change");await click("Lightly Played");
+  await click("Language: English. Change");await click("Japanese");
+  assert.equal(saves.length,0,"nothing is saved while taps are still coming");
+  await act(async()=>new Promise(resolve=>setTimeout(resolve,700)));
+  assert.equal(saves.length,1,"one save for the taps together");assert.strictEqual(saves[0][0],record);
+  assert.deepEqual({condition:saves[0][1].condition,language:saves[0][1].language},{condition:"Lightly Played",language:"Japanese"});
+  assert.ok(document.body.textContent.includes("Saved"));
+  await click("Grading: Not graded. Change");await click("PSA");await click("10");
+  await act(async()=>new Promise(resolve=>setTimeout(resolve,700)));
+  assert.deepEqual({graded:saves[1][1].graded,company:saves[1][1].gradingCompany,grade:saves[1][1].grade},{graded:true,company:"PSA",grade:"10"});
+  await act(async()=>root.render(React.createElement(Product,{group:{...group,item:{...record,catalogType:"sealed",cardNumber:""},records:[{...record,catalogType:"sealed",cardNumber:""}]},activeTab:"overview",onQuickEdit})));
+  assert.equal(Boolean(button("Condition: Near Mint. Change")),false,"sealed products keep the full form");
+  await act(async()=>root.render(React.createElement(Product,{group,activeTab:"copies",onQuickEdit,canEditRecord:()=>false})));
+  assert.equal(Boolean(document.querySelector(".card-scan-details")),false,"copies that cannot be edited show no buttons");
 }));
 
 test("purpose filter, filtered subtotal, accessible summary and scoped exports keep every record",async()=>environment(async({root,click,change})=>{

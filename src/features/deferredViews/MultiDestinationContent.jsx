@@ -10,6 +10,9 @@ export default function MultiDestinationContent({ scope }) {
   const barcodeRef = useRef(null);
   const [barcodeOpen, setBarcodeOpen] = useState(false);
   const [barcodeInput, setBarcodeInput] = useState("");
+  // Nov 28 2026 (simpler app): the quick add opens on the search; the typed fields wait behind
+  // "Can't find it? Type it in" so a first-time user sees one way in.
+  const [quickTypedOpen, setQuickTypedOpen] = useState(false);
   const {
     ADD_ITEM_NO_RESULT_HINTS,
     ADD_ITEM_QUICK_SEARCH_CHIPS,
@@ -201,6 +204,7 @@ export default function MultiDestinationContent({ scope }) {
     const quickSave = Boolean(multiDestinationForm.quickSave) && multiDestinationStep === "item";
     const quickTarget = multiDestinationForm.destinations.forge ? "forge" : multiDestinationForm.destinations.wishlist && !multiDestinationForm.destinations.vault ? "wishlist" : "vault";
     const quickHasItem = Boolean(selectedCatalog || String(multiDestinationForm.itemName || "").trim());
+    const quickTypedHidden = quickSave && !selectedCatalog && !quickHasItem && !quickTypedOpen && !fieldError("item-name");
     const quickQuantity = Math.max(1, Math.floor(Number(multiDestinationForm[quickTarget]?.quantity) || 1));
     const setQuickQuantity = (value) => updateMultiDestinationSection(quickTarget, "quantity", value);
     const itemSearchResults = itemSearchQuery ? getCatalogPickerResults(itemSearchQuery, 10) : [];
@@ -473,6 +477,7 @@ export default function MultiDestinationContent({ scope }) {
                         autoFocus
                         inputLabel={quickSave ? "Card or product name" : "Search product, set, UPC, or SKU"}
                         inlineResults
+                        keepOpen={quickSave}
                         emptyMessage="No Market Watch match found. Try fewer words, a UPC/SKU, or add it manually."
                         renderEmptyActions={() => (
                           <div className="catalog-selector-actions">
@@ -522,7 +527,9 @@ export default function MultiDestinationContent({ scope }) {
                       ) : null}
                     </div>
                   ) : null}
-                  {itemSearchQuery && itemSearchResults.length ? (
+                  {/* Nov 28 2026 (simpler app): the quick add keeps the name box's own results open,
+                      so "Best matches" would list the same items a second time. */}
+                  {itemSearchQuery && itemSearchResults.length && !quickSave ? (
                     <div className="add-item-results-block">
                       <div className="add-item-results-heading">
                         <strong>Best matches</strong>
@@ -608,7 +615,8 @@ export default function MultiDestinationContent({ scope }) {
                 </>
               )}
             </div>
-            {quickSave && selectedCatalog ? null : <details className="add-item-identification" key={selectedCatalog?.id || "manual"} open={!selectedCatalog || Boolean(fieldError("item-name"))}>
+            {quickTypedHidden ? <button type="button" className="ghost-button quick-add-type-it-in" onClick={() => setQuickTypedOpen(true)}>Can't find it? Type it in</button> : null}
+            {quickSave && (selectedCatalog || quickTypedHidden) ? null : <details className="add-item-identification" key={selectedCatalog?.id || "manual"} open={!selectedCatalog || Boolean(fieldError("item-name"))}>
               <summary>{selectedCatalog ? "Edit item details" : "Item details"}</summary><div className="flow-form-grid">
             <Field label="Item name" fieldId="item-name" error={fieldError("item-name")}>
               <input

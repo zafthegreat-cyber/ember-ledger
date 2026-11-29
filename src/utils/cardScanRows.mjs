@@ -30,6 +30,17 @@ export function cardScanCopies(row = {}) {
 }
 
 /**
+ * The line a camera-read row adds a copy to, or null (Nov 29 2026, shared with the app so a
+ * copy of a listed card does not hold its photo for the AI). Same card, same place, same
+ * kind of copy.
+ */
+export function scannedRowTwin(rows = [], row = {}) {
+  const key = row?.scanned ? cardScanRowKey(row) : "";
+  if (!key) return null;
+  return (Array.isArray(rows) ? rows : []).find((candidate) => cardScanRowKey(candidate) === key && (candidate.destination || "vault") === (row.destination || "vault") && cardScanDetailsKey(candidate) === cardScanDetailsKey(row)) || null;
+}
+
+/**
  * Adds newly created rows to the list. A row read by the camera (scanned: true)
  * that names a card already in the list, going to the same place, raises that
  * line's copies instead of adding a line, unless that line was marked another
@@ -39,12 +50,13 @@ export function cardScanCopies(row = {}) {
  * row the person opened to type by hand.
  */
 export function mergeScannedCardRows(existing = [], created = []) {
-  let rows = (Array.isArray(existing) ? existing : []).filter((row) => row.byHand || row.cardName || row.cardNumber || row.setName || row.variant || row.condition);
+  // Nov 29 2026: a card whose text could not be read waits in the list (unread) while the
+  // other checks (picture memory, AI) look at it.
+  let rows = (Array.isArray(existing) ? existing : []).filter((row) => row.byHand || row.unread || row.cardName || row.cardNumber || row.setName || row.variant || row.condition);
   for (const row of Array.isArray(created) ? created : []) {
     // The same slab again (its certificate is already listed) adds nothing.
     if (row?.scanned && sameSlabListed(rows, row)) continue;
-    const key = row?.scanned ? cardScanRowKey(row) : "";
-    const twin = key ? rows.find((candidate) => cardScanRowKey(candidate) === key && (candidate.destination || "vault") === (row.destination || "vault") && cardScanDetailsKey(candidate) === cardScanDetailsKey(row)) : null;
+    const twin = scannedRowTwin(rows, row);
     rows = twin
       ? rows.map((candidate) => (candidate === twin ? { ...candidate, quantity: cardScanCopies(candidate) + 1 } : candidate))
       : [...rows, row];

@@ -165,7 +165,9 @@ const homeKeys = page => page.locator("[data-home-card]").evaluateAll(rows => ro
       const opener = page.getByRole("button", { name: "Open global Add menu", exact: true }).filter({ visible: true }).first();
       await opener.click(); const modal = page.locator('.flow-modal[data-flow="addActionSheet"]'); await expect(modal).toBeVisible();
       const addReport = modal.getByRole("button", { name: /^Report a restock\./ }); await expect(addReport).toBeVisible();
-      assert.equal(await modal.locator(".add-anything-entry button").first().getAttribute("aria-label"), "Report a restock. Share what you saw at a store.");
+      // Nov 28 2026 (simpler app): a collector's Add sheet leads with Scan a card and Search for a card; Report a restock follows them.
+      assert.match(await modal.locator(".add-anything-entry button").first().getAttribute("aria-label"), /^Scan a card/);
+      assert.equal(await modal.locator(".add-anything-entry > .add-anything-option-grid + .add-anything-report").count(), 1, "Report a restock comes right after the two ways to add a card");
       await page.screenshot({ path: path.join(output, `${prefix}-actual-add.png`) });
       await addReport.click(); await expect(page.locator('.flow-modal[data-flow="scoutSubmit"]')).toBeVisible();
       await page.keyboard.press("Escape"); await expect(page.locator('.flow-modal[data-flow="scoutSubmit"]')).toHaveCount(0);
@@ -217,9 +219,12 @@ const homeKeys = page => page.locator("[data-home-card]").evaluateAll(rows => ro
       await page.screenshot({ path: path.join(output, `${prefix}-adaptive-collection-home.png`), fullPage: true });
 
       step = `${prefix}: adaptive Add choices and manual preferences`;
-      await render("add"); const defaultAdd = await primaryAdd(page).allTextContents(); assert.deepEqual(defaultAdd, ["Scan cards", "Add to my collection", "Search cards & products", "Other scans", "Sell or trade"]);
+      await render("add"); const defaultAdd = await primaryAdd(page).allTextContents(); assert.deepEqual(defaultAdd, ["Scan a card", "Search for a card"]); // Nov 28 2026: collectors see the two ways to add a card first
       // Collection activity keeps the collection actions on top; "Scan cards" adds to the collection too (Nov 25 2026).
-      await render("add", { adaptiveActivity: { collection: records("collection") } }); assert.deepEqual((await primaryAdd(page).allTextContents()).slice(0, 2), ["Scan cards", "Add to my collection"]);
+      await render("add", { adaptiveActivity: { collection: records("collection") } }); assert.deepEqual((await primaryAdd(page).allTextContents()).slice(0, 2), ["Scan a card", "Search for a card"]);
+      assert.equal(await page.locator(".add-anything-entry > .add-anything-option-grid + .add-anything-report").count(), 1, "Collectors see Report a restock after the two ways to add a card");
+      await page.locator(".add-anything-more > summary").click();
+      await expect(page.getByRole("button", { name: /^Other scans./ })).toBeVisible();
       await render("add", { ...seller, adaptiveActivity: { sales: records("sale") } }); assert.equal((await primaryAdd(page).allTextContents())[0], "Record Sale");
       await render("add", { ...seller, adaptiveActivity: { sales: [] } }, { sales: records("native-sale") }); assert.equal((await primaryAdd(page).allTextContents())[0], "Record Sale");
       await render("add", { adaptiveActivity: { sales: records("sale", 4) }, personalizationPreferences: { smartRecommendationsEnabled: false } }); assert.deepEqual(await primaryAdd(page).allTextContents(), defaultAdd);
@@ -238,8 +243,8 @@ const homeKeys = page => page.locator("[data-home-card]").evaluateAll(rows => ro
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "Add fixture fits viewport");
       await page.screenshot({ path: path.join(output, `${prefix}-adaptive-manual-add.png`) });
       await render("add", { personalizationPreferences: { pagePreferences: { quickAdd: { visibleKeys: ["searchCard", "scanUpc", "scanScreenshot", "scanCards", "requestMissingItem"], updatedAt: now } } } });
-      assert.deepEqual(await primaryAdd(page).allTextContents(), ["Search cards & products", "Type a barcode number", "Review a restock screenshot", "Scan cards", "Request Missing Item"], "Saved preferences point to their exact working actions");
-      for (const [name, destination] of [[/^Search cards/, "search"], [/^Type a barcode number/, "upc"], [/^Review a restock screenshot/, "scoutScreenshotReview"], [/^Scan cards/, "cardPageReview"]]) {
+      assert.deepEqual(await primaryAdd(page).allTextContents(), ["Search cards & products", "Type a barcode number", "Review a restock screenshot", "Scan a card", "Request Missing Item"], "Saved preferences point to their exact working actions");
+      for (const [name, destination] of [[/^Search cards/, "search"], [/^Type a barcode number/, "upc"], [/^Review a restock screenshot/, "scoutScreenshotReview"], [/^Scan a card/, "cardPageReview"]]) {
         await page.getByRole("button", { name }).click();
         assert.deepEqual(await page.evaluate(() => window.qaCalls.at(-1)), ["path", destination]);
       }
@@ -266,7 +271,7 @@ const homeKeys = page => page.locator("[data-home-card]").evaluateAll(rows => ro
       assert.deepEqual(await page.evaluate(() => window.qaCalls.at(-1)), ["navigate", "market"]);
       await page.screenshot({ path: path.join(output, `${prefix}-collector-home.png`), fullPage: true });
       await render("add", { adaptiveActivity: { sales: records("sale", 8) }, personalizationPreferences: { pagePreferences: { quickAdd: { visibleKeys: ["addSale", "addExpense", "addVaultItem"], updatedAt: now } } } }, businessRepository);
-      assert.deepEqual(await primaryAdd(page).allTextContents(), ["Add to my collection"], "Manual choices are filtered through collector-eligible actions");
+      assert.deepEqual(await primaryAdd(page).allTextContents(), ["Search for a card"], "Manual choices are filtered through collector-eligible actions");
       await page.locator(".add-anything-more > summary").click();
       for (const name of [/^Analyze Deal/, /^Record Purchase/, /^Record Sale/, /^Add Auction/, /^Add selling inventory/, /^Add Expense/, /^Add Mileage/, /^Add Receipt/]) await expect(page.getByRole("button", { name })).toHaveCount(0);
       await page.getByRole("button", { name: /^Sell or trade\./ }).click();

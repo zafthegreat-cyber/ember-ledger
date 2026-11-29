@@ -144,9 +144,9 @@ async function assertMobileDockAndQuickAdd(page) {
   }
   await quickAdd.click();
   // The Add sheet is lazy; wait for it to render before reading its actions.
-  await page.getByRole("dialog").getByText(/add to my collection|scan with camera/i).first().waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
+  await page.getByRole("dialog").getByText(/add to my collection|scan with camera|search for a card|scan a card/i).first().waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
   const bodyText = await page.locator("body").innerText({ timeout: 10000 });
-  if (!/add to my collection|scan with camera|type a barcode number|scan listing|analyze deal|record purchase|add collection item|add resale inventory|record sale|add expense/i.test(bodyText)) {
+  if (!/add to my collection|scan with camera|search for a card|scan a card|type a barcode number|scan listing|analyze deal|record purchase|add collection item|add resale inventory|record sale|add expense/i.test(bodyText)) {
     throw new Error("Global Add did not open an actionable surface at 360x800");
   }
   await page.screenshot({ path: path.join(artifactDir, "mobile-quick-add-open.png"), fullPage: true });

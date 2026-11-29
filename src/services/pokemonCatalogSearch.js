@@ -1183,8 +1183,13 @@ export async function searchPokemonCatalog({
   const scope = catalogSearchScope({ choice: game, query });
   const otherGames = scope.game !== "pokemon";
   const asked = language && language !== "auto" && language !== "All" ? String(language) : "";
+  // Nov 28 2026: a search in the Japanese catalog by choice (the Language filter, a Korean card)
+  // still reads a set code ("sv2a pikachu") and drops a language word ("pikachu japanese").
+  const askedJapanese = Boolean(asked) && catalogLanguageFor(asked) === "Japanese";
   // Other games are filed in English; their searches read every language and every set code.
-  const said = otherGames || asked || language === "All" ? { language: "", query: otherGames ? scope.query : String(query || ""), setCode: "" } : cardLanguageInQuery(query);
+  const said = !otherGames && askedJapanese ? { ...cardLanguageInQuery(query), language: "" }
+    : otherGames || asked || language === "All" ? { language: "", query: otherGames ? scope.query : String(query || ""), setCode: "" }
+    : cardLanguageInQuery(query);
   const wanted = asked || said.language;
   const languageScope = otherGames || language === "All" ? "" : wanted ? catalogLanguageFor(wanted) || "English" : "English";
   const searchQuery = said.query;

@@ -165,7 +165,7 @@ export default function OperationsHome({
       <div className="home-restock-copy">
         <div className="home-restock-intro"><h2 id="home-restock-title">Restock reports</h2>
         <p>See what collectors found. Share what you saw.</p></div>
-        <div className="home-restock-actions"><PrimaryButton onClick={() => onReportRestock()}>Report a restock</PrimaryButton><SecondaryButton onClick={onOpenRestockReports}>Browse all restocks</SecondaryButton></div>
+        <div className="home-restock-actions">{/* Nov 28 2026 (simpler app): Scan cards is Home's one gold action. */}<SecondaryButton onClick={() => onReportRestock()}>Report a restock</SecondaryButton><SecondaryButton onClick={onOpenRestockReports}>Browse all restocks</SecondaryButton></div>
         <QuickRestockLauncher followedStores={followedStores} nearbyStores={(scoutSnapshot.nearbyStores || []).slice(0, 3).length ? (scoutSnapshot.nearbyStores || []).slice(0, 3) : suggestedStores} kidSafe={kidSafeView} onLaunch={(options) => onReportRestock(options)} />
       </div>
     </section>

@@ -246,3 +246,10 @@ html body .app.app-command-shell .settings-layout--focused :is(button,input,summ
 
 
 html body .app.app-command-shell .settings-layout--focused .settings-layout__detail-content details > summary { min-height:44px; padding:12px 0; cursor:pointer; }
+
+/* Nov 28 2026 (simpler app): the Appearance and Alert choices folds already name what is inside,
+ so the panel label inside them is not repeated. */
+.settings-preferences-card--appearance .settings-preference-panel > span:first-child,
+.settings-preferences-card--alerts .settings-preference-panel > span:first-child {
+  display: none;
+}

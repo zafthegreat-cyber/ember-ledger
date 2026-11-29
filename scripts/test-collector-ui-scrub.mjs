@@ -52,7 +52,7 @@ test("browsing retains exact copy details and prices, with non-repeating metadat
   const before = JSON.stringify(records); let selected;
   await act(async () => root.render(React.createElement(Harness, { onOpenGroup: group => { selected = group; } })));
   assert.equal(document.querySelectorAll(".collection-portfolio-item").length, 1);
-  assert.match(document.querySelector(".collection-portfolio-item-holdings").textContent, /Qty 2PC · 1Hold · 1/);
+  assert.match(document.querySelector(".collection-portfolio-item-holdings").textContent, /Qty 2Collection · 1Hold · 1/);
   assert.equal(document.querySelector(".collection-portfolio-item-meta").textContent, "Pokémon · Sealed product · English");
   assert.match(document.querySelector(".collection-portfolio-item-value").textContent, /\$162\.10/);
   assert.match(document.querySelector(".collection-portfolio-estimate-note").textContent, /2 of 2 purchase records/);

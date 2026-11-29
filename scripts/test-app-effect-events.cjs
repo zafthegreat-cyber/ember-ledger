@@ -76,7 +76,7 @@ const output = path.join(rootPath, "artifacts/qa/next-ten/release-quality/effect
             betaAdminVisible: true, signedInWithSupabase: true, adminBetaInviteSearch: "alpha",
             activeFlowModal: { id: "flow-a", type: "multiDestinationAdd" }, flowModalOpen: true,
             multiDestinationStep: "item", multiDestinationMatchSearchOpen: true, multiDestinationCatalogQuery: "alpha",
-            catalogPageSize: 24, catalogKindFilter: "all", catalogTypeFilter: "all", catalogSetFilter: "all", catalogDataFilter: "all", catalogRarityFilter: "all", catalogSort: "name",
+            catalogPageSize: 24, catalogKindFilter: "all", catalogTypeFilter: "all", catalogSetFilter: "all", catalogDataFilter: "all", catalogRarityFilter: "all", catalogLanguageFilter: "auto", catalogSort: "name",
             catalogRefreshQuery: "", catalogRefreshBarcode: "", catalogRefreshCanRun: false,
             scoutStoreReportReturnRef: { current: null }, routeStateFromPath: () => ({}),
             cache: "initial", draft: "first", ...initial,

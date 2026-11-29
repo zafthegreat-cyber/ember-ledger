@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AI_SCAN_SCHEMA, aiScanAccess, aiScanUserText, createAiScanHandler, normalizeAiScanResult, parseAiScanRequest } from "../supabase/functions/scanner-ai-identify/core.mjs";
+import { AI_SCAN_SCHEMA, aiScanAccess, aiScanUserText, createAiScanHandler, normalizeAiScanResult, openAiScanRequest, openAiScanText, parseAiScanRequest } from "../supabase/functions/scanner-ai-identify/core.mjs";
 import { aiScanSuggestions, describeAiScan } from "../src/utils/aiScanText.mjs";
 
 const PHOTO = { mediaType: "image/jpeg", data: Buffer.from("fake jpeg bytes").toString("base64") };
@@ -92,4 +92,64 @@ test("schema and prompt follow structured-output rules", () => {
   assert.equal(describeAiScan(JSON.parse(GOOD)), "Charizard ex · 199/165 · Scarlet & Violet 151 · Special Illustration Rare");
   assert.deepEqual(aiScanSuggestions(JSON.parse(GOOD)).map((row) => row.value), ["Charizard ex 199/165", "Charizard ex Scarlet & Violet 151", "Charizard ex"]);
   assert.equal(describeAiScan({ name: "Umbreon", gradingCompany: "PSA", grade: "10", language: "Japanese" }), "Umbreon · PSA 10 · Japanese");
+});
+
+test("two AI readers read the same photo at once; one photo is one scan (Nov 29 2026)", async () => {
+  const OTHER = JSON.stringify({ ...JSON.parse(GOOD), name: "Charizard ex", cardNumber: "199/165", confidence: "medium" });
+  const state = { used: 0, returned: 0, calls: [] };
+  const make = (identifiers) => createAiScanHandler({
+    limit: 5,
+    getUser: async () => ({ id: "u1" }),
+    getProfile: async () => ({ tier: "collector" }),
+    takeScan: async (_id, max) => (state.used >= max ? -1 : max - ++state.used),
+    returnScan: async () => { state.returned += 1; state.used -= 1; },
+    identifiers,
+  });
+  const call = (handler) => handler(new Request("https://x/scan", { method: "POST", headers: { authorization: "Bearer t" }, body: JSON.stringify({ kind: "card", image: PHOTO }) }));
+  const claude = { source: "claude", ready: () => true, identify: async () => { state.calls.push("claude"); return GOOD; } };
+  const openai = { source: "openai", ready: () => true, identify: async () => { state.calls.push("openai"); return OTHER; } };
+
+  const both = await (await call(make([claude, openai]))).json();
+  assert.deepEqual(state.calls.sort(), ["claude", "openai"]);
+  assert.equal(state.used, 1, "both readers together are one scan");
+  assert.deepEqual(both.results.map((row) => row.source), ["claude", "openai"]);
+  assert.equal(both.result.source, "claude", "the first reader's answer stays the plain result");
+
+  const oneFails = await (await call(make([{ ...claude, identify: async () => { throw new Error("down"); } }, openai]))).json();
+  assert.deepEqual(oneFails.results.map((row) => row.source), ["openai"], "one reader down: the other still answers");
+  assert.equal(oneFails.result.confidence, "medium");
+
+  const before = state.used;
+  const bothFail = await call(make([{ ...claude, identify: async () => "junk" }, { ...openai, identify: async () => { throw new Error("x"); } }]));
+  assert.equal(bothFail.status, 502);
+  assert.equal(state.used, before, "no answer from either: the scan is given back");
+
+  const keyless = await call(make([{ ...claude, ready: () => false }, { ...openai, ready: () => false }]));
+  assert.equal(keyless.status, 503, "no key set for either: not ready, nothing charged");
+  state.calls = [];
+  await call(make([claude, { ...openai, ready: () => false }]));
+  assert.deepEqual(state.calls, ["claude"], "a reader without its key is not asked");
+});
+
+test("the OpenAI request uses the same instructions and schema, and asks OpenAI not to store the reply (Nov 29 2026)", () => {
+  const body = openAiScanRequest({ model: "m", effort: "high", kind: "card", mediaType: "image/jpeg", data: "QUJD", hint: "Pikachu" });
+  assert.equal(body.model, "m");
+  assert.equal(body.store, false);
+  assert.deepEqual(body.reasoning, { effort: "high" });
+  assert.equal(body.text.format.type, "json_schema");
+  assert.equal(body.text.format.strict, true);
+  assert.equal(body.text.format.schema, AI_SCAN_SCHEMA);
+  const [image, text] = body.input[0].content;
+  assert.equal(image.type, "input_image");
+  assert.equal(image.image_url, "data:image/jpeg;base64,QUJD");
+  assert.equal(text.type, "input_text");
+  assert.match(text.text, /Pikachu/);
+  assert.equal(openAiScanRequest({ model: "m", effort: "silly", kind: "card", mediaType: "image/png", data: "QQ==" }).reasoning, undefined, "an unknown effort is left out");
+
+  const done = { status: "completed", output: [{ type: "reasoning", summary: [] }, { type: "message", content: [{ type: "output_text", text: GOOD }] }] };
+  assert.equal(openAiScanText(done), GOOD);
+  assert.throws(() => openAiScanText({ status: "incomplete", incomplete_details: { reason: "max_output_tokens" }, output: [] }), /max_output_tokens/);
+  assert.throws(() => openAiScanText({ status: "completed", output: [{ type: "message", content: [{ type: "refusal", refusal: "no" }] }] }), /refusal/);
+  assert.throws(() => openAiScanText({ status: "completed", output: [] }), /No result/);
+  assert.throws(() => openAiScanText(null), /No result/);
 });

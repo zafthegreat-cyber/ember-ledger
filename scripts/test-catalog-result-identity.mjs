@@ -203,6 +203,12 @@ test("scanned rows are matched as they arrive and show their price (Nov 24 2026)
     getTideTradrMarketInfo: (product) => ({ currentMarketValue: product.marketPrice }),
     catalogTitle: (product) => product.name,
     setQuickAddWizard: (fn) => { state = fn(state); },
+    // Nov 29 2026: the other checks, with nothing remembered, no photo held and no AI.
+    ...(await import("../src/utils/scanSignals.mjs")),
+    matchCardPicture: () => [],
+    scanPhotosRef: { current: new Map() },
+    cardPicturesRef: { current: [] },
+    scannerAi: null,
   };
   vm.runInNewContext(source.slice(start, end) + "\nglobalThis.match = matchCardScanRows;", scope);
   await scope.match(state.cardScanRows);

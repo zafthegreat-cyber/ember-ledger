@@ -145,7 +145,8 @@ test("wiring: the app tries the number before the clues, and says the name was h
   has(app, 'nameAgrees: picked.why.includes("name")', "the app knows when the name agrees");
   // Seen on the owner's Raticate 40/102 (Nov 27 2026): name and number both read right, the
   // card picked among those sharing the number, and the row still said the name was hard to read.
-  has(app, 'matchedBy: byClues ? "clues" : byNumber && !nameAgrees ? "numberOnly" : "number"', "the row says the name was hard to read only when the name did not agree");
+  // Nov 29 2026: a card the other checks agreed on says so first (matchedBy "signals").
+  has(app, 'matchedBy: agreedNote ? "signals" : byClues ? "clues" : byNumber && !nameAgrees ? "numberOnly" : "number"', "the row says the name was hard to read only when the name did not agree");
   has(app, "byNumber = false, nameAgrees = false, choices = []", "the row is told whether the name agreed");
   has(app, 'const fullNumber = String(row.cardNumber || "").includes("/");', "a row with a full number and no name is still matched");
   has(app, "The card name was hard to read, so the card was matched from its number and other details.", "the saved note says how");
@@ -156,7 +157,7 @@ test("wiring: the app tries the number before the clues, and says the name was h
   // On the live site (Nov 27 2026) an offered card read "SV09: Journey Together · 100/159 · $0.11":
   // no name, the one thing the person needed to answer "Is this your card?".
   has(app, "name: cardNameForChoice(catalogTitle(card)),", "each offered card carries its name");
-  has(screen, '{(row.matchedChoicesBy === "number" || row.matchedChoicesBy === "either") && choice.name ? `${choice.name} · ` : ""}{choice.short}', "an offered card shows its name when the name was hard to read");
+  has(screen, '{(row.matchedChoicesBy === "number" || row.matchedChoicesBy === "either" || row.matchedChoicesBy === "signals") && choice.name ? `${choice.name} · ` : ""}{choice.short}', "an offered card shows its name when the name was hard to read, or when the checks offer it");
 });
 
 test("an offered card is named without the number some catalog rows put in the name", () => {

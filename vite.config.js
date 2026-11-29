@@ -103,6 +103,8 @@ function emberManualChunks(id) {
     if (normalizedId.includes("/@zxing/")) return "scanner-vendor";
     // Receipt PDFs only: keep pdf.js out of the shared vendor chunk so it loads on demand.
     if (normalizedId.includes("/pdfjs-dist/")) return "pdf-vendor";
+    // The restock map's sharp base map only (Nov 28 2026): MapLibre loads when that map opens, not with the app.
+    if (normalizedId.includes("/maplibre-gl/")) return "map-vendor";
     return "vendor";
   }
 

@@ -48,9 +48,10 @@ function CatalogSuggestionThumbnail({ suggestion }) {
   });
 
   return (
-    <ItemPhoto src={imageUrl} product={product} sizes="56px" alt="" fallback={<span className="smart-catalog-suggestion-thumb branded-product-fallback">
-      <strong>{fallback.title}</strong>
-      <small>{fallback.meta}</small>
+    // Nov 28 2026 (simpler app): with no picture, the tile shows the name's first letters, not the
+    // whole name and set again in tiny text right beside the same words.
+    <ItemPhoto src={imageUrl} product={product} sizes="56px" alt="" fallback={<span className="smart-catalog-suggestion-thumb branded-product-fallback" aria-hidden="true">
+      <strong>{fallback.initials}</strong>
     </span>} />
   );
 }
@@ -113,6 +114,9 @@ export default function SmartCatalogSearchBox({
   scopeProductTypes = EMPTY_OPTIONS,
   suppressSuggestions = false,
   timingStatusLabel = "",
+  // Nov 28 2026 (simpler app): inline results stay open when focus leaves the box, so tapping a
+  // button below the list does not make the list vanish under the finger.
+  keepOpen = false,
 }) {
   const [suggestions, setSuggestions] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -151,14 +155,14 @@ export default function SmartCatalogSearchBox({
         const productType = typeForProduct(product);
         return {
           id: `local-${product.id || label}-${index}`,
-          section: "Catalog Seeds",
+          // Nov 28 2026 (simpler app): one list of results; the set name, not search internals.
+          section: "Products",
           type: productType,
           label,
           description: [
-            product.setName || product.set_name || product.expansion || "Set optional",
-            productType,
-            result.reason,
-          ].filter(Boolean).join(" | "),
+            product.setName || product.set_name || product.expansion || "",
+            product.cardNumber || product.card_number ? `#${product.cardNumber || product.card_number}` : "",
+          ].filter(Boolean).join(" · "),
           badge: productType,
           searchValue: label,
           imageUrl: getProductImageUrl(product),
@@ -485,7 +489,7 @@ export default function SmartCatalogSearchBox({
 
   return (
     <div className={`smart-catalog-search ${className}`} onBlur={(event) => {
-      if (!event.currentTarget.contains(event.relatedTarget)) dismissSuggestions();
+      if (!keepOpen && !event.currentTarget.contains(event.relatedTarget)) dismissSuggestions();
     }}>
       <input
         id={`${controlId}-input`}
@@ -567,7 +571,7 @@ export default function SmartCatalogSearchBox({
           ) : null}
           {Object.entries(groupedSuggestions).map(([section, items]) => (
             <div className="smart-catalog-suggestion-section" key={section}>
-              <div className="smart-catalog-suggestion-heading">{section}</div>
+              {Object.keys(groupedSuggestions).length > 1 ? <div className="smart-catalog-suggestion-heading">{section}</div> : null}
               {items.map((suggestion) => (
                 <button
                   type="button"

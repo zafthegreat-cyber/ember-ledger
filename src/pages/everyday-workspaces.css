@@ -493,3 +493,12 @@ html body .app.app-command-shell[data-theme] .business-inventory-view > .everyda
 .everyday-reveal-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 16px; padding: 12px 0 4px; }
 .everyday-reveal-more button { min-height: 44px; }
 .everyday-reveal-more small { color: var(--ops-muted, rgba(255, 255, 255, 0.68)); font-size: 0.85rem; }
+
+/* Nov 28 2026 (simpler app): Wants opens on the cards you want; On hold sits below, and Add a want searches the catalog. */
+.everyday-wants-notice { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--surface-secondary); color: var(--text-primary); font-size: 15px; line-height: 1.5; }
+.everyday-on-hold { margin-top: 24px; }
+.everyday-on-hold__empty { margin: 4px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 1.6; }
+.everyday-want-search { display: grid; gap: 12px; }
+.everyday-want-search__hint { margin: 0; color: var(--text-secondary); font-size: 15px; line-height: 1.5; }
+.everyday-want-search__error { margin: 0; color: var(--text-primary); font-size: 14px; line-height: 1.5; }
+.everyday-want-search .smart-catalog-search input { min-height: 48px; font-size: 16px; }

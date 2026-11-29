@@ -133,7 +133,7 @@ assert.match(appSource, /function renderAddActionSheetContent\(\) \{\s*return re
 assert.match(addFlowSource, /key: "scan-listing", title: presentation\.isCollector \? "Other scans" : "Scan Listing"/);
 assert.match(addFlowSource, /key: "scan-listing"[^\n]+onClick: \(\) => setQuickAddPath\("scanAnything"\)/, "Both persona labels retain the existing review-first scan chooser.");
 assert.match(addFlowSource, /key: "sell-or-trade"[^\n]+window\.setTimeout\(onOpenSellTrade, 0\)/, "The collector shortcut uses the existing sell/trade destination callback.");
-assert.match(addFlowSource, /key: "add-collection-item", title: "Add to my collection"/);
+assert.match(addFlowSource, /key: "add-collection-item", title: presentation\.isCollector \? "Search for a card" : "Add to my collection"/);
 assert.match(addFlowSource, /overflowEntryOptions\.map\(\(option\) =>/);
 assert.match(appSource, /title: quickAddWizard\.screen === "cardPageReview" \? "Scan cards" : "Scan",\s*description: "Search, enter UPC\/SKU, or add manually\."/);
 assert.match(appSource, /openQuickAddReviewForProduct\(product, source = "quick-add-search"\)/);

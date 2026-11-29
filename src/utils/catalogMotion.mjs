@@ -1,8 +1,16 @@
 const ZERO = Object.freeze({ pitch: 0, yaw: 0, x: 0, y: 0 });
-const clamp = value => Math.max(-1, Math.min(1, value));
 const wrapped = value => ((value + 180) % 360 + 360) % 360 - 180;
 const finite = value => typeof value === "number" && Number.isFinite(value);
 const round = value => Math.abs(value) < .0005 ? 0 : Math.round(value * 1000) / 1000;
+// A card tilts up to 12 degrees; the light does most of the travel. The soft
+// curve answers small wrist movements clearly and eases in near the edge.
+export const CATALOG_TILT_DEGREES = 12;
+const TILT_SCALE = 20;
+// Turning further than this re-centres the baseline, so a new way of holding
+// the phone becomes the new "flat" instead of pinning the light to one edge.
+const BASELINE_REACH = 40;
+// Sensor readings shake a little; this smooths them over about 80 ms.
+const SMOOTHING_MS = 80;
 
 // Phone angles are relative to the first valid sample, never the user's location.
 // Screen rotation keeps left/right tilt consistent in both landscape orientations.
@@ -11,9 +19,30 @@ export function catalogTiltFromOrientation(sample, baseline, angle = 0) {
   const radians = angle * Math.PI / 180;
   const horizontal = wrapped(sample.gamma - baseline.gamma);
   const vertical = wrapped(sample.beta - baseline.beta);
-  const x = clamp((horizontal * Math.cos(radians) + vertical * Math.sin(radians)) / 28);
-  const y = clamp((vertical * Math.cos(radians) - horizontal * Math.sin(radians)) / 28);
-  return { pitch: round(-y * 8), yaw: round(x * 8), x: round(x), y: round(y) };
+  const x = Math.tanh((horizontal * Math.cos(radians) + vertical * Math.sin(radians)) / TILT_SCALE);
+  const y = Math.tanh((vertical * Math.cos(radians) - horizontal * Math.sin(radians)) / TILT_SCALE);
+  return { pitch: round(-y * CATALOG_TILT_DEGREES), yaw: round(x * CATALOG_TILT_DEGREES), x: round(x), y: round(y) };
+}
+
+// Moves the baseline only as far as needed to keep the phone within reach of it.
+export function followCatalogBaseline(sample, baseline, reach = BASELINE_REACH) {
+  if (![sample?.beta, sample?.gamma, baseline?.beta, baseline?.gamma].every(finite)) return baseline;
+  const pull = value => Math.sign(value) * Math.max(0, Math.abs(value) - reach);
+  const beta = pull(wrapped(sample.beta - baseline.beta)), gamma = pull(wrapped(sample.gamma - baseline.gamma));
+  return beta || gamma ? { ...baseline, beta: baseline.beta + beta, gamma: baseline.gamma + gamma } : baseline;
+}
+
+// One smoothing step toward the latest reading. Without a frame time (timer
+// fallback, tests) it lands on the reading at once.
+export function smoothCatalogTilt(current, target, elapsed) {
+  if (!target) return current;
+  const amount = finite(elapsed) && elapsed >= 0 ? 1 - Math.exp(-Math.min(elapsed, 100) / SMOOTHING_MS) : 1;
+  const step = key => round(current[key] + (target[key] - current[key]) * amount);
+  const next = { x: step("x"), y: step("y") };
+  const settled = Math.abs(target.x - next.x) < .004 && Math.abs(target.y - next.y) < .004;
+  const pose = settled ? { x: target.x, y: target.y } : next;
+  const angle = (key, value) => settled && finite(target[key]) ? target[key] : round(value * CATALOG_TILT_DEGREES);
+  return { pitch: angle("pitch", -pose.y), yaw: angle("yaw", pose.x), ...pose, settled };
 }
 
 // One controller/listener/frame serves every visible catalog item. Exporting the
@@ -25,7 +54,7 @@ export function createCatalogMotionController({ window: target, document: page =
   const needsPermission = typeof target?.DeviceOrientationEvent?.requestPermission === "function";
   let permission = needsPermission ? "prompt" : "granted";
   let enabled = true, requesting = false, listening = false, watching = false;
-  let baseline = null, queued = null, frame = null, lastPose = ZERO, hasSample = false;
+  let baseline = null, queued = null, frame = null, lastPose = ZERO, hasSample = false, lastFrame = null;
   let cachedState;
   const supported = () => Boolean(target && "DeviceOrientationEvent" in target && coarse?.matches);
   const screenAngle = () => {
@@ -50,7 +79,7 @@ export function createCatalogMotionController({ window: target, document: page =
     for (const callback of tiltListeners) callback(lastPose);
   }
   function reset() {
-    baseline = null; queued = null; hasSample = false;
+    baseline = null; queued = null; hasSample = false; lastFrame = null;
     if (frame !== null) { cancel(frame); frame = null; }
     emit(ZERO);
   }
@@ -62,12 +91,20 @@ export function createCatalogMotionController({ window: target, document: page =
       emit(ZERO);
     }
     if (!hasSample) { hasSample = true; notifyState(); }
+    baseline = followCatalogBaseline(event, baseline);
     queued = catalogTiltFromOrientation(event, baseline, angle);
-    if (frame === null) frame = schedule(() => {
-      frame = null;
-      if (queued && listening) emit(queued);
-      queued = null;
-    });
+    if (frame === null) frame = schedule(step);
+  }
+  // Frames run only while the light is still catching up with the phone, so a
+  // phone held still costs nothing between sensor readings.
+  function step(time) {
+    frame = null;
+    if (!queued || !listening) return;
+    const timed = finite(time);
+    const next = smoothCatalogTilt(lastPose, queued, timed ? lastFrame === null ? 16 : time - lastFrame : undefined);
+    lastFrame = timed ? time : null;
+    emit({ pitch: next.pitch, yaw: next.yaw, x: next.x, y: next.y });
+    if (next.settled) { queued = null; lastFrame = null; } else frame = schedule(step);
   }
   function reconcile() {
     const shouldListen = tiltListeners.size > 0 && supported() && !reduced?.matches

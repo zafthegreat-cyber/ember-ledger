@@ -92,9 +92,15 @@ async function contrastReport(chooser) {
       const opener = page.getByRole("button", { name: "Open global Add menu", exact: true }).filter({ visible: true }).first();
       await opener.click();
       const modal = page.locator('.flow-modal[data-flow="addActionSheet"]');
+      // Nov 28 2026: collectors find "Other scans" under More, after the two ways to add a card.
+      const openOtherScans = async () => {
+        const other = modal.getByRole("button", { name: /^(Scan (Listing|or review|with camera)|Other scans)\./ });
+        if (!(await other.isVisible())) await modal.locator(".add-anything-more > summary").click();
+        await other.click();
+      };
       await expect(modal).toBeVisible();
       await expect(modal.locator(".add-anything-entry")).toBeVisible();
-      await modal.getByRole("button", { name: /^(Scan (Listing|or review|with camera)|Other scans)\./ }).click();
+      await openOtherScans();
       const chooser = modal.locator(".add-anything-scan-foundation");
       await expect(chooser).toBeVisible();
       const body = modal.locator(".flow-modal-body");
@@ -152,7 +158,7 @@ async function contrastReport(chooser) {
         ];
         // The restocks screenshot choice now opens the full "Report a restock" flow on its screenshot step.
         await opener.click(); await expect(modal.locator(".add-anything-entry")).toBeVisible();
-        await modal.getByRole("button", { name: /^(Scan (Listing|or review|with camera)|Other scans)\./ }).click();
+        await openOtherScans();
         await chooser.locator(".scan-anything-more > summary").click();
         await chooser.getByRole("button", { name: /^Restocks screenshot or photo review\./ }).click();
         await expect(page.getByRole("heading", { name: "Report a restock", exact: true })).toBeVisible();
@@ -161,7 +167,7 @@ async function contrastReport(chooser) {
         await expect(page.getByRole("heading", { name: "Report a restock", exact: true })).toHaveCount(0);
         for (const target of paths) {
           await opener.click(); await expect(modal.locator(".add-anything-entry")).toBeVisible();
-          await modal.getByRole("button", { name: /^(Scan (Listing|or review|with camera)|Other scans)\./ }).click();
+          await openOtherScans();
           if (target.more) await chooser.locator(".scan-anything-more > summary").click();
           await chooser.getByRole("button", { name: target.name }).click();
           const screen = modal.locator(target.selector); await expect(screen).toBeVisible();

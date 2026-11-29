@@ -333,3 +333,21 @@ test("what is not a card is not found in a wide photo either", async () => {
   assert.equal(findCardInView(photoScene({ long: 0, table: 220, grain: 8 }), 160, 120, { maxTilt: 20 }), null, "an empty pale table");
   assert.equal(findCardInView(photoScene({ long: 0, table: 130, stripes: 28, grain: 4 }), 160, 120, { maxTilt: 20 }), null, "a striped table");
 });
+
+test("a chosen photo: the camera's own slant limit first, the wider one for a card turned further (Nov 28 2026)", async () => {
+  const { findLyingCard } = await import("../src/utils/cardPhotoReader.mjs");
+  // Within the camera's limit: the same answer the camera gives.
+  for (const degrees of [-6, 0, 4]) {
+    const found = findLyingCard(photoScene({ degrees }), 160, 120);
+    assert.ok(found && found.sideways && Math.abs(found.tilt - degrees) <= 1, `a card at ${degrees} degrees`);
+  }
+  // Turned further than the camera allows: found at its own slant, not cut at the limit.
+  for (const degrees of [-16, 13, 19]) {
+    const found = findLyingCard(photoScene({ degrees }), 160, 120);
+    assert.ok(found && found.sideways && Math.abs(found.tilt - degrees) <= 1, `a card at ${degrees} degrees: ${found && found.tilt}`);
+  }
+  const upright = findLyingCard(photoScene({ width: 120, height: 160, sideways: false, long: 0.75, degrees: 15 }), 120, 160);
+  assert.ok(upright && !upright.sideways && Math.abs(upright.tilt - 15) <= 1, "an upright card at 15 degrees in a tall photo");
+  assert.equal(findLyingCard(photoScene({ long: 0, grain: 8 }), 160, 120), null, "an empty table");
+  assert.equal(findLyingCard(photoScene({ long: 0, table: 130, stripes: 28, grain: 4 }), 160, 120), null, "a striped table");
+});

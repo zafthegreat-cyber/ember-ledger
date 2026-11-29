@@ -11,7 +11,8 @@ const { chromium } = require("@playwright/test");
     await context.addInitScript(() => {
       if (localStorage.getItem("__qa_workspace_polish_seeded")) return;
       localStorage.setItem("__qa_workspace_polish_seeded", "true");
-      localStorage.setItem("et-tcg-beta-data", JSON.stringify({ userType: "seller", dashboardPreset: "seller", appSetupPersonalization: { experiencePersona: "seller" } }));
+      // Nov 28 2026 (simpler app): one saved card, because an empty collection shows a welcome card in place of search and More.
+      localStorage.setItem("et-tcg-beta-data", JSON.stringify({ userType: "seller", dashboardPreset: "seller", appSetupPersonalization: { experiencePersona: "seller" }, items: [{ id: "qa-polish-card", name: "Synthetic polish card", quantity: 1 }] }));
     });
     const page = await context.newPage();
     const base = process.env.APP_URL || "http://127.0.0.1:5217/";

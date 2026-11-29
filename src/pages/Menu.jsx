@@ -86,7 +86,6 @@ export default function MenuPage(props) {
     renderSettingsPrivacySafetyCard,
     renderSettingsWorkspaceCard,
     renderUtilityPageShell,
-    scoutGuessPoints = 0,
     settingsFamilyStatusLabel = "Protected",
     showFamilyExperience,
     showCommunityExperience,
@@ -115,15 +114,15 @@ export default function MenuPage(props) {
   const openBeacon = typeof openBeaconCenter === "function" ? openBeaconCenter : () => openUtilityPage("settings");
 
   const preference = (id, title, description, keywords) => ({
-    id, category: "Everyday", icon: ({ location: "map", notifications: "bell", experience: "workspace" })[id] || "settings", title, description, keywords,
-    content: () => renderSettingsPreferencesCard(id),
+    id, category: "Everyday", icon: ({ places: "map", alerts: "bell", experience: "workspace" })[id] || "settings", title, description, keywords,
+    content: () => renderSettingsPreferencesCard({ part: id }),
   });
   const entries = [
     ...(typeof renderSettingsPreferencesCard === "function" ? [
-      preference("appearance", "Appearance", "Theme & card spacing", "dark light density compact comfortable display"),
-      preference("location", "Area & stores", "Location & followed stores", "zip city state restocks gps device tracking favorite nearby"),
-      preference("notifications", "Alert preferences", "Choose which alerts you receive", "notifications reminders push"),
-      preference("experience", "Experience & tools", "Collecting, selling & optional tools", "persona family community business layout"),
+      preference("appearance", "Appearance", "Light or dark, text size and card size", "dark light density compact comfortable display text size font larger"),
+      preference("places", "Home area & stores", "Your area, state and favorite stores", "zip city state restocks gps device tracking favorite nearby"),
+      preference("alerts", "Alert choices", "Pick which alerts you get", "notifications reminders push"),
+      preference("experience", "Your experience", "Collector or seller tools, and extras", "persona family community business layout"),
     ] : []),
     ...(cloudWorkspace ? [{ id: "sync", category: "Everyday", icon: "data", title: "Cloud saving & recovery", description: "Sync, backups & devices", keywords: "conflict review changes saved restore account", content: () => <Suspense fallback={<p className="compact-subtitle">Loading cloud saving…</p>}><CloudSyncPanel /></Suspense> }] : []),
     { id: "backup", category: "Everyday", icon: "data", title: "Archive & backups", description: "Export records & keep a copy", keywords: "receipts proof attachments import restore recover download seller", onClick: () => openUtilityPage("dataBackup"), status: commandDeskSellerAccess ? "Seller records" : undefined },
@@ -132,7 +131,7 @@ export default function MenuPage(props) {
     ...(typeof renderSettingsWorkspaceCard === "function" ? [{ id: "workspace", category: "Account", icon: "workspace", title: "Your workspace", description: "Manage your spaces", keywords: "business collection rename", content: renderSettingsWorkspaceCard }] : []),
     { id: "plan", category: "Account", icon: "plan", title: "Plans & access", description: "Your plan & support options", keywords: "membership limits billing subscription family pricing", onClick: () => openUtilityPage("membership") },
     { id: "inbox", category: "Account", icon: "bell", title: "Notification inbox", description: "Read alerts & reminders", status: notificationUnreadCount ? notificationUnreadCount + " unread" : undefined, onClick: () => openBeacon("you_beacon") },
-    { id: "summary", category: "Account", icon: "account", title: "Account overview", description: presentation.personaLabel, keywords: "trust points experience protection", content: () => <dl className="settings-layout__account-meta"><div><dt>Experience</dt><dd>{presentation.personaLabel}</dd></div><div><dt>App access</dt><dd>{betaAccessAllowed?.() ? "Ready" : "Guest preview"}</dd></div>{showFamily ? <div><dt>Family protection</dt><dd>{familyProtectionLabel}</dd></div> : null}<div><dt>Restocks trust</dt><dd>{scoutGuessPoints} pts</dd></div></dl> },
+    { id: "summary", category: "Account", icon: "account", title: "Account overview", description: presentation.personaLabel, keywords: "experience protection access", content: () => <dl className="settings-layout__account-meta"><div><dt>Experience</dt><dd>{presentation.personaLabel}</dd></div><div><dt>App access</dt><dd>{betaAccessAllowed?.() ? "Ready" : "Guest preview"}</dd></div>{showFamily ? <div><dt>Family protection</dt><dd>{familyProtectionLabel}</dd></div> : null}</dl> },
     ...(typeof renderSettingsPrivacySafetyCard === "function" ? [{ id: "privacy", category: "Privacy", icon: "secure", title: "Privacy & safeguards", description: "Data, location & crash reports", keywords: "delete account policy permissions reporting", content: renderSettingsPrivacySafetyCard }] : []),
     { id: "blocked", category: "Privacy", icon: "secure", title: "Blocked people", description: "Manage hidden people", keywords: "unblock users reports posts", content: () => <BlockedUsersPanel /> },
     { id: "safety", category: "Privacy", icon: "secure", title: "Safety center", description: "Safe collecting & trading", keywords: "trust guidance", onClick: () => openUtilityPage("trust") },

@@ -30,6 +30,24 @@ const DESCRIPTIONS = {
   saleReturn: "Receive and inspect first, then review the stock and manual refund effects. Saving inspection notes leaves stock unchanged; apply the reviewed return to close the record. A refund record does not send money.",
   purchaseReturn: "Track something you are sending back to a store or seller: requested, returned, refunded, closed. Inventory is not changed for you — remove or mark the items yourself once the refund lands. Refunds cannot exceed what the purchase cost.",
 };
+// Nov 28 2026 (simpler app): Wants (type "wish") read like a list of cards you are looking for,
+// not a database form. The other record types keep their wording.
+const WISH_COPY = {
+  add: "Type in a card",
+  addNew: "Add a card you want",
+  update: "Change this want",
+  description: "Cards you want but don't have yet. When the same card, set, number and printing is in your collection, it shows as a match.",
+  back: "Back to your wants",
+  edit: "Edit",
+  matches: "In your collection",
+  noMatches: "Not in your collection yet.",
+  emptyTitle: "No wants yet",
+  empty: "Tap Add a want to search for a card you're looking for.",
+  saved: "Saved to your wants.",
+};
+const WISH_LABELS = { title: "Card name", collectorNumber: "Card number", variant: "Printing" };
+const fieldLabel = (type, key) => (type === "wish" && WISH_LABELS[key]) || LABELS[key];
+const wishSummary = (record) => [record.setName, record.collectorNumber ? `#${record.collectorNumber}` : "", record.variant && record.variant !== "standard" ? record.variant : ""].filter(Boolean).join(" · ");
 const NUMBER_FIELDS = new Set(["pages", "slotsPerPage", "unit", "page", "slot", "quantity"]);
 const MONEY_FIELDS = new Set(["priceMinor", "costMinor", "refundMinor"]);
 const DATE_FIELDS = new Set(["startsAt", "endsAt", "pickupBy", "shippedAt"]);
@@ -80,18 +98,18 @@ function WorkflowForm({ type, record, state, service, onSaved, onCancel }) {
     finally { busy.current = false; if (mounted.current) setSaving(false); }
   };
   return <form className="manual-lifecycle-form" onSubmit={submit}>
-    <SectionHeader title={`${record ? "Update" : "Add"} ${LABELS[type]}`} description={DESCRIPTIONS[type]} />
-    <fieldset disabled={saving}><legend className="sr-only">{LABELS[type]} details</legend><div className="manual-lifecycle-fields">{LIFECYCLE_TYPES[type].map((key) => {
+    <SectionHeader title={type === "wish" ? (record ? WISH_COPY.update : WISH_COPY.addNew) : `${record ? "Update" : "Add"} ${LABELS[type]}`} description={type === "wish" ? WISH_COPY.description : DESCRIPTIONS[type]} />
+    <fieldset disabled={saving}><legend className="sr-only">{type === "wish" ? "Card" : LABELS[type]} details</legend><div className="manual-lifecycle-fields">{LIFECYCLE_TYPES[type].map((key) => {
       const options = lifecycleOptions(type, key);
       const source = PICKERS[key];
       const rows = source ? state[source] || lifecycleRows(state, source) : [];
       const referenceOptions = rows.map((row) => ({ value: row.id, label: `${titleFor(row)}${row.type ? "" : ` · ${row.id}`}` }));
-      const shared = { label: LABELS[key], "aria-label": LABELS[key], value: values[key], onChange: set(key) };
+      const shared = { label: fieldLabel(type, key), "aria-label": fieldLabel(type, key), value: values[key], onChange: set(key) };
       if (source || options.length) return <SelectField key={key} {...shared} options={source ? [{ value: "", label: key === "binderId" ? "No binder / unassigned" : "Choose a record (optional where applicable)" }, ...referenceOptions] : options} />;
       return <TextField key={key} {...shared} type={NUMBER_FIELDS.has(key) || MONEY_FIELDS.has(key) ? "number" : DATE_FIELDS.has(key) ? "datetime-local" : key === "date" ? "date" : "text"} min={NUMBER_FIELDS.has(key) ? "1" : MONEY_FIELDS.has(key) ? "0" : undefined} step={MONEY_FIELDS.has(key) ? "0.01" : NUMBER_FIELDS.has(key) ? "1" : undefined} multiline={["variants", "terms", "notes", "inspection"].includes(key)} helper={key === "variants" ? "Example: 001 | standard, then 001 | reverse on a new line." : key === "unit" ? "For a quantity greater than one, choose its stable unit number." : undefined} />;
     })}</div></fieldset>
     {error ? <p role="alert" className="manual-lifecycle-error">{error}</p> : null}
-    <div className="manual-lifecycle-actions"><PrimaryButton type="submit" disabled={saving}>{saving ? "Saving…" : "Save record"}</PrimaryButton><QuietButton disabled={saving} onClick={() => { if (!busy.current && (JSON.stringify(values) === JSON.stringify(initialValues(type, record)) || window.confirm("Discard this unsaved draft?"))) onCancel(); }}>Cancel</QuietButton></div>
+    <div className="manual-lifecycle-actions"><PrimaryButton type="submit" disabled={saving}>{saving ? "Saving…" : type === "wish" ? "Save" : "Save record"}</PrimaryButton><QuietButton disabled={saving} onClick={() => { if (!busy.current && (JSON.stringify(values) === JSON.stringify(initialValues(type, record)) || window.confirm("Discard this unsaved draft?"))) onCancel(); }}>Cancel</QuietButton></div>
   </form>;
 }
 
@@ -130,13 +148,13 @@ function RecordReview({ record, state, service, isOwnerAuthorized, onApplied, on
   const matches = record.type === "wish" ? matchCollectionTarget(state.inventory, record, state.sales).filter(item => !record.catalogIdentity || sameWishTarget(record,{catalogIdentity:catalogWishIdentity(item)})) : [];
   const returnApplied = record.type === "saleReturn" && state.sales.some((sale) => sale.returnApplications?.some((entry) => entry.returnId === record.id));
   return <article className="manual-lifecycle-review">
-    <QuietButton onClick={onBack}>Back to {LABELS[record.type]} records</QuietButton>
-    <SectionHeader title={record.title || LABELS[record.type]} description={`${record.id} · Revision ${record.recordVersion}`} actions={returnApplied ? null : <QuietButton onClick={onEdit}>Edit record</QuietButton>} />
+    <QuietButton onClick={onBack}>{record.type === "wish" ? WISH_COPY.back : `Back to ${LABELS[record.type]} records`}</QuietButton>
+    <SectionHeader title={record.title || LABELS[record.type]} description={record.type === "wish" ? wishSummary(record) : `${record.id} · Revision ${record.recordVersion}`} actions={returnApplied ? null : <QuietButton onClick={onEdit}>{record.type === "wish" ? WISH_COPY.edit : "Edit record"}</QuietButton>} />
     {returnApplied ? <p className="manual-lifecycle-note">Original inspection record. Review stock & refund below for current totals and correction history.</p> : null}
-    <DetailList items={LIFECYCLE_TYPES[record.type].map((key) => ({ label: LABELS[key], value: MONEY_FIELDS.has(key) ? formatMoney(record[key]) : relatedName(key, record[key]) }))} />
+    <DetailList items={LIFECYCLE_TYPES[record.type].map((key) => ({ label: fieldLabel(record.type, key), value: MONEY_FIELDS.has(key) ? formatMoney(record[key]) : relatedName(key, record[key]) }))} />
     {record.type === "binder" ? <BinderPreview state={state} binder={record} service={service} isOwnerAuthorized={isOwnerAuthorized} onApplied={onApplied} /> : null}
     {coverage ? <section><h3>Set coverage · {coverage.owned} / {coverage.total}</h3><ul>{coverage.targets.map((target) => <li key={target.key}>{target.key} — {target.matches.length ? `Owned (${target.matches.length} records)` : "Missing"}</li>)}</ul></section> : null}
-    {record.type === "wish" ? <section><h3>Matching owned records</h3>{matches.length ? <ul>{matches.map((item) => <li key={item.id}>{titleFor(item)} · {item.id}</li>)}</ul> : <p>No exact matching owned item. This target does not add to Inventory.</p>}</section> : null}
+    {record.type === "wish" ? <section><h3>{WISH_COPY.matches}</h3>{matches.length ? <ul>{matches.map((item) => <li key={item.id}>{titleFor(item)}</li>)}</ul> : <p>{WISH_COPY.noMatches}</p>}</section> : null}
     {record.type === "grading" ? <><QuietButton aria-describedby="grading-submission-export-disclosure" onClick={() => download(gradingSubmissionCsv(record, state), `code3-grading-${record.id.replace(/[^a-zA-Z0-9-]/g, "")}.csv`, "text/csv;charset=utf-8")}>Download submission sheet (CSV)</QuietButton><ExportDisclosure id="grading-submission-export-disclosure" format="csv" fields={["Submission reference", "Company", "Item", "Unit", "Declared cost USD", "Status", "Grade", "Certificate"]} recordCount={1} redactions={["your notes", "purchase price", "storage location"]} /><p className="manual-lifecycle-note">A one-row sheet you can send to your grader. Your notes and costs other than the declared grading cost stay out of it.</p></> : null}
     {record.type === "event" ? <><QuietButton aria-describedby="event-calendar-export-disclosure" onClick={() => download(eventCalendar(record), `code3-event-${record.id.replace(/[^a-zA-Z0-9-]/g, "")}.ics`, "text/calendar")}>Download calendar entry</QuietButton><ExportDisclosure id="event-calendar-export-disclosure" kind="calendar-event" format="ics" recordCount={1} /></> : null}
     {record.type === "saleReturn" ? <SaleReturnSettlement key={`${record.id}-${record.recordVersion}`} record={record} service={service} isOwnerAuthorized={isOwnerAuthorized} onApplied={onApplied} /> : null}
@@ -153,7 +171,7 @@ export default function ManualLifecycles(props) {
   return <ManualLifecyclesContent key={lifetime} {...props} />;
 }
 
-function ManualLifecyclesContent({ types, title = "Linked records", itemId = "", saleId = "", purchaseId = "", ownerSession }) {
+function ManualLifecyclesContent({ types, title = "Linked records", itemId = "", saleId = "", purchaseId = "", ownerSession, startTyping = false }) {
   const authorized = ownerSession?.status === OWNER_SESSION_STATES.AUTHORIZED;
   const [authorizationLifetime] = useState(() => {
     let active = authorized;
@@ -169,8 +187,10 @@ function ManualLifecyclesContent({ types, title = "Linked records", itemId = "",
   const [error, setError] = useState(() => repository.getLastError());
   const [type, setType] = useState(types[0]);
   const [selectedId, setSelectedId] = useState("");
-  const [draft, setDraft] = useState(null);
+  // startTyping: the Wants page's "Type it in instead" opens the typed form straight away.
+  const [draft, setDraft] = useState(() => startTyping ? { type: types[0], record: null } : null);
   const [message, setMessage] = useState("");
+  const wish = type === "wish";
   useEffect(() => {
     const refresh = () => { const next = repository.load(); setState(next); setError(repository.getLastError()); };
     window.addEventListener("storage", refresh); window.addEventListener("private-business-hub:flip-scout-data", refresh);
@@ -180,11 +200,11 @@ function ManualLifecyclesContent({ types, title = "Linked records", itemId = "",
   const selected = lifecycleRows(state).find((row) => row.id === selectedId);
   if (error) return <section className="manual-lifecycles"><p role="alert">{error}</p><QuietButton onClick={() => { const next = repository.load(); setState(next); setError(repository.getLastError()); }}>Reload saved records</QuietButton></section>;
   return <section className="manual-lifecycles" aria-label={title}>
-    {draft ? <WorkflowForm key={`${draft.type}-${draft.record?.id || "new"}`} type={draft.type} record={draft.record} state={state} service={service} onSaved={({ record, state: next }) => { setState(next); setSelectedId(record.id); setDraft(null); setMessage("Record saved on this device."); }} onCancel={() => setDraft(null)} /> : selected ? <RecordReview record={selected} state={state} service={service} isOwnerAuthorized={authorizationLifetime.isAuthorized} onApplied={({ state: next, correctionApplied, binderMoved }) => { setState(next); setMessage(binderMoved ? "Binder unit moved. Its original item and purchase details are unchanged." : correctionApplied ? "Return correction saved on this device. Stock and refund reporting are updated together; original records are retained." : "Return applied on this device. Stock and refund reporting are updated together."); }} onEdit={() => setDraft({ type: selected.type, record: selected })} onBack={() => { setSelectedId(""); setMessage(""); }} /> : <>
-      <SectionHeader title={title} description="Linked to existing records on this device. Saved history stays available after reload." actions={<PrimaryButton onClick={() => setDraft({ type, record: itemId ? { itemId } : saleId ? { saleId } : purchaseId ? { purchaseId } : null })}>Add {LABELS[type]}</PrimaryButton>} />
+    {draft ? <WorkflowForm key={`${draft.type}-${draft.record?.id || "new"}`} type={draft.type} record={draft.record} state={state} service={service} onSaved={({ record, state: next }) => { setState(next); setSelectedId(record.id); setDraft(null); setMessage(draft.type === "wish" ? WISH_COPY.saved : "Record saved on this device."); }} onCancel={() => setDraft(null)} /> : selected ? <RecordReview record={selected} state={state} service={service} isOwnerAuthorized={authorizationLifetime.isAuthorized} onApplied={({ state: next, correctionApplied, binderMoved }) => { setState(next); setMessage(binderMoved ? "Binder unit moved. Its original item and purchase details are unchanged." : correctionApplied ? "Return correction saved on this device. Stock and refund reporting are updated together; original records are retained." : "Return applied on this device. Stock and refund reporting are updated together."); }} onEdit={() => setDraft({ type: selected.type, record: selected })} onBack={() => { setSelectedId(""); setMessage(""); }} /> : <>
+      <SectionHeader title={title} description={wish ? "" : "Linked to existing records on this device. Saved history stays available after reload."} actions={wish ? <QuietButton onClick={() => setDraft({ type, record: null })}>{WISH_COPY.add}</QuietButton> : <PrimaryButton onClick={() => setDraft({ type, record: itemId ? { itemId } : saleId ? { saleId } : purchaseId ? { purchaseId } : null })}>Add {LABELS[type]}</PrimaryButton>} />
       {types.length > 1 ? <nav className="manual-lifecycle-tabs" aria-label={`${title} workflows`}>{types.map((key) => <QuietButton key={key} aria-current={type === key ? "page" : undefined} onClick={() => setType(key)}>{LABELS[key]}</QuietButton>)}</nav> : null}
-      <p className="manual-lifecycle-note">{DESCRIPTIONS[type]}</p>
-      {records.length ? <div className="manual-lifecycle-list">{records.map((row) => <button type="button" key={row.id} className="manual-lifecycle-card" onClick={() => setSelectedId(row.id)}><span><strong>{row.title || (row.itemId ? titleFor(state.inventory.find((item) => item.id === row.itemId) || row) : LABELS[row.type])}</strong><small>{row.id}</small></span><StatusBadge>{row.status || row.pickupStatus || row.outcome || `Revision ${row.recordVersion}`}</StatusBadge></button>)}</div> : <EmptyState title={`No ${LABELS[type].toLowerCase()} records`}>Add a record when you have its source details. Existing owned items and transactions remain linked by their original IDs.</EmptyState>}
+      {wish ? null : <p className="manual-lifecycle-note">{DESCRIPTIONS[type]}</p>}
+      {records.length ? <div className="manual-lifecycle-list">{records.map((row) => <button type="button" key={row.id} className="manual-lifecycle-card" onClick={() => setSelectedId(row.id)}><span><strong>{row.title || (row.itemId ? titleFor(state.inventory.find((item) => item.id === row.itemId) || row) : LABELS[row.type])}</strong><small>{row.type === "wish" ? wishSummary(row) || "Wanted" : row.id}</small></span><StatusBadge>{row.status || row.pickupStatus || row.outcome || `Revision ${row.recordVersion}`}</StatusBadge></button>)}</div> : wish ? <EmptyState title={WISH_COPY.emptyTitle}>{WISH_COPY.empty}</EmptyState> : <EmptyState title={`No ${LABELS[type].toLowerCase()} records`}>Add a record when you have its source details. Existing owned items and transactions remain linked by their original IDs.</EmptyState>}
     </>}
     {message ? <p role="status">{message}</p> : null}
   </section>;

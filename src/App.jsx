@@ -2,8 +2,8 @@ import { reconcileLegacyQuoteEdit, mergeLegacySavedQuoteRecord } from "./utils/l
 import { readLegacyCatalogIdentity, buildLegacyCatalogIdentityUpdate } from "./utils/legacyCatalogIdentity.mjs";
 import ProductPhotoLookup from "./components/ProductPhotoLookup.jsx";
 import { gradingDetails, gradedCertificateError } from "./utils/gradedCopies.mjs";
-import { cardScanSavedDetails } from "./utils/cardScanDetails.mjs";
-import { cardLanguageBadge, cardLanguagePrice, cardLanguagePriceRule, catalogLanguageFor, languageForCatalogCard, normalizeCardLanguage, rowsForCardLanguage, titleWithCardLanguage } from "./utils/cardLanguage.mjs";
+import { cardScanPrinting, cardScanSavedDetails } from "./utils/cardScanDetails.mjs";
+import { CATALOG_SEARCH_LANGUAGE_AUTO, CATALOG_SEARCH_LANGUAGE_OPTIONS, cardLanguageBadge, cardLanguagePrice, cardLanguagePriceRule, catalogLanguageFor, catalogRowFitsSearchLanguage, catalogSearchLanguageChoice, catalogSearchLanguageLabel, languageForCatalogCard, normalizeCardLanguage, rowsForCardLanguage, titleWithCardLanguage } from "./utils/cardLanguage.mjs";
 import { readLegacyGradingMetadata, reconcileLegacyGradingEdit } from "./utils/legacyGradingMetadata.mjs";
 import PasswordInput from "./features/auth/PasswordInput.jsx";
 import NotificationInbox from "./components/NotificationInbox.jsx";
@@ -16,6 +16,7 @@ import BarcodeScanner from "./components/BarcodeScanner.jsx";
 import { DealCheck, RapidBarcodeBatch, RecentScans, ScannerModeToggles, ScanPriceCheck } from "./features/scanner/ScannerExtras.jsx";
 import { identifyWithAi } from "./services/aiScanService.js";
 import { matchCardPicture, readCardPictures, rememberCardPicture, writeCardPictures } from "./utils/cardPictureMemory.mjs";
+import { combineScanSignals, describeAgreement, shouldAskAi, usableAiAnswers } from "./utils/scanSignals.mjs";
 import { addRecentScan, findSetRowByName, listingVerdict, readRecentScans, scanSetProgress, tallyBarcode, tradeSideSummary, writeRecentScans } from "./utils/scannerExtras.mjs";
 const TradeSideScanner = lazy(() => import("./features/scanner/TradeSideScanner.jsx"));
 import ItemPhoto from "./components/ItemPhoto.jsx";
@@ -26,7 +27,7 @@ import {nearbyCoordinatesForText} from './utils/nearbyPreference.mjs';
 import { compactSavedStores } from "./utils/storeDirectoryPersistence.js";
 import { isBlockedAuthor, useBlockedUsers } from "./utils/blockedUsers.js";
 import { cardNameForChoice, catalogCardQueryMatchesRow, getCatalogCollectorQuery, getCatalogPageProducts, pickScannedCard, settleScanMatch } from "./utils/catalogResultIdentity.mjs";
-import { mergeScannedCardRows, undoScannedCardRow } from "./utils/cardScanRows.mjs";
+import { mergeScannedCardRows, scannedRowTwin, undoScannedCardRow } from "./utils/cardScanRows.mjs";
 import SocialSignInButtons, { ConnectedSignIns } from "./features/auth/SocialSignIn.jsx";
 import EmailConfirmationHelp, { SignupFieldPrivacy } from "./features/auth/EmailConfirmationHelp.jsx";
 import MemberStartGuide from "./features/auth/MemberStartGuide.jsx";
@@ -6192,6 +6193,12 @@ export default function App() {
   // Picture memory: fingerprints of the user's own confirmed card scans (this device only).
   const [cardPictures, setCardPictures] = useState(() => readCardPictures());
   const [scanPictureHash, setScanPictureHash] = useState("");
+  // Nov 29 2026: the Scan cards list checks each card against the picture memory, and asks
+  // the AI about a card nothing else settled. The photos wait here (in memory only, never
+  // saved) until that check is done; at most 24 are held.
+  const cardPicturesRef = useRef(cardPictures);
+  useEffect(() => { cardPicturesRef.current = cardPictures; }, [cardPictures]);
+  const scanPhotosRef = useRef(new Map());
   const scanPicturePreferRef = useRef("");
   const scanBarcodeCacheRef = useRef(new Map());
   const receiptReadRequestRef = useRef(0);
@@ -6256,6 +6263,8 @@ export default function App() {
   // the games the catalog holds besides Pokémon, and the game the last first page was found in.
   const [catalogGame, setCatalogGame] = useState(CATALOG_GAME_AUTO);
   const [catalogAvailableGames, setCatalogAvailableGames] = useState([]);
+  // Nov 28 2026: the Language choice on the catalog search ("auto": English first; see cardLanguage.mjs).
+  const [catalogLanguageFilter, setCatalogLanguageFilter] = useState(CATALOG_SEARCH_LANGUAGE_AUTO);
   const catalogSearchedGameRef = useRef("pokemon");
   const [catalogViewMode, setCatalogViewMode] = useState(() => {
     if (typeof localStorage === "undefined") return "grid";
@@ -7186,20 +7195,26 @@ export default function App() {
   // Sets, Wants; Restocks; Inventory, Sales) move to a tab row at the top of the page.
   const mobileAreaTabs = switcherWorkspaces
     .filter((workspace) => workspace.id !== WORKSPACE_IDS.BOT)
-    .map((workspace) => ({ key: `area-${workspace.id.toLowerCase()}`, workspaceId: workspace.id, label: workspace.label, icon: workspace.icon, action: () => navigateProductWorkspace(workspace.id) }));
+    .map((workspace) => ({ key: `area-${workspace.id.toLowerCase()}`, workspaceId: workspace.id, label: workspace.label, icon: workspace.icon, action: () => navigateProductWorkspaceEntry(workspace.id) }));
   const addInsertIndex = Math.min(2, Math.ceil(mobileAreaTabs.length / 2));
   const mobileBottomTabs = presentationWorkspaceId === WORKSPACE_IDS.BOT
     ? mobileWorkspaceItems
     : [...mobileAreaTabs.slice(0, addInsertIndex), globalAddTab, ...mobileAreaTabs.slice(addInsertIndex)].slice(0, 5);
   const mobilePrimaryTabKeys = new Set(mobileBottomTabs.map((tab) => tab.key));
-  const activeAreaTabKey = mobileAreaTabs.find((tab) => tab.workspaceId === presentationWorkspaceId)?.key || "";
+  // Nov 28 2026 (simpler app): Home, Settings and pages outside the person's areas (such as a
+  // collector's Sell or trade page) belong to no area, so no area is lit and no area's page tabs show.
+  const routeAreaPresented = presentedProductWorkspaces.some((workspace) => workspace.id === shellRouteOwnership?.workspace);
+  const activeAreaTabKey = routeAreaPresented ? mobileAreaTabs.find((tab) => tab.workspaceId === presentationWorkspaceId)?.key || "" : "";
   const activeMobileTabKey = activeTab === "ownerCenter" || shellRouteOwnership?.classification === ROUTE_CLASSIFICATIONS.OWNER
     ? ""
     : presentationWorkspaceId === WORKSPACE_IDS.BOT
       ? (mobilePrimaryTabKeys.has(activeWorkspaceNavItem?.key) ? activeWorkspaceNavItem.key : "")
       : activeAreaTabKey;
-  // Pages inside the current area, shown as the tab row at the top on phones.
-  const mobileSectionTabs = presentationWorkspaceId === WORKSPACE_IDS.BOT ? [] : mobileWorkspaceItems;
+  // Pages inside the current area, shown as the tab row at the top on phones. Nov 28 2026: no
+  // "Home" pill where the area now opens on its main page (it read like the app's Home), and no
+  // row at all when only one page is left.
+  const mobileSectionPages = mobileWorkspaceItems.filter((item) => !(item.key === "collect-home" || (item.key === "find-home" && experiencePresentation.isCollector && !adminViewingAsAdmin)));
+  const mobileSectionTabs = presentationWorkspaceId === WORKSPACE_IDS.BOT || !routeAreaPresented || mobileSectionPages.length < 2 ? [] : mobileSectionPages;
   const activeMobileSectionKey = activeTab === "ownerCenter" ? "" : activeWorkspaceNavItem?.key || "";
   const desktopSidebarItems = workspaceNavItems.filter((item) => item.desktopEligible !== false);
   const desktopSecondaryItems = [
@@ -7450,6 +7465,70 @@ export default function App() {
       });
     }));
     setVaultToast(nextPurpose === OWNED_ITEM_PURPOSES.FOR_RESALE ? "Item moved to resale inventory. Cost history was preserved." : "Item moved to Collection. Acquisition costs were preserved.");
+  }
+  // Nov 28 2026 (simpler app): the card page's one-tap condition, printing, grade and language
+  // for a card saved from the Add sheet or the scanner. Only those fields change; the grade
+  // and any reviewed catalog identity are kept in their notes lines, as the full edit form does.
+  async function quickEditCollectionItem(item, patch = {}) {
+    if (blockGuestSave()) return null;
+    const current = items.find((record) => String(record.id) === String(item?.id));
+    if (!current) { showAppMessage("This item is no longer available. Reopen it before editing."); return null; }
+    if (!ensureWorkspaceEditor(current.workspaceId || current.workspace_id || activeWorkspace?.id)) return null;
+    const local = {};
+    const server = {};
+    if (Object.hasOwn(patch, "condition")) {
+      const condition = String(patch.condition || "").trim() || "Near Mint";
+      Object.assign(local, { condition, conditionName: condition });
+      server.condition_name = condition;
+    }
+    if (Object.hasOwn(patch, "variant")) {
+      const printing = cardScanPrinting({ variant: patch.variant });
+      Object.assign(local, { variant: printing, finish: printing, printing });
+      Object.assign(server, { finish: printing, printing });
+    }
+    if (Object.hasOwn(patch, "language")) {
+      local.language = patch.language || "English";
+      server.language = local.language;
+    }
+    let notes = current.actionNotes || current.action_notes || "";
+    if (Object.keys(readLegacyCatalogIdentity(notes)).length) {
+      const changedIdentity = {};
+      for (const key of ["language", "finish", "printing"]) if (Object.hasOwn(local, key)) changedIdentity[key] = String(local[key]);
+      if (Object.hasOwn(local, "variant")) changedIdentity.variant = String(local.variant);
+      const identityEdit = buildLegacyCatalogIdentityUpdate({ notes, identity: changedIdentity });
+      notes = identityEdit.actionNotes;
+      Object.assign(local, identityEdit.identity);
+    }
+    if (["graded", "gradingCompany", "grade", "certificationNumber"].some((key) => Object.hasOwn(patch, key))) {
+      const draft = patch.graded === false
+        ? { gradingCompany: "", grade: "", certificationNumber: "" }
+        : Object.fromEntries(["gradingCompany", "grade", "certificationNumber"].filter((key) => Object.hasOwn(patch, key)).map((key) => [key, String(patch[key] ?? "")]));
+      let gradingEdit;
+      try { gradingEdit = reconcileLegacyGradingEdit({ baseline: current, current, draft, notes, records: items }); }
+      catch (error) { showAppMessage(error.message); return null; }
+      notes = gradingEdit.actionNotes;
+      Object.assign(local, gradingEdit.localUpdate, { graded: patch.graded === false ? false : gradingEdit.localUpdate.graded ?? true });
+    }
+    if (notes !== (current.actionNotes || current.action_notes || "")) {
+      local.actionNotes = notes;
+      server.action_notes = notes;
+    }
+    if (!Object.keys(local).length) return current;
+    const updatedAt = new Date().toISOString();
+    if (BETA_LOCAL_MODE || !isSupabaseConfigured || !user?.id) {
+      const updated = { ...current, ...local, updatedAt };
+      setItems((latest) => latest.map((record) => (String(record.id) === String(current.id) ? { ...record, ...local, updatedAt } : record)));
+      return updated;
+    }
+    const { data, error } = await supabase.from("inventory_items").update(sanitizeInventorySupabaseRow({ ...server, updated_at: updatedAt })).eq("id", current.id).select().single();
+    if (error) {
+      console.error("Could not update inventory item", error);
+      showAppMessage("Could not save this change. Try again.");
+      return null;
+    }
+    const saved = mapItem(data);
+    setItems((latest) => latest.map((record) => (String(record.id) === String(current.id) ? mergeLegacySavedQuoteRecord({ atSave: current, current: record, saved }) : record)));
+    return saved;
   }
   const activeWorkspace = useMemo(
     () => {
@@ -7942,6 +8021,16 @@ export default function App() {
       || getWorkspaceDefinition(currentProductWorkspaceId);
     if (!workspace) return;
     navigateProductPath(workspace.homePath);
+  }
+  // Nov 28 2026 (simpler app): the bottom bar opens an area on the page people come for, not an
+  // in-between home page. Collect opens Collection; Find opens Restocks for collectors (Deals and
+  // Auctions are seller tools they do not see). The home pages and their routes are kept.
+  function navigateProductWorkspaceEntry(workspaceId) {
+    const workspace = availableProductWorkspaces.find((candidate) => candidate.id === workspaceId);
+    if (!workspace || workspace.id === WORKSPACE_IDS.BOT) return navigateProductWorkspace(workspaceId);
+    if (workspace.id === WORKSPACE_IDS.COLLECT) return navigateProductPath("/collection");
+    if (workspace.id === WORKSPACE_IDS.FIND && experiencePresentation.isCollector && !adminViewingAsAdmin) return navigateProductPath("/find/restocks");
+    return navigateProductPath(workspace.homePath);
   }
 
   function navigateMainTab(tab) {
@@ -11780,6 +11869,7 @@ export default function App() {
     const effectiveSetName = options.setName ?? catalogSetFilter;
     const effectiveDataFilter = options.dataFilter ?? catalogDataFilter;
     const effectiveRarity = options.rarity ?? catalogRarityFilter;
+    const effectiveLanguage = catalogSearchLanguageChoice(options.language ?? catalogLanguageFilter);
     const requestId = supabaseCatalogRequestId.current + 1;
     supabaseCatalogRequestId.current = requestId;
     supabaseCatalogAbortRef.current?.abort?.();
@@ -11851,6 +11941,7 @@ export default function App() {
           if (effectiveSetName !== "All" && product.setName !== effectiveSetName && product.expansion !== effectiveSetName) return false;
           if (effectiveProductType !== "All" && product.productType !== effectiveProductType) return false;
           if (effectiveRarity !== "All" && product.rarity !== effectiveRarity) return false;
+          if (!catalogRowFitsSearchLanguage(product, effectiveLanguage)) return false;
           const hasPrice = Number(product.marketPrice || product.marketValue || 0) > 0;
           if (effectiveDataFilter === "Has market price" && !hasPrice) return false;
           if (effectiveDataFilter === "Missing price" && hasPrice) return false;
@@ -11920,6 +12011,7 @@ export default function App() {
         force,
         signal: searchController?.signal,
         game: gameChoice,
+        language: effectiveLanguage,
       });
     } catch (error) {
       if (requestId !== supabaseCatalogRequestId.current) return;
@@ -12140,7 +12232,7 @@ export default function App() {
       }).then(() => scrollToResultsTop(catalogResultsRef));
     }, 200);
     return () => window.clearTimeout(timer);
-  }, [activeTab, tideTradrSubTab, catalogSearchHasRun, catalogKindFilter, catalogTypeFilter, catalogSetFilter, catalogDataFilter, catalogRarityFilter, catalogSort, catalogPageSize, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun, catalogGame]);
+  }, [activeTab, tideTradrSubTab, catalogSearchHasRun, catalogKindFilter, catalogTypeFilter, catalogSetFilter, catalogDataFilter, catalogRarityFilter, catalogSort, catalogPageSize, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun, catalogGame, catalogLanguageFilter]);
 
   // Nov 29 2026: the games the catalog holds besides Pokémon (read once, when the Market opens).
   useEffect(() => {
@@ -12168,7 +12260,7 @@ export default function App() {
       });
     }, 280);
     return () => window.clearTimeout(timer);
-  }, [activeFlowModal?.type, multiDestinationStep, multiDestinationMatchSearchOpen, multiDestinationCatalogQuery, catalogPageSize, catalogKindFilter, catalogTypeFilter, catalogSetFilter, catalogDataFilter, catalogRarityFilter, catalogSort, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun]);
+  }, [activeFlowModal?.type, multiDestinationStep, multiDestinationMatchSearchOpen, multiDestinationCatalogQuery, catalogPageSize, catalogKindFilter, catalogTypeFilter, catalogSetFilter, catalogDataFilter, catalogRarityFilter, catalogLanguageFilter, catalogSort, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun]);
 
   useEffect(() => {
     let frameId = 0;
@@ -12302,7 +12394,7 @@ export default function App() {
       }).then(() => scrollToResultsTop(catalogResultsRef));
     }, 80);
     return () => window.clearTimeout(timer);
-  }, [catalogKindFilter, catalogDataFilter, catalogSetFilter, catalogTypeFilter, catalogRarityFilter, catalogSort, catalogPageSize, catalogSearchHasRun, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun]);
+  }, [catalogKindFilter, catalogDataFilter, catalogSetFilter, catalogTypeFilter, catalogRarityFilter, catalogLanguageFilter, catalogSort, catalogPageSize, catalogSearchHasRun, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun]);
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
@@ -15688,6 +15780,9 @@ export default function App() {
   );
   const storeSeedWarmNeeded = Boolean(
     activeTab === "scout" ||
+    // The restock map on Find > Restocks shows the state's stores (Nov 27 2026: it showed
+    // only five hand-typed stores, at guessed spots, unless Scout had been opened first).
+    (activeTab === "flipScout" && flipScoutView === "restocks") ||
     (activeTab === "adminReview" && adminHeavyDataVisible) ||
     (activeTab === "dashboard" && scoutSubTabTarget?.tab === "stores")
   );
@@ -16442,6 +16537,10 @@ export default function App() {
         return;
       }
       if (activeFlowModal) {
+        // Nov 28 2026: the modal keydown handler on document runs first and already
+        // asked "Discard changes?" (it calls preventDefault). Asking again here showed
+        // the prompt twice for one Escape.
+        if (event.defaultPrevented) return;
         onEffectCloseFlow();
         return;
       }
@@ -19311,6 +19410,7 @@ export default function App() {
       const now = new Date().toISOString();
       const records = [];
       const rowIdByRecord = new Map();
+      const pictureByRecord = new Map();
       const unsure = new Map();
       for (const row of rows) {
         const destination = row.destination || "vault";
@@ -19365,6 +19465,7 @@ export default function App() {
           : applyWorkspaceToRecord({ id: makeId("vault"), ...shared, destinationScope: ["vault"], recordType: "vault_item", businessInventory: false, ownedItemPurpose: OWNED_ITEM_PURPOSES.PERSONAL_COLLECTION, isWishlist: false, quantity: copies, ownedQuantity: copies, forgeQuantity: 0, unitCost: 0, status: vaultStatusLabel("personal_collection"), vaultStatus: "personal_collection", storageLocation: vaultStatusLabel("personal_collection") }, workspace);
         records.push(record);
         rowIdByRecord.set(record.id, row.id);
+        if (row.scanPictureHash && !row.graded && product?.id) pictureByRecord.set(record.id, { hash: row.scanPictureHash, product });
       }
       let savedRowIds = new Set();
       let savedCopies = 0;
@@ -19375,6 +19476,16 @@ export default function App() {
         if (saved.length) setItems((current) => [...saved, ...current]);
         savedRowIds = new Set(saved.map((record) => rowIdByRecord.get(record.id)).filter(Boolean));
         savedCopies = saved.reduce((sum, record) => sum + (Number(record.quantity) || 1), 0);
+        // Nov 29 2026: a saved card's picture is remembered (this device only), so the same card
+        // is recognised by its picture next time. Saving is the person's confirmation.
+        const confirmed = saved.map((record) => pictureByRecord.get(record.id)).filter(Boolean);
+        if (confirmed.length) {
+          setCardPictures((current) => {
+            const next = confirmed.reduce((list, { hash, product }) => rememberCardPicture(list, { hash, catalogItemId: product.id, name: catalogTitle(product), setName: product.setName || product.set_name || "", cardNumber: product.cardNumber || product.card_number || "" }), current);
+            writeCardPictures(next);
+            return next;
+          });
+        }
         if (result.failures?.length) failureNote = ` ${result.failures.length} could not be saved: ${result.failures[0].error || "try again"}.`;
       }
       const left = rows.length - savedRowIds.size;
@@ -20144,7 +20255,17 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
   // are added as rows, safely, even when several reads finish close together.
   function appendQuickAddCardScanRows(newRows = []) {
     if (!newRows.length) return;
-    const created = newRows.map((row) => createQuickAddCardScanRow(row));
+    const listed = quickAddWizard.cardScanRows || [];
+    const created = newRows.map(({ scanPhoto, ...row }) => {
+      const made = createQuickAddCardScanRow(row);
+      // Only kept when the AI may look at it (paid plans, staff); never saved. Another copy of a
+      // listed card adds to that line (x2), so the AI is not asked about it again.
+      if (scanPhoto && scannerAi?.allowed && !scannedRowTwin(listed, made)) {
+        scanPhotosRef.current.set(made.id, scanPhoto);
+        while (scanPhotosRef.current.size > 24) scanPhotosRef.current.delete(scanPhotosRef.current.keys().next().value);
+      }
+      return made;
+    });
     // Nov 25 2026: the same card shown to the camera again is one more copy (x2), not a second line.
     setQuickAddWizard((current) => ({ ...current, cardScanRows: mergeScannedCardRows(current.cardScanRows, created), message: "" }));
     void matchCardScanRows(created);
@@ -20166,8 +20287,9 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
       // A row with no number is still matched when the reader handed over clues, and a row
       // with no name when its number was read in full ("75/102").
       const fullNumber = String(row.cardNumber || "").includes("/");
-      if (!String(row.cardName || "").trim() && !row.scanClues?.namesInText?.length && !fullNumber) continue;
-      if (!String(row.cardNumber || "").trim() && !row.scanClues) continue;
+      // Nov 29 2026: a row the text alone cannot match is still checked the other ways.
+      const readable = !(!String(row.cardName || "").trim() && !row.scanClues?.namesInText?.length && !fullNumber) && !(!String(row.cardNumber || "").trim() && !row.scanClues);
+      if (!readable && !row.scanPictureHash && !scanPhotosRef.current.has(row.id)) continue;
       let product = null;
       let others = 0;
       let byClues = false;
@@ -20177,7 +20299,25 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
       let nameAgrees = false;
       let choices = [];
       let choicesBy = "";
-      try { ({ card: product, others, byClues = false, byNumber = false, nameAgrees = false, choices = [], choicesBy = "" } = await matchScannedCardRow(row)); } catch { product = null; }
+      if (readable) {
+        try { ({ card: product, others, byClues = false, byNumber = false, nameAgrees = false, choices = [], choicesBy = "" } = await matchScannedCardRow(row)); } catch { product = null; }
+      }
+      // Nov 29 2026 (owner: "all different types of matching- relying one one is a good way to fail"):
+      // the text's match is one signal; the picture memory and the AI are the others.
+      const checked = await crossCheckScannedRow(row, { card: product, choices: choices || [] });
+      let agreedNote = "";
+      let filledFrom = null;
+      if (checked.used) {
+        const decision = checked.decision;
+        if (decision.card && String(decision.card.id) !== String(product?.id || "")) {
+          product = decision.card; others = 0; byClues = false; byNumber = false; nameAgrees = true;
+        } else if (!decision.card && product) {
+          product = null;
+        }
+        if (decision.card && decision.agreedBy.some((source) => source !== "text")) agreedNote = describeAgreement(decision.agreedBy);
+        if (!decision.card) { choices = decision.choices; choicesBy = decision.choices.length ? "signals" : choicesBy; }
+        filledFrom = !readable ? (decision.card || null) : null;
+      }
       // Nov 27 2026 (non-English cards): a card in another language is named so ("· Japanese"),
       // and the price is the one the copy's language shows (none for a Korean copy).
       const copyLanguage = (card) => languageForCatalogCard(row.language, card?.language);
@@ -20185,15 +20325,90 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
       const labelOf = (card) => [catalogTitle(card), card.setName || card.expansion, card.cardNumber, cardLanguageBadge(card.language)].filter(Boolean).join(" · ");
       const valueOf = (card) => { const value = cardLanguagePrice(copyLanguage(card), Number(getTideTradrMarketInfo(card).currentMarketValue || card.marketPrice || card.midPrice || 0)); return Number.isFinite(value) && value > 0 ? value : 0; };
       const matchedLanguage = normalizeCardLanguage(row.language);
+      // A card whose text was not read takes the name and number of the card the other checks agreed on.
+      const guardFor = `${row.cardName}|${row.cardNumber}`;
+      const named = filledFrom ? { cardName: catalogTitle(filledFrom), cardNumber: String(filledFrom.cardNumber || filledFrom.card_number || ""), unread: false } : {};
+      const forKey = filledFrom ? `${named.cardName}|${named.cardNumber}` : guardFor;
       const patch = product
-        ? { matchedProduct: product, matchState: "matched", matchedBy: byClues ? "clues" : byNumber && !nameAgrees ? "numberOnly" : "number", matchedChoices: [], matchedOthers: others || 0, matchedLabel: labelOf(product), matchedValue: Number.isFinite(marketValue) && marketValue > 0 ? marketValue : 0, matchedFor: `${row.cardName}|${row.cardNumber}`, matchedLanguage }
-        : { matchedProduct: null, matchState: "review", matchedBy: "", matchedChoicesBy: choicesBy === "number" || choicesBy === "either" ? choicesBy : "", matchedChoices: (choices || []).slice(0, 4).map((card) => ({ product: card, label: labelOf(card), name: cardNameForChoice(catalogTitle(card)), short: [card.setName || card.expansion, card.cardNumber, cardLanguageBadge(card.language)].filter(Boolean).join(" · "), value: valueOf(card) })), matchedLabel: "", matchedValue: 0, matchedFor: `${row.cardName}|${row.cardNumber}`, matchedLanguage };
+        ? { ...named, ...(checked.used ? { scanNote: agreedNote ? "" : row.scanNote, aiChecked: checked.askedAi || row.aiChecked || false } : {}), matchedAgreed: agreedNote, matchedProduct: product, matchState: "matched", matchedBy: agreedNote ? "signals" : byClues ? "clues" : byNumber && !nameAgrees ? "numberOnly" : "number", matchedChoices: [], matchedOthers: others || 0, matchedLabel: labelOf(product), matchedValue: Number.isFinite(marketValue) && marketValue > 0 ? marketValue : 0, matchedFor: forKey, matchedLanguage }
+        : { ...(checked.used ? { aiChecked: checked.askedAi || row.aiChecked || false } : {}), ...(!readable ? { scanNote: checked.aiNote || "Not read: type the details" } : {}), matchedAgreed: "", matchedProduct: null, matchState: "review", matchedBy: "", matchedChoicesBy: choicesBy === "number" || choicesBy === "either" || choicesBy === "signals" ? choicesBy : "", matchedChoices: (choices || []).slice(0, 4).map((card) => ({ product: card, label: labelOf(card), name: cardNameForChoice(catalogTitle(card)), short: [card.setName || card.expansion, card.cardNumber, cardLanguageBadge(card.language)].filter(Boolean).join(" · "), value: valueOf(card) })), matchedLabel: "", matchedValue: 0, matchedFor: forKey, matchedLanguage };
       setQuickAddWizard((current) => ({
         ...current,
         // A row whose name, number or language changed while it was matched waits for its own match.
-        cardScanRows: (current.cardScanRows || []).map((candidate) => (candidate.id === row.id && `${candidate.cardName}|${candidate.cardNumber}` === patch.matchedFor && normalizeCardLanguage(candidate.language) === matchedLanguage ? { ...candidate, ...patch } : candidate)),
+        cardScanRows: (current.cardScanRows || []).map((candidate) => (candidate.id === row.id && `${candidate.cardName}|${candidate.cardNumber}` === guardFor && normalizeCardLanguage(candidate.language) === matchedLanguage ? { ...candidate, ...patch } : candidate)),
       }));
     }
+  }
+
+  // Nov 29 2026: the other checks for a scanned card. The picture memory (the user's own
+  // earlier scans) always; the AI only when nothing settled the card, the member may use
+  // AI scans, the photo is still held and the row was not asked before. Returns
+  // { used, decision, askedAi, aiNote }; used is false when there was nothing to add.
+  async function crossCheckScannedRow(row, text) {
+    const signals = [{ source: "text", card: text.card || null, choices: text.choices || [] }];
+    const known = [text.card, ...(text.choices || [])].filter(Boolean);
+    const picture = await pictureSignalForScanRow(row, known);
+    if (picture) signals.push(picture);
+    let decision = combineScanSignals(signals);
+    let askedAi = false;
+    let aiNote = "";
+    const photo = scanPhotosRef.current.get(row.id);
+    if (!row.aiChecked && shouldAskAi({ decision, allowed: Boolean(scannerAi?.allowed && scannerAi?.onIdentify), hasPhoto: Boolean(photo) })) {
+      askedAi = true;
+      const ai = await aiSignalsForScanRow(row, photo);
+      aiNote = ai.note;
+      if (ai.signals.length) {
+        signals.push(...ai.signals);
+        decision = combineScanSignals(signals);
+      }
+    }
+    // The photo is no longer needed once the card is settled or the AI has looked.
+    if (decision.card || askedAi) scanPhotosRef.current.delete(row.id);
+    return { used: Boolean(picture || askedAi), decision, askedAi, aiNote };
+  }
+
+  // The closest remembered picture, as a catalog card. A picture that only looks similar
+  // is offered; one that looks the same counts as a signal.
+  async function pictureSignalForScanRow(row, known = []) {
+    const [best] = row.scanPictureHash ? matchCardPicture(row.scanPictureHash, cardPicturesRef.current, { limit: 1 }) : [];
+    if (!best) return null;
+    let card = known.find((candidate) => String(candidate.id) === String(best.catalogItemId)) || null;
+    if (!card && (best.name || best.cardNumber)) {
+      try {
+        const found = await matchScannedCardRow({ ...row, cardName: best.name, cardNumber: best.cardNumber, setName: "", scanClues: null, scanText: "" });
+        card = [found.card, ...(found.choices || [])].find((candidate) => candidate && String(candidate.id) === String(best.catalogItemId)) || null;
+      } catch {
+        card = null;
+      }
+    }
+    return card ? { source: "picture", card, strong: Boolean(best.strong) } : null;
+  }
+
+  // What each AI read, matched to the catalog the same way as the text. A set code the
+  // AI read picks among printings that share the name and number.
+  async function aiSignalsForScanRow(row, photo) {
+    const hint = [row.cardName, row.cardNumber].filter(Boolean).join(" ");
+    let reply = null;
+    try { reply = await scannerAi.onIdentify(photo, { kind: row.graded ? "slab" : "card", hint }); } catch { reply = null; }
+    if (!reply?.ok) return { signals: [], note: reply?.code === "limit" ? "Text not read, and today's AI scans are used up" : "" };
+    const answers = usableAiAnswers(Array.isArray(reply.results) && reply.results.length ? reply.results : [reply.result]);
+    const signals = [];
+    for (const answer of answers) {
+      const japanese = /japan/i.test(answer.language || "") && !row.languageSource;
+      try {
+        const found = await matchScannedCardRow({ ...row, cardName: answer.name, cardNumber: answer.cardNumber, setName: "", scanClues: null, scanText: "", ...(japanese ? { language: "Japanese" } : {}) });
+        let card = found.card || null;
+        const setCode = String(answer.setCode || "").trim().toLowerCase();
+        if (!card && setCode) {
+          const inSet = (found.choices || []).filter((candidate) => String(candidate.setCode || "").toLowerCase() === setCode);
+          if (inSet.length === 1) card = inSet[0];
+        }
+        signals.push({ source: answer.source === "openai" ? "openai" : "claude", card, choices: found.choices || [], strong: answer.confidence !== "low" });
+      } catch {
+        // that answer adds nothing
+      }
+    }
+    return { signals, note: signals.length ? "" : "Text not read, and the AI could not find it in the catalog" };
   }
 
   function setQuickAddPath(path, patch = {}) {
@@ -35002,6 +35217,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     const matchesEra = catalogEraFilter === "All" || product.productLine === catalogEraFilter;
     const matchesYear = catalogYearFilter === "All" || String(product.releaseYear || "") === catalogYearFilter;
     const matchesRarity = catalogRarityFilter === "All" || product.rarity === catalogRarityFilter;
+    const matchesLanguage = catalogRowFitsSearchLanguage(product, catalogLanguageFilter);
     const matchesVariant =
       catalogVariantFilter === "All" ||
       getCatalogVariantOptions(product).some((variant) => variant.variantName === catalogVariantFilter);
@@ -35037,8 +35253,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     const maxValue = catalogMaxValue === "" ? Infinity : Number(catalogMaxValue || 0);
     const matchesValue = marketInfo.currentMarketValue >= minValue && marketInfo.currentMarketValue <= maxValue;
 
-    return matchesSearch && matchesKind && matchesSet && matchesType && matchesEra && matchesYear && matchesRarity && matchesVariant && matchesCondition && matchesGraded && matchesOwned && matchesWatchlist && matchesHistory && matchesDataFilter && matchesValue;
-  }).sort((a, b) => compareCatalogProducts(a, b, catalogSort)), [catalogProductsForFiltering, catalogPagedResultSet, catalogSearchHasRun, submittedCatalogSearch, getTideTradrMarketInfo, ownedCatalogProductIds, watchedCatalogProductIds, catalogKindFilter, catalogSetFilter, catalogTypeFilter, catalogEraFilter, catalogYearFilter, catalogRarityFilter, catalogVariantFilter, catalogConditionFilter, catalogGradedFilter, catalogOwnedFilter, catalogWatchlistFilter, catalogHistoryFilter, catalogDataFilter, catalogMinValue, catalogMaxValue, catalogSort]);
+    return matchesSearch && matchesKind && matchesSet && matchesType && matchesEra && matchesYear && matchesRarity && matchesLanguage && matchesVariant && matchesCondition && matchesGraded && matchesOwned && matchesWatchlist && matchesHistory && matchesDataFilter && matchesValue;
+  }).sort((a, b) => compareCatalogProducts(a, b, catalogSort)), [catalogProductsForFiltering, catalogPagedResultSet, catalogSearchHasRun, submittedCatalogSearch, getTideTradrMarketInfo, ownedCatalogProductIds, watchedCatalogProductIds, catalogKindFilter, catalogSetFilter, catalogTypeFilter, catalogEraFilter, catalogYearFilter, catalogRarityFilter, catalogLanguageFilter, catalogVariantFilter, catalogConditionFilter, catalogGradedFilter, catalogOwnedFilter, catalogWatchlistFilter, catalogHistoryFilter, catalogDataFilter, catalogMinValue, catalogMaxValue, catalogSort]);
   const catalogOptionSummary = useMemo(() => {
     const optionProducts = catalogSearchHasRun ? catalogProductsForFiltering : [];
     const setNames = new Set();
@@ -35227,6 +35443,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     catalogSetFilter !== "All" ? `Set: ${catalogSetFilter}` : "",
     catalogTypeFilter !== "All" ? `Type: ${catalogTypeFilter}` : "",
     catalogRarityFilter !== "All" ? `Rarity: ${catalogRarityFilter}` : "",
+    catalogLanguageFilter !== CATALOG_SEARCH_LANGUAGE_AUTO ? `Language: ${catalogSearchLanguageLabel(catalogLanguageFilter)}` : "",
     catalogMinValue !== "" ? `Min: ${money(catalogMinValue)}` : "",
     catalogMaxValue !== "" ? `Max: ${money(catalogMaxValue)}` : "",
   ].filter(Boolean);
@@ -36324,6 +36541,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     setCatalogSetFilter("All");
     setCatalogTypeFilter("All");
     setCatalogRarityFilter("All");
+    setCatalogLanguageFilter(CATALOG_SEARCH_LANGUAGE_AUTO);
     setCatalogSearchHasRun(false);
     setCatalogPagedResultIds([]);
     setCatalogProducts((current) => current.filter((product) => product.sourceType !== "supabase"));
@@ -43257,6 +43475,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         createQuickAddCardScanRow,
         appendQuickAddCardScanRows,
         rematchCardScanRows: matchCardScanRows,
+        cardScanOtherChecks: Boolean(scannerAi?.allowed) || cardPictures.length > 0,
         undoQuickAddCardScan,
         saveAllCardScanRows,
         cardScanSaving,
@@ -44119,7 +44338,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
           <strong>{catalogTitle(product)}</strong>
           <small>{catalogProductTypeLabel(product)}{catalogExpansionName(product) ? ` | ${catalogExpansionName(product)}` : ""}</small>
           <small>{marketInfo.currentMarketValue ? `Market: ${money(marketInfo.currentMarketValue)}` : "Market data unavailable"}</small>
-          {product._matchReason ? <em>{product._matchReason}</em> : null}
+          {/* Nov 28 2026 (simpler app): search internals ("Alias/shorthand match") stay out of the list. */}
+          {product._matchReason && !/shorthand|partial catalog/i.test(product._matchReason) ? <em>{product._matchReason}</em> : null}
         </span>
       </button>
     );
@@ -45435,7 +45655,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         <main className="main auth-main auth-login-redesign">
           {signedOutPublicContent || (
           <section className="signed-out-landing auth-login-story-panel" aria-label={`${BRAND_CONFIG.applicationDisplayName} sign in`}>
-            <RestockWelcome onCreateAccount={() => openAuthPanel("signup")} />
+            <RestockWelcome onCreateAccount={() => openAuthPanel("signup")} onLookAround={startGuestPreview} />
           </section>
           )}
           <section className="panel auth-panel signed-out-auth-card" id="account-access">
@@ -45516,8 +45736,12 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                           placeholder="public_username"
                         />
                       </Field>
-                      <p className="compact-subtitle auth-name-helper">{SIGNUP_NAME_HELPER}</p><SignupFieldPrivacy />
-                      {renderUsernameRulesCard({ compact: true })}
+                      {/* Nov 28 2026 (simpler app): the name and username notes are one folded line, so
+                          Email and Create account are not a screen away from the username box. */}
+                      <details className="auth-username-help"><summary>About your name and username</summary>
+                        <p className="compact-subtitle auth-name-helper">{SIGNUP_NAME_HELPER}</p><SignupFieldPrivacy />
+                        {renderUsernameRulesCard({ compact: true })}
+                      </details>
                     </div>
                   ) : null}
                   <Field label="Email (required)"><input type="email" value={authEmail} autoComplete="email" onChange={(e) => setAuthEmail(e.target.value)} /></Field>
@@ -46082,25 +46306,30 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     );
   }
 
-  function renderSettingsPreferencesCard(section = "all") {
-    const show = (name) => section === "all" || section === name;
+  // Nov 28 2026 (simpler app): Settings shows this card as short separate folds (Appearance, Alert
+  // choices, Home area & stores, Your experience) instead of one 2,400 px panel. part "all" keeps the
+  // old whole card for anything else that calls it.
+  function renderSettingsPreferencesCard({ part = "all" } = {}) {
+    const single = part !== "all";
+    const show = (key) => !single || part === key;
     return (
-      <section className="drawer-info-card settings-preferences-card utility-card utility-card-wide">
-        {show("experience") && <ExperiencePreferences experience={experiencePresentation} optionalTools={{ ...optionalExperienceTools, family: showFamilyExperience }} previewActive={experiencePresentation.isPreview} onPersonaChange={(persona) => updateAppSetupPersonalization((current) => ({ ...current, experiencePersona: persona }), "Your experience is updated. Existing records are kept.")} onOptionalToolChange={(key, enabled) => updateAppSetupPersonalization((current) => ({ ...current, optionalTools: { ...current.optionalTools, [key]: enabled }, optionalToolsCustomized: [...new Set([...(current.optionalToolsCustomized || []), key])] }), "Optional tools updated.")} />}
-        {section === "all" && <div className="compact-card-header">
+      <section className={`drawer-info-card settings-preferences-card utility-card utility-card-wide${single ? ` settings-preferences-card--${part}` : ""}`}>
+        {show("experience") ? <ExperiencePreferences experience={experiencePresentation} optionalTools={{ ...optionalExperienceTools, family: showFamilyExperience }} previewActive={experiencePresentation.isPreview} onPersonaChange={(persona) => updateAppSetupPersonalization((current) => ({ ...current, experiencePersona: persona }), "Your experience is updated. Existing records are kept.")} onOptionalToolChange={(key, enabled) => updateAppSetupPersonalization((current) => ({ ...current, optionalTools: { ...current.optionalTools, [key]: enabled }, optionalToolsCustomized: [...new Set([...(current.optionalToolsCustomized || []), key])] }), "Optional tools updated.")} /> : null}
+        {single ? null : <div className="compact-card-header">
           <div>
             <strong>Preferences</strong>
             <p className="compact-subtitle">Theme, notifications, home area, stores, and display controls stay grouped here.</p>
           </div>
           <span className="status-badge">{settingsAppPreferencePersistenceLabel}</span>
         </div>}
-        <div className="settings-preference-grid">
-          {show("appearance") && <article className="settings-preference-panel">
+        {part === "experience" ? null : <div className="settings-preference-grid">
+          {show("appearance") ? <article className="settings-preference-panel">
             <span>Appearance</span>
             <strong>{resolvedAppTheme === "dark" ? "Dark appearance" : "Light appearance"}</strong>
             <p>Choose a theme and card spacing.</p>
             {renderThemeChoiceControl({ compact: true })}
-            <p className="compact-subtitle">Current density: {dashboardCardStyle}.</p>
+            {single ? renderTextSizeControl() : null}
+            <p className="compact-subtitle">{single ? "Card size" : `Current density: ${dashboardCardStyle}.`}</p>
             <div className="drawer-inline-actions">
               {DASHBOARD_CARD_STYLES.map((style) => (
                 <button key={style} type="button" className={dashboardCardStyle === style ? "drawer-link active" : "drawer-link"} onClick={() => updateDashboardCardStyle(style)}>
@@ -46108,8 +46337,9 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 </button>
               ))}
             </div>
-          </article>}
-          {show("location") && <article className="settings-preference-panel">
+          </article> : null}
+          {show("places") ? <>
+          <article className="settings-preference-panel">
             <span>Home area</span>
             <strong>{locationSettings.manualLocation || locationSettings.selectedSavedLocation || "Not set"}</strong>
             <p>Used for nearby watched stores. Exact user location is never shown publicly.</p>
@@ -46118,16 +46348,16 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               <button type="button" className="drawer-link" onClick={saveManualLocation}>Save area</button>
               <button type="button" className="secondary-button" onClick={disableLocationTracking}>Turn off device location</button>
             </div>
-          </article>}
-          {show("location") && <article className="settings-preference-panel">
+          </article>
+          <article className="settings-preference-panel">
             <span>Restocks state</span>
             <strong>{storeStateShortName(storeDirectoryState)}</strong>
             <p>{storeDirectoryStateSource === "detected" ? "Matched from your home area. Pick a state to change it." : "Restocks shows stores and reports for this state."}</p>
             <select className="drawer-field" aria-label="Restocks state" value={storeDirectoryState} onChange={(event) => chooseStoreDirectoryState(event.target.value)}>
               {STORE_DIRECTORY_STATES.map((state) => <option key={state.code} value={state.code}>{state.shortName}</option>)}
             </select>
-          </article>}
-          {show("location") && <article className="settings-preference-panel">
+          </article>
+          <article className="settings-preference-panel">
             <span>Favorite stores</span>
             <strong>{settingsFollowedStores.length} followed</strong>
             <p>{settingsStoreAlertPersistenceLabel}. Hide irrelevant stores from Smart Setup when possible.</p>
@@ -46135,8 +46365,9 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               <button type="button" className="drawer-link" onClick={() => { setActiveTab("scout"); setScoutView("stores"); setScoutStoresMode("map"); }}>Manage stores</button>
               <button type="button" className="secondary-button" onClick={() => openSmartSetupFlow({ reset: false })}>Update setup</button>
             </div>
-          </article>}
-          {show("notifications") && <article className="settings-preference-panel">
+          </article>
+          </> : null}
+          {show("alerts") ? <article className="settings-preference-panel">
             <span>Notifications</span>
             <strong>In-app alerts</strong>
             <p>{nativeAlerts ? NATIVE_ALERT_DISCLOSURE : IN_APP_ALERT_DISCLOSURE}</p>
@@ -46148,8 +46379,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 </label>
               ))}
             </div>
-          </article>}
-        </div>
+          </article> : null}
+        </div>}
       </section>
     );
   }
@@ -47249,6 +47480,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     catalogSort,
     catalogGame: validCatalogGameChoice(catalogGame, catalogAvailableGames),
     catalogGameOptions: catalogGameOptions(catalogAvailableGames),
+    catalogLanguageFilter,
+    catalogLanguageOptions: CATALOG_SEARCH_LANGUAGE_OPTIONS,
     catalogTitle,
     catalogTypeFilter,
     catalogTypeOptions,
@@ -47296,6 +47529,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     setCatalogSetFilter,
     setCatalogSort,
     setCatalogGame: (value) => setCatalogGame(validCatalogGameChoice(value, catalogAvailableGames)),
+    setCatalogLanguageFilter: (value) => setCatalogLanguageFilter(catalogSearchLanguageChoice(value)),
     setCatalogTypeFilter,
     setCatalogViewMode,
     setEmberAssistOpen,
@@ -50666,11 +50900,13 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
             />
           </LazyToolBoundary>
         )}
-        {!activeTabLocked && ["dashboard", "workspaceHome"].includes(activeTab) && <CommunityWelcome onFeedback={() => openPublicBetaFeedback({ page: "Welcome", mainReason: "General feedback" })} />}
+        {/* Nov 28 2026 (simpler app): the Follow Code 3 block is one folded line on Home (it is shown in full in Settings), not a five-button block on every home page. */}
+        {!activeTabLocked && activeTab === "dashboard" && <details className="community-welcome-fold"><summary>Follow Code 3 and share feedback</summary><CommunityWelcome onFeedback={() => openPublicBetaFeedback({ page: "Welcome", mainReason: "General feedback" })} /></details>}
         {!activeTabLocked && activeTab === "collectionWorkspace" && (
           <LazyToolBoundary label="Loading Collection...">
             <CollectionWorkspace
               catalogClient={isSupabaseConfigured ? supabase : null}
+              mapCatalogRow={mapCatalog}
               ownerSession={ownerSession}
               key={`${currentWorkspaceUserId}:${activeWorkspaceId}`}
               experiencePresentation={experiencePresentation}
@@ -50683,10 +50919,24 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               catalogProducts={catalogProducts}
               onViewChange={(view) => { prepareRouteNavigation(); setCollectionWorkspaceView(view); }}
               onAddItem={() => openProductAddFlow({ source: "collection-workspace", seed: { ownedItemPurpose: OWNED_ITEM_PURPOSES.PERSONAL_COLLECTION }, destinations: { vault: true } })}
+              onScanCard={() => openQuickAddAction("scanCards")}
               onEditLegacyItem={(item, identityPatch = {}) => {
                 const original = workspaceItems.find(record => String(record.id) === String(item.id));
                 if (!original || !ensureWorkspaceEditor(original.workspaceId || original.workspace_id || activeWorkspace?.id)) return false;
                 startEditingVaultItem(original);
+                // Nov 28 2026: open the page that shows the edit form (the overview page hid it
+                // under its dashboard, so this button looked like it did nothing) and bring the
+                // form into view once it has loaded.
+                setVaultSubTab("collection");
+                if (typeof window !== "undefined") {
+                  let tries = 0;
+                  const reveal = () => {
+                    const form = document.querySelector(".vault-edit-panel");
+                    if (form) { form.scrollIntoView({ block: "start" }); return; }
+                    if ((tries += 1) < 40) window.setTimeout(reveal, 100);
+                  };
+                  window.setTimeout(reveal, 100);
+                }
                 if (Object.keys(identityPatch).length) reviewedCatalogIdentityRef.current = { id: original.id, identity: identityPatch };
                 const approved = {};
                 for (const key of ["name", "catalogProductId", "language", "finish", "printing"]) if (identityPatch[key] != null) approved[key] = String(identityPatch[key]);
@@ -50697,6 +50947,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 if (Object.keys(approved).length) { setItemForm(current => ({ ...current, ...approved })); setVaultToast("Catalog identity prepared for review. Save the existing record when ready."); }
                 return true;
               }}
+              onQuickEditLegacyItem={quickEditCollectionItem}
               onChangePurpose={(item, nextPurpose) => updateOwnedItemPurpose(item, nextPurpose, "Purpose assigned in Collection")}
               onSellItem={(item) => updateOwnedItemPurpose(item, OWNED_ITEM_PURPOSES.FOR_RESALE, "Sell This Item from Collection")}
               onOpenLegacyCollection={() => { setVaultSubTab("collection"); setActiveTab("vault"); }}
@@ -50993,7 +51244,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
 
         {activeTab === "flipScout" && (
           <LazyToolBoundary label="Loading Deal Finder...">
-            <FlipScoutPage restockMap={flipScoutView === "restocks" ? { stores: getScoutQuickStores(), reports: scoutSnapshot.reports || [], isFollowed: isWatchedEmberStore, onOpenStore: (store) => openCommunityRestockReports({ storeId: store.id }), onReportAtStore: (store) => openScoutSubmitFlow({ source: "restock-map", store }), onFollowStore: (store) => favoriteSearchStore(store) } : null} experiencePresentation={experiencePresentation} initialScreen={flipScoutView} onViewChange={(view) => { prepareRouteNavigation(); setFlipScoutView(view); }} featureControls={ownerFeatureControls} onExit={() => { prepareRouteNavigation(); setActiveTab("dashboard"); }} onReportRestock={() => openScoutSubmitFlow({ source: "restocks-page" })} onOpenRestocks={() => { prepareRouteNavigation(); setScoutView("reports"); setScoutSubTabTarget({ tab: "reports", id: Date.now() }); setActiveTab("scout"); }} />
+            <FlipScoutPage restockMap={flipScoutView === "restocks" ? { stores: getScoutQuickStores(), reports: scoutSnapshot.reports || [], isFollowed: isWatchedEmberStore, onOpenStore: (store) => openCommunityRestockReports({ storeId: store.id }), onReportAtStore: (store) => openScoutSubmitFlow({ source: "restock-map", store }), onFollowStore: (store) => favoriteSearchStore(store), storesLoading: storeDirectorySeedStatus === "idle" || storeDirectorySeedStatus === "loading" } : null} experiencePresentation={experiencePresentation} initialScreen={flipScoutView} onViewChange={(view) => { prepareRouteNavigation(); setFlipScoutView(view); }} featureControls={ownerFeatureControls} onExit={() => { prepareRouteNavigation(); setActiveTab("dashboard"); }} onReportRestock={() => openScoutSubmitFlow({ source: "restocks-page" })} onOpenRestocks={() => { prepareRouteNavigation(); setScoutView("reports"); setScoutSubTabTarget({ tab: "reports", id: Date.now() }); setActiveTab("scout"); }} />
           </LazyToolBoundary>
         )}
 
@@ -51047,6 +51298,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         catalogProducts,
         catalogRarityFilter,
         catalogRarityOptions,
+        catalogLanguageFilter,
+        catalogLanguageOptions: CATALOG_SEARCH_LANGUAGE_OPTIONS,
         catalogSearch,
         catalogSearchHasRun,
         catalogSetFilter,
@@ -51086,6 +51339,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         setCatalogMinValue,
         setCatalogOwnedFilter,
         setCatalogRarityFilter,
+        setCatalogLanguageFilter: (value) => setCatalogLanguageFilter(catalogSearchLanguageChoice(value)),
         setCatalogSetFilter,
         setCatalogSort,
         setCatalogTypeFilter,

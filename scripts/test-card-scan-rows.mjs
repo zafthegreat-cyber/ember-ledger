@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { cardScanCopies, cardScanRowKey, lastScanSummary, mergeScannedCardRows, undoScannedCardRow } from "../src/utils/cardScanRows.mjs";
+import { cardScanCopies, cardScanRowKey, lastScanSummary, mergeScannedCardRows, scannedRowTwin, undoScannedCardRow } from "../src/utils/cardScanRows.mjs";
 
 // Scan cards, continuous scanning (Nov 25 2026).
 const row = (id, cardName, cardNumber, extra = {}) => ({ id, cardName, cardNumber, destination: "vault", ...extra });
@@ -37,6 +37,15 @@ assert.equal(binder.length, 2, "A binder pocket stays its own line");
 // A line going somewhere else is not merged.
 const elsewhere = mergeScannedCardRows([row("a", "Pikachu", "025/165", { destination: "wishlist" })], [row("b", "Pikachu", "025/165", { scanned: true })]);
 assert.equal(elsewhere.length, 2);
+
+// Nov 29 2026: the line a copy joins (so a copy's photo is not held for the AI), and a card
+// whose text was not read waits in the list for the other checks.
+assert.equal(scannedRowTwin([row("a", "Pikachu", "025/165")], row("b", "pikachu", "025/165", { scanned: true }))?.id, "a");
+assert.equal(scannedRowTwin([row("a", "Pikachu", "025/165")], row("b", "Pikachu", "025/165")), null, "a typed row joins nothing");
+assert.equal(scannedRowTwin([row("a", "Pikachu", "025/165", { destination: "wishlist" })], row("b", "Pikachu", "025/165", { scanned: true })), null);
+assert.equal(scannedRowTwin([row("a", "", "", { unread: true, scanned: true })], row("b", "", "", { unread: true, scanned: true })), null, "unread cards are never one card");
+const unread = mergeScannedCardRows([row("u", "", "", { unread: true, scanned: true })], [row("v", "", "", { unread: true, scanned: true })]);
+assert.deepEqual(unread.map((entry) => entry.id), ["u", "v"], "each unread card keeps its own line");
 
 // Empty leftovers are dropped; a row opened to type by hand is kept.
 const kept = mergeScannedCardRows([row("blank", "", ""), row("hand", "", "", { byHand: true })], [row("b", "Eevee", "133/165", { scanned: true })]);
