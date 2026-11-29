@@ -19,7 +19,7 @@ const results = [];
       await context.route("**/*", async (route) => {
         const url = new URL(route.request().url());
         if (url.origin !== base.origin || route.request().method() !== "GET") return route.abort();
-        if (newChunks.some((name) => url.pathname.endsWith(`/${name}.jsx`))) await new Promise((resolve) => setTimeout(resolve, 650));
+        if (newChunks.some((name) => url.pathname.endsWith(`/${name}.jsx`)) || url.pathname.endsWith("/SmartCatalogSearchBox.jsx")) await new Promise((resolve) => setTimeout(resolve, 650));
         return route.continue();
       });
       await context.addInitScript(({ theme }) => {
@@ -56,7 +56,18 @@ const results = [];
       const typeItIn = intake.getByRole("button", { name: "Can't find it? Type it in", exact: true });
       if (await typeItIn.count()) await typeItIn.click();
       const itemName = intake.getByLabel("Item name", { exact: true });
+      await itemName.focus();
+      await expect(itemName).toBeFocused();
+      // A late modal focus handoff must not redirect the user's next keystrokes.
+      await page.evaluate(async () => {
+        const { focusFlowModalContent } = await import("/src/features/deferredViews/flowModalFocus.js");
+        focusFlowModalContent(document.querySelector('.flow-modal[data-flow="multiDestinationAdd"]'), "multiDestinationAdd");
+      });
+      await expect(itemName).toBeFocused();
       await itemName.fill("Synthetic retained deferred draft");
+      await expect(intake.getByRole("combobox", { name: "Card or product name", exact: true })).toBeVisible();
+      await expect(itemName).toBeFocused();
+      await expect(itemName).toHaveValue("Synthetic retained deferred draft");
       let discardPrompts = 0;
       const keepDraft = (dialog) => { discardPrompts += 1; dialog.dismiss().catch(() => {}); };
       page.on("dialog", keepDraft); await page.keyboard.press("Escape");

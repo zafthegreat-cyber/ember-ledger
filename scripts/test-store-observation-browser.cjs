@@ -15,6 +15,25 @@ async function records(page) {
   return page.evaluate(() => JSON.stringify({ scout: localStorage.getItem("et-tcg-beta-scout"), data: localStorage.getItem("et-tcg-beta-data") }));
 }
 
+async function settledRecords(page) {
+  // Main no longer saves built-in catalog rows. Wait for the workspace backfill
+  // and our own saved catalog row, then compare the complete settled bytes.
+  await expect.poll(() => page.evaluate(() => {
+    const data = JSON.parse(localStorage.getItem("et-tcg-beta-data") || "{}");
+    return [data.items, data.sales, data.expenses].every(rows => rows?.length && rows.every(row => row.workspaceId))
+      && (data.catalogProducts || []).some(row => row.id === "preserve-price" && row.marketValue === 37.25);
+  }), { timeout: 30000, message: "Workspace and personal catalog saves complete" }).toBe(true);
+  let previous = null, stableSince = Date.now();
+  const deadline = Date.now() + 20000;
+  while (Date.now() < deadline) {
+    const current = await records(page);
+    if (current !== previous) { previous = current; stableSince = Date.now(); }
+    else if (Date.now() - stableSince >= 1000) return current;
+    await page.waitForTimeout(100);
+  }
+  throw new Error("Observation fixture storage did not settle within 20 seconds");
+}
+
 (async () => {
   const browser = await chromium.launch({ headless: true });
   const results = [];
@@ -36,16 +55,17 @@ async function records(page) {
         localStorage.setItem("et-tcg-app-theme", theme);
         const store = { id: storeId, name: "Observation Test Store", nickname: "Observation Test Store", chain: "Target", city: "Norfolk", region: "Hampton Roads", state: "VA", address: "2 Synthetic Lane", active: true };
         localStorage.setItem("et-tcg-beta-scout", JSON.stringify({ dropRadarSeedDisabled: true, stores: [store, { ...store, id: "qa-observation-other-store", customMarker: "same address, separate exact ID" }], reports: [], items: [], routes: [], customMetadata: { preserve: "entire fixture" } }));
-        localStorage.setItem("et-tcg-beta-data", JSON.stringify({ items: [{ id: "preserve-card", name: "Saved card", quantity: 3 }], sales: [{ id: "preserve-sale", salePrice: 12.25 }], expenses: [{ id: "preserve-expense", amount: 3.5 }], catalogProducts: [{ id: "preserve-price", name: "Saved price", marketValue: 37.25 }] }));
+        localStorage.setItem("et-tcg-beta-data", JSON.stringify({ items: [{ id: "preserve-card", name: "Saved card", quantity: 3 }], sales: [{ id: "preserve-sale", salePrice: 12.25 }], expenses: [{ id: "preserve-expense", amount: 3.5 }], catalogProducts: [{ id: "preserve-price", name: "Saved price", marketValue: 37.25, sourceType: "manual_csv", lastUpdated: "2026-10-01T00:00:00.000Z" }] }));
       }, { theme, storeId });
       const page = await context.newPage();
       page.setDefaultTimeout(10000); page.on("pageerror", error => errors.push(error.message));
       const result = { ...testCase, requests, errors, states: [] };
       try {
-        await page.goto(new URL(`/scout/stores/${storeId}?betaLocalMode=true&themeInspect=${theme}`, base).href);
+        await page.goto(new URL(`/scout/stores/${storeId}?betaLocalMode=true&themeInspect=${theme}`, base).href, { waitUntil: "domcontentloaded", timeout: 60000 });
         const summary = page.locator(".scout-store-observation");
         await expect(summary).toBeVisible({ timeout: 30000 });
         await expect(page.locator(".app[data-theme]")).toHaveAttribute("data-theme", theme);
+        await settledRecords(page);
         const now = Date.now(), date = hours => new Date(now + hours * 3600000).toISOString();
         const report = (id, overrides = {}) => ({ id, storeId, storeName: "Observation Test Store", visibility: "public", stockStatus: "in_stock", productName: id, reportedBy: "Fixture collector", ...overrides });
         const wrongStore = report("Other store must stay separate", { storeId: "qa-observation-other-store", observedAt: date(-0.5), submittedAt: date(-0.1), verified: true });
@@ -58,9 +78,9 @@ async function records(page) {
         ];
         for (const state of states) {
           await page.evaluate(({ key, reports }) => { const fixture = JSON.parse(localStorage.getItem(key)); fixture.reports = reports; localStorage.setItem(key, JSON.stringify(fixture)); }, { key: storageKey, reports: state.reports });
-          await page.reload();
+          await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
           await expect(summary.getByRole("heading", { name: state.title, exact: true })).toBeVisible({ timeout: 30000 });
-          const before = await records(page);
+          const before = await settledRecords(page);
           await expect(summary).not.toContainText("Other store must stay separate");
           await expect(summary).not.toContainText("99");
           if (state.product) await expect(summary).toContainText(state.product);
@@ -86,7 +106,7 @@ async function records(page) {
           });
           assert.ok(metrics.pageOverflow <= 1, `${state.name}: no horizontal overflow`);
           for (const button of metrics.buttons) assert.ok(button.width >= 44 && button.height >= 44 && button.x >= -1 && button.right <= width + 1, `${state.name}: usable in-viewport touch target`);
-          assert.equal(await records(page), before, `${state.name}: opening/closing summary preserves every stored byte`);
+          assert.equal(await settledRecords(page), before, `${state.name}: opening/closing summary preserves every stored byte`);
           await summary.scrollIntoViewIfNeeded();
           await page.screenshot({ path: path.join(output, `${width}-${theme}-${state.name}.png`) });
           result.states.push({ name: state.name, passed: true, metrics });
@@ -96,9 +116,11 @@ async function records(page) {
         console.log(`PASS store observations ${width}/${theme}: exact IDs, observation/upload dates, historical/future/unknown/empty states and unchanged data`);
       } catch (error) {
         result.passed = false; result.error = error.message;
+        console.error(`FAIL store observations ${width}/${theme}: ${error.stack || error.message}`);
         await page.screenshot({ path: path.join(output, `${width}-${theme}-failure.png`), fullPage: true }).catch(() => {});
       } finally { results.push(result); await context.close(); }
     }
   } finally { await browser.close(); fs.writeFileSync(path.join(output, "results.json"), JSON.stringify({ syntheticOnly: true, actualApp: true, results }, null, 2)); }
-  assert.ok(results.every(result => result.passed), `Store observation browser checks failed; see ${path.join(output, "results.json")}`);
+  const failures=results.filter(result=>!result.passed).map(result=>`${result.width}/${result.theme}: ${result.error}`).join("\n");
+  assert.ok(!failures, `Store observation browser checks failed:\n${failures}\nSee ${path.join(output, "results.json")}`);
 })().catch(error => { console.error(error); process.exitCode = 1; });

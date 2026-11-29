@@ -87,7 +87,7 @@ const output = path.join(rootPath, "artifacts/qa/next-ten/release-quality/effect
           const target = { catalog: "loadImportedPokemonCatalog", admin: "refreshAdminBetaInvites", access: "loadAllData", history: "closeFlowModal" }[kind];
           const code = `return function Probe({ model }) { const { ${Object.keys(model).join(",")} } = model;
             const { useEffect, useEffectEvent } = React;
-            const ${target} = (...args) => observed("operation", { user: user.id, cache, draft }, ...args);
+            const ${target} = (...args) => observed("operation", { user: user.id, cache, draft, language: catalogLanguageFilter }, ...args);
             ${definition.declaration}
             ${definition.effect}; return null; }`;
           const Probe = new Function("React", "observed", code)(React, observed);
@@ -101,8 +101,10 @@ const output = path.join(rootPath, "artifacts/qa/next-ten/release-quality/effect
         check(`catalog samples latest cache without resetting debounce (${strict})`, f.count() === 1 && f.calls.find((call) => call.label === "operation").args[0].cache === "new cache");
         await f.render({ multiDestinationCatalogQuery: "beta" }); await f.render({ multiDestinationCatalogQuery: "gamma" }); await wait(330);
         check(`catalog query change cancels superseded timer (${strict})`, f.count() === 2 && f.calls.filter((call) => call.label === "operation").at(-1).args[1] === "gamma");
+        await f.render({ catalogLanguageFilter: "English" }); await f.render({ catalogLanguageFilter: "Japanese" }); await wait(330);
+        check(`catalog language change searches once with the latest choice (${strict})`, f.count() === 3 && f.calls.filter((call) => call.label === "operation").at(-1).args[0].language === "Japanese");
         await f.render({ multiDestinationCatalogQuery: "cancel" }); await f.close(); await wait(320);
-        check(`catalog unmount cancels pending work (${strict})`, f.count() === 2);
+        check(`catalog unmount cancels pending work (${strict})`, f.count() === 3);
         f = await fixture("admin"); await wait(100); await f.render({ cache: "fresh diagnostic context" }); await wait(200);
         check(`admin search ignores unrelated context changes (${strict})`, f.count() === 1);
         await f.render({ user: { id: "owner-b" } }); await wait(300);
