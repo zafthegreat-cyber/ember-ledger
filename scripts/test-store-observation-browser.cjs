@@ -15,6 +15,16 @@ async function records(page) {
   return page.evaluate(() => JSON.stringify({ scout: localStorage.getItem("et-tcg-beta-scout"), data: localStorage.getItem("et-tcg-beta-data") }));
 }
 
+async function waitForStartupCatalog(page) {
+  // The bundled sealed catalog loads asynchronously and is saved by the app's
+  // debounced saver. Measure dialog writes only after that startup write, rather
+  // than treating catalog hydration during a dialog interaction as a mutation.
+  await expect.poll(() => page.evaluate(() => {
+    const data = JSON.parse(localStorage.getItem("et-tcg-beta-data") || "{}");
+    return (data.catalogProducts || []).some(row => row.id === "sealed-pokemon-3-pack-blister-assorted");
+  }), { timeout: 30000 }).toBe(true);
+}
+
 (async () => {
   const browser = await chromium.launch({ headless: true });
   const results = [];
@@ -42,10 +52,11 @@ async function records(page) {
       page.setDefaultTimeout(10000); page.on("pageerror", error => errors.push(error.message));
       const result = { ...testCase, requests, errors, states: [] };
       try {
-        await page.goto(new URL(`/scout/stores/${storeId}?betaLocalMode=true&themeInspect=${theme}`, base).href);
+        await page.goto(new URL(`/scout/stores/${storeId}?betaLocalMode=true&themeInspect=${theme}`, base).href, { waitUntil: "domcontentloaded", timeout: 60000 });
         const summary = page.locator(".scout-store-observation");
         await expect(summary).toBeVisible({ timeout: 30000 });
         await expect(page.locator(".app[data-theme]")).toHaveAttribute("data-theme", theme);
+        await waitForStartupCatalog(page);
         const now = Date.now(), date = hours => new Date(now + hours * 3600000).toISOString();
         const report = (id, overrides = {}) => ({ id, storeId, storeName: "Observation Test Store", visibility: "public", stockStatus: "in_stock", productName: id, reportedBy: "Fixture collector", ...overrides });
         const wrongStore = report("Other store must stay separate", { storeId: "qa-observation-other-store", observedAt: date(-0.5), submittedAt: date(-0.1), verified: true });
@@ -58,8 +69,9 @@ async function records(page) {
         ];
         for (const state of states) {
           await page.evaluate(({ key, reports }) => { const fixture = JSON.parse(localStorage.getItem(key)); fixture.reports = reports; localStorage.setItem(key, JSON.stringify(fixture)); }, { key: storageKey, reports: state.reports });
-          await page.reload();
+          await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
           await expect(summary.getByRole("heading", { name: state.title, exact: true })).toBeVisible({ timeout: 30000 });
+          await waitForStartupCatalog(page);
           const before = await records(page);
           await expect(summary).not.toContainText("Other store must stay separate");
           await expect(summary).not.toContainText("99");
