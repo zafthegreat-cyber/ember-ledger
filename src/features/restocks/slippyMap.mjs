@@ -250,6 +250,12 @@ export function visibleTiles(view, size) {
   return tiles;
 }
 
+/**
+ * MapLibre's zoom for one of ours (Nov 28 2026: the base map is drawn with MapLibre). Its world is
+ * made of 512 px squares and ours of 256 px ones, so the same view is one level lower in MapLibre.
+ */
+export const vectorZoom = (zoom) => Number(zoom) - 1;
+
 /** The number on a group pin: short enough for the circle. */
 export function groupLabel(count = 0) {
   return count >= 1000 ? `${Math.floor(count / 1000)}k+` : String(count);

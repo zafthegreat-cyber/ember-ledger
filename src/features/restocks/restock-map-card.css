@@ -12,13 +12,27 @@
 /* Warm grey map: easy to read under the pins and in the app's own colours (water is grey too). */
 .restock-slippy__tile { position: absolute; max-width: none; pointer-events: none; filter: grayscale(1) sepia(.22) contrast(.95) brightness(1.04); }
 html body .app[data-theme="dark"] .restock-slippy__tile { filter: grayscale(1) invert(1) sepia(.18) brightness(.82) contrast(.92); }
+/* Nov 28 2026: the sharp base map (MapLibre, vectorBaseMap.js) in the same warm grey. It fades in once drawn. */
+.restock-slippy__vector { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .2s ease-out; filter: grayscale(1) sepia(.22) contrast(.95) brightness(1.04); }
+.restock-slippy__vector.is-ready { opacity: 1; }
+html body .app[data-theme="dark"] .restock-slippy__vector { filter: grayscale(1) invert(1) sepia(.18) brightness(.82) contrast(.92); }
+.restock-slippy__vector-map { width: 100%; height: 100%; }
+/* "Near me" moves up a row on narrow maps, where the two-part credit takes two lines (below). */
+.restock-slippy__canvas { container-type: inline-size; }
+@container (max-width: 379px) { html body .app .restock-slippy__near { bottom: 52px; } }
 .restock-slippy__offline { position: absolute; left: 12px; right: 12px; top: 12px; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-elevated, #fff); color: var(--text-primary); font-size: 14px; line-height: 1.4; box-shadow: 0 4px 14px rgb(0 0 0 / 30%); z-index: 5; }
 /* OpenStreetMap's tile policy: the credit is clearly on the map, links to the copyright page and is never under a pin or button (Nov 27 2026). */
-html body .app .restock-slippy__credit { position: absolute; left: 6px; bottom: 6px; padding: 3px 7px; border-radius: 6px; background: rgb(0 0 0 / 62%); color: #fff !important; font-size: 12px; line-height: 1.2; text-decoration: none; z-index: 5; }
-html body .app .restock-slippy__credit:hover { text-decoration: underline; }
-html body .app .restock-slippy__credit:focus-visible { outline: 2px solid var(--focus-ring, #fff); outline-offset: 2px; }
+/* Nov 28 2026: the sharp base map's credit has two parts, "© OpenMapTiles" and "© OpenStreetMap contributors", each linked. */
+html body .app .restock-slippy__credit { position: absolute; left: 6px; bottom: 6px; display: flex; flex-wrap: wrap; gap: 2px 10px; max-width: calc(100% - 12px); margin: 0; padding: 3px 7px; border-radius: 6px; background: rgb(0 0 0 / 62%); color: #fff; font-size: 12px; line-height: 1.2; z-index: 5; }
+html body .app .restock-slippy__credit > a, html body .app .restock-slippy__credit > span { position: relative; color: #fff !important; text-decoration: none; }
+html body .app .restock-slippy__credit > a:hover { text-decoration: underline; }
+html body .app .restock-slippy__credit > a:focus-visible { outline: 2px solid var(--focus-ring, #fff); outline-offset: 2px; }
 /* A 44px-tall tap area, mostly above the label so the map's edge does not clip it. */
-.restock-slippy__credit::after { content: ""; position: absolute; inset: -22px -4px -6px; }
+.restock-slippy__credit > a::after { content: ""; position: absolute; inset: -22px -4px -6px; }
+/* On two lines the second link's tap area reaches up over the first; the first stays on top. */
+.restock-slippy__credit > a:first-child { z-index: 1; }
+/* Narrow maps: the credit is a small two-line stack, not a band across the bottom pins. */
+@container (max-width: 379px) { html body .app .restock-slippy__credit { flex-direction: column; align-items: flex-start; } }
 .restock-slippy__you { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #FFF8EC; border: 4px solid #7A0F1E; box-shadow: 0 0 0 6px rgb(122 15 30 / 22%); z-index: 2; pointer-events: none; }
 
 html body .app .restock-slippy__controls { position: absolute; right: 10px; top: 10px; display: grid; gap: 8px; z-index: 6; }

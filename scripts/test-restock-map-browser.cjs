@@ -5,7 +5,10 @@
 // Nov 27 2026: the state's store directory is on the map (not five hand-typed stores),
 // two fingers and Ctrl + wheel zoom smoothly and settle on a whole level, and the pins
 // follow the map to wherever "near me" takes it.
-// Map pictures are answered locally so the test never calls the map server.
+// Nov 28 2026 ("fix the blurry tiles on high-DPI screens"): the streets are drawn with MapLibre for the
+// screen's real pixels (checked on a 2x phone) and sit exactly under the pins; when the style cannot load,
+// the OSM pictures come back with their Referer and credit.
+// Map pictures and the map style are answered locally so the test never calls a map server.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -16,17 +19,27 @@ fs.mkdirSync(output, { recursive: true });
 const appUrl = new URL(process.env.APP_URL || "http://127.0.0.1:5242");
 assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(appUrl.hostname), "Synthetic map checks are loopback only");
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
-const cases = [{ width: 390, height: 844, theme: "dark" }, { width: 320, height: 568, theme: "light" }];
+const STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
+// A one-layer style: enough for MapLibre to draw, with nothing fetched from the internet.
+const STYLE = JSON.stringify({ version: 8, sources: {}, layers: [{ id: "land", type: "background", paint: { "background-color": "#d8d2c8" } }] });
+// style "ok": the sharp base map draws (on the narrowest phone, where its two-part credit is tightest).
+// style "down": its style fails, so the OSM pictures are the fallback.
+const cases = [{ width: 320, height: 568, theme: "light", scale: 2, style: "ok" }, { width: 390, height: 844, theme: "dark", scale: 3, style: "down" }];
 
 (async () => {
-  const browser = await chromium.launch({ headless: true });
+  // Software WebGL where a CI machine has no graphics card, so the sharp base map is checked there too.
+  const browser = await chromium.launch({ headless: true, args: ["--enable-unsafe-swiftshader"] });
   let step = "start"; let page;
   try {
     for (const item of cases) {
       const prefix = `${item.width}-${item.theme}`;
-      const context = await browser.newContext({ viewport: { width: item.width, height: item.height }, colorScheme: item.theme, reducedMotion: "reduce", serviceWorkers: "block", hasTouch: false, geolocation: { latitude: 38.3032, longitude: -77.4605 }, permissions: ["geolocation"] });
+      const context = await browser.newContext({ viewport: { width: item.width, height: item.height }, deviceScaleFactor: item.scale, colorScheme: item.theme, reducedMotion: "reduce", serviceWorkers: "block", hasTouch: false, geolocation: { latitude: 38.3032, longitude: -77.4605 }, permissions: ["geolocation"] });
       let tileRequests = 0; const tileReferers = new Set();
       await context.route("https://tile.openstreetmap.org/**", (route) => { tileRequests += 1; tileReferers.add(route.request().headers().referer || ""); route.fulfill({ status: 200, contentType: "image/png", body: PIXEL }); });
+      await context.route("https://tiles.openfreemap.org/**", (route) => {
+        if (route.request().url() !== STYLE_URL) return route.fulfill({ status: 404, body: "" });
+        return item.style === "ok" ? route.fulfill({ status: 200, contentType: "application/json", body: STYLE }) : route.fulfill({ status: 503, body: "Down for the test" });
+      });
       page = await context.newPage();
       step = `${prefix}: open the restock map`;
       await page.goto(`${appUrl.origin}/find/restocks?betaLocalMode=true`, { waitUntil: "domcontentloaded" });
@@ -71,20 +84,54 @@ const cases = [{ width: 390, height: 844, theme: "dark" }, { width: 320, height:
       assert.ok(box.width >= item.width - 70, `The map uses the width of the screen (${box.width}px of ${item.width})`);
       const openingZoom = await zoom();
       assert.ok(openingZoom >= 9, `Opens on the stores' own area, not on a whole state (zoom ${openingZoom})`);
-      assert.ok(tileRequests > 0, "Map pictures are requested");
-      // OpenStreetMap's tile policy (Nov 27 2026): browsers send a Referer with every tile, and the map shows
-      // "© OpenStreetMap contributors", linked to the copyright page, where nothing covers it.
-      assert.deepEqual([...tileReferers], [`${appUrl.origin}/`], `Every tile request sends the site as its Referer (${[...tileReferers].join(", ")})`);
-      const credit = card.getByRole("link", { name: /^© OpenStreetMap contributors/ });
-      await expect(credit).toBeVisible();
-      assert.equal(await credit.getAttribute("href"), "https://www.openstreetmap.org/copyright");
-      assert.ok(await credit.evaluate((link) => {
-        const rect = link.getBoundingClientRect();
-        const points = [[rect.left + 3, rect.top + rect.height / 2], [rect.left + rect.width / 2, rect.top + rect.height / 2], [rect.right - 3, rect.top + rect.height / 2]];
-        return points.every(([x, y]) => { const hit = document.elementFromPoint(x, y); return Boolean(hit && link.contains(hit)); });
-      }), "Nothing covers the map credit, end to end");
-      const creditFont = await credit.evaluate((link) => parseFloat(getComputedStyle(link).fontSize));
-      assert.ok(creditFont >= 12, `The map credit is readable (${creditFont}px)`);
+
+      // Nov 28 2026: the sharp base map, or the OSM pictures when it cannot draw.
+      step = `${prefix}: the base map is sharp (or the OSM pictures stand in)`;
+      const webgl2 = await page.evaluate(() => Boolean(document.createElement("canvas").getContext("webgl2")));
+      const sharp = item.style === "ok" && webgl2;
+      if (item.style === "ok" && !webgl2) console.log(`NOTE ${prefix}: this browser has no WebGL2, so the fallback (OSM pictures) is checked instead`);
+      await expect(map).toHaveAttribute("data-base", sharp ? "vector" : "raster", { timeout: 20000 });
+      const vectorMap = card.locator(".restock-slippy__vector-map");
+      // MapLibre reports where it drew; that must be exactly where the pins think the map is.
+      const baseUnderPins = async (when) => {
+        if (!sharp) return;
+        const [ours, theirs] = [{ zoom: await zoom(), center: await center() }, { zoom: Number(await vectorMap.getAttribute("data-zoom")), center: (await vectorMap.getAttribute("data-center")).split(",").map(Number) }];
+        assert.ok(Math.abs(theirs.zoom - (ours.zoom - 1)) < 0.002, `${when}: the streets are at the pins' zoom (MapLibre ${theirs.zoom}, map ${ours.zoom})`);
+        assert.ok(Math.abs(theirs.center[0] - ours.center[0]) < 0.0002 && Math.abs(theirs.center[1] - ours.center[1]) < 0.0002, `${when}: the streets are centred under the pins (${theirs.center} vs ${ours.center})`);
+      };
+      if (sharp) {
+        await expect(card.locator(".restock-slippy__vector.is-ready")).toBeVisible({ timeout: 20000 });
+        const drawn = await vectorMap.locator("canvas").evaluate((element) => ({ width: element.width, height: element.height, cssWidth: element.clientWidth, cssHeight: element.clientHeight, ratio: devicePixelRatio }));
+        assert.equal(drawn.ratio, item.scale);
+        assert.ok(Math.abs(drawn.width - drawn.cssWidth * item.scale) <= 1 && Math.abs(drawn.height - drawn.cssHeight * item.scale) <= 1, `Drawn for the screen's real pixels, so it is sharp (${drawn.width}x${drawn.height} for ${drawn.cssWidth}x${drawn.cssHeight} at ${item.scale}x)`);
+        assert.ok(drawn.cssWidth >= box.width - 1 && drawn.cssHeight >= box.height - 1, "The base map fills the map");
+        assert.equal(tileRequests, 0, "No stretched OSM pictures are loaded under the sharp map");
+        await baseUnderPins("Opened");
+        assert.equal(await card.locator('.restock-slippy__vector [tabindex]:not([tabindex="-1"])').count(), 0, "The base map adds nothing to tab through");
+        assert.equal(await card.locator(".restock-slippy__vector").getAttribute("aria-hidden"), "true", "Screen readers hear the map once, not MapLibre's own region");
+      } else {
+        assert.ok(tileRequests > 0, "Map pictures are requested");
+        // OpenStreetMap's tile policy (Nov 27 2026): browsers send a Referer with every tile.
+        assert.deepEqual([...tileReferers], [`${appUrl.origin}/`], `Every tile request sends the site as its Referer (${[...tileReferers].join(", ")})`);
+        assert.equal(await card.locator(".restock-slippy__vector").count(), 0, "The base map that could not draw is gone");
+      }
+      // The credit is clearly on the map, each part linked, where nothing covers it: "© OpenStreetMap contributors"
+      // (OSM's tile policy) and, on the sharp map, "© OpenMapTiles" (OpenFreeMap's terms).
+      step = `${prefix}: the map credit`;
+      const credits = [...(sharp ? [["© OpenMapTiles", "https://www.openmaptiles.org/"]] : []), ["© OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"]];
+      assert.equal(await card.locator(".restock-slippy__credit a").count(), credits.length, "One link per credit");
+      for (const [text, href] of credits) {
+        const credit = card.getByRole("link", { name: new RegExp(`^${text}`) });
+        await expect(credit).toBeVisible();
+        assert.equal(await credit.getAttribute("href"), href);
+        assert.ok(await credit.evaluate((link) => {
+          const rect = link.getBoundingClientRect();
+          const points = [[rect.left + 3, rect.top + rect.height / 2], [rect.left + rect.width / 2, rect.top + rect.height / 2], [rect.right - 3, rect.top + rect.height / 2]];
+          return points.every(([x, y]) => { const hit = document.elementFromPoint(x, y); return Boolean(hit && link.contains(hit)); });
+        }), `Nothing covers "${text}", end to end`);
+        const creditFont = await credit.evaluate((link) => parseFloat(getComputedStyle(link).fontSize));
+        assert.ok(creditFont >= 12, `"${text}" is readable (${creditFont}px)`);
+      }
       // Nov 27 2026: Find > Restocks loads the state's store directory. Before, a fresh visit
       // showed only the five hand-typed Virginia Beach stores, at guessed spots.
       const opened = await storesInView();
@@ -105,6 +152,7 @@ const cases = [{ width: 390, height: 844, theme: "dark" }, { width: 320, height:
       }
       await card.getByRole("button", { name: "Zoom in", exact: true }).click();
       assert.equal(await zoom(), openingZoom + 1);
+      await baseUnderPins("Zoomed in");
       await card.getByRole("button", { name: "Zoom out", exact: true }).click();
       assert.equal(await zoom(), openingZoom);
 
@@ -159,7 +207,8 @@ const cases = [{ width: 390, height: 844, theme: "dark" }, { width: 320, height:
       await page.mouse.down();
       await page.mouse.move(from.x + 260, from.y + 180, { steps: 8 });
       await page.mouse.up();
-      assert.ok(tileRequests > requestsBefore, "Moving the map loads new map pictures (the old map could only shift about 50 px)");
+      if (sharp) await baseUnderPins("Dragged far");
+      else assert.ok(tileRequests > requestsBefore, "Moving the map loads new map pictures (the old map could only shift about 50 px)");
       step = `${prefix}: keyboard`;
       const beforeKeys = await center();
       await canvas.focus();

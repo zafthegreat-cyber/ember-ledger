@@ -43,3 +43,37 @@ export const MAP_TILE_CREDIT_URL = settings.creditUrl;
 export function mapTileUrl(z, x, y, template = MAP_TILE_URL) {
   return template.replaceAll("{z}", String(z)).replaceAll("{x}", String(x)).replaceAll("{y}", String(y));
 }
+
+// The restock map's sharp base map (Nov 28 2026, "fix the blurry tiles on high-DPI screens").
+// OSM's tiles are 256 px pictures with the names drawn in, so a 2x or 3x phone screen stretches them and
+// OSM offers no sharper ones. The restock map now draws streets and names itself from vector tiles with
+// MapLibre (src/features/restocks/vectorBaseMap.js): sharp on any screen, names at their normal size.
+// The default is OpenFreeMap (https://openfreemap.org): free for commercial apps, no key or sign-up,
+// no limit on map views, but no uptime promise. Its credit is "© OpenMapTiles" and
+// "© OpenStreetMap contributors". The raster tiles above stay as the fallback: phones without WebGL2,
+// a style that fails to load, or the setting below turned off.
+// - VITE_MAP_STYLE_URL: a MapLibre style (https). "off" draws the raster tiles instead.
+// - VITE_MAP_STYLE_CREDIT and VITE_MAP_STYLE_CREDIT_URL: that style provider's credit, shown in place of
+//   "© OpenMapTiles"; the OpenStreetMap credit always stays.
+export const OPENFREEMAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
+export const OPENMAPTILES_CREDIT = "© OpenMapTiles";
+export const OPENMAPTILES_CREDIT_URL = "https://www.openmaptiles.org/";
+
+export function mapStyleSettings(env = {}) {
+  const raw = text(env.VITE_MAP_STYLE_URL);
+  if (/^(off|none|false|raster)$/i.test(raw)) return { url: "", credits: [] };
+  const custom = isHttpsUrl(raw);
+  const creditText = custom ? text(env.VITE_MAP_STYLE_CREDIT) : "";
+  const creditUrl = text(env.VITE_MAP_STYLE_CREDIT_URL);
+  return {
+    url: custom ? raw : OPENFREEMAP_STYLE_URL,
+    credits: [
+      creditText ? { text: creditText, url: isHttpsUrl(creditUrl) ? creditUrl : "" } : { text: OPENMAPTILES_CREDIT, url: OPENMAPTILES_CREDIT_URL },
+      { text: OSM_CREDIT, url: OSM_CREDIT_URL },
+    ],
+  };
+}
+
+const styleSettings = mapStyleSettings(import.meta.env || {});
+export const MAP_STYLE_URL = styleSettings.url;
+export const MAP_STYLE_CREDITS = styleSettings.credits;

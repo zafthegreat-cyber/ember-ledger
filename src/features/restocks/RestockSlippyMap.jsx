@@ -10,14 +10,20 @@
 // "Near me" says so in words.
 // Tiles follow OpenStreetMap's tile policy (src/config/mapTiles.js): the browser's normal Referer,
 // and a "© OpenStreetMap contributors" credit that links to the copyright page.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MAP_TILE_CREDIT, MAP_TILE_CREDIT_URL, mapTileUrl } from "../../config/mapTiles.js";
+// Nov 28 2026 ("fix the blurry tiles on high-DPI screens"): the streets and names are drawn with MapLibre
+// from vector tiles (vectorBaseMap.js, loaded only here), sharp on 2x and 3x phones. The OSM pictures are
+// the fallback: no WebGL2, the style did not load, or VITE_MAP_STYLE_URL=off.
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { MAP_STYLE_CREDITS, MAP_STYLE_URL, MAP_TILE_CREDIT, MAP_TILE_CREDIT_URL, mapTileUrl } from "../../config/mapTiles.js";
 import { clampZoom, clusterPins, fitView, groupLabel, MAX_ZOOM, MIN_ZOOM, onScreen, panBy, project, toScreen, visibleTiles, zoomTo } from "./slippyMap.mjs";
 
 const DRAG_START = 5; // pixels before a touch counts as a drag, not a tap
 const START_VIEW = { center: { lat: 39.5, lng: -98.35 }, zoom: MIN_ZOOM };
 const GLIDE_MS = 200;
 const prefersLessMotion = () => typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+// MapLibre needs WebGL2 (every current phone browser has it); without it the OSM pictures are drawn.
+const canDrawVectorMap = () => Boolean(MAP_STYLE_URL) && typeof window !== "undefined" && typeof window.WebGL2RenderingContext === "function";
+const RASTER_CREDITS = [{ text: MAP_TILE_CREDIT, url: MAP_TILE_CREDIT_URL }];
 
 // target: where the map should go. { key, center, zoom } or { key, fit: [points], maxZoom }.
 // A new key moves the map; the same key leaves it where the person put it.
@@ -28,6 +34,11 @@ export default function RestockSlippyMap({ pins = [], selectedId = "", onSelect,
   const [view, setView] = useState(START_VIEW);
   const [appliedKey, setAppliedKey] = useState("");
   const [failedTiles, setFailedTiles] = useState(0);
+  // "vector": MapLibre draws the streets (sharp); "raster": OSM pictures, the fallback.
+  const [base, setBase] = useState(() => (canDrawVectorMap() ? "vector" : "raster"));
+  const [vectorReady, setVectorReady] = useState(false);
+  const vectorBoxRef = useRef(null);
+  const vectorMap = useRef(null);
   const pointers = useRef(new Map());
   const gesture = useRef({ dragged: false, pinch: null });
   const glide = useRef(0);
@@ -196,7 +207,39 @@ export default function RestockSlippyMap({ pins = [], selectedId = "", onSelect,
 
   // No map pictures until the map knows where it is going (no wasted view of the whole country).
   const placed = ready && Boolean(appliedKey);
-  const tiles = useMemo(() => (placed ? visibleTiles(view, size) : []), [placed, view, size]);
+  const tiles = useMemo(() => (placed && base === "raster" ? visibleTiles(view, size) : []), [placed, base, view, size]);
+
+  // The sharp base map starts once the map knows where it is; anything that stops it brings back the OSM pictures.
+  useEffect(() => {
+    if (base !== "vector" || !placed) return undefined;
+    let stopped = false;
+    const toRaster = () => { if (!stopped) setBase("raster"); };
+    import("./vectorBaseMap.js")
+      .then(({ createVectorBaseMap }) => {
+        if (stopped || !vectorBoxRef.current) return;
+        vectorMap.current = createVectorBaseMap(vectorBoxRef.current, {
+          styleUrl: MAP_STYLE_URL,
+          view: viewRef.current,
+          onReady: () => { if (!stopped) setVectorReady(true); },
+          onFail: toRaster,
+        });
+      })
+      .catch(toRaster);
+    return () => {
+      stopped = true;
+      vectorMap.current?.remove();
+      vectorMap.current = null;
+    };
+  }, [base, placed]);
+  // The base map follows every move before the browser paints, so streets and pins move together.
+  const vectorSize = useRef(null);
+  useLayoutEffect(() => {
+    const baseMap = vectorMap.current;
+    if (!baseMap) return;
+    if (vectorSize.current !== size) { vectorSize.current = size; baseMap.resize(); }
+    baseMap.move(view);
+  }, [view, size, vectorReady]);
+  const credits = base === "vector" ? MAP_STYLE_CREDITS : RASTER_CREDITS;
   // Each store's place on the world map is worked out once; moving the map only shifts and
   // scales it, so a whole state's stores stay quick while dragging. Only those in view are drawn.
   const worldPins = useMemo(() => pins.map((pin) => ({ pin, world: project(pin, 0) })), [pins]);
@@ -238,7 +281,7 @@ export default function RestockSlippyMap({ pins = [], selectedId = "", onSelect,
   }
 
   return (
-    <div className="restock-slippy" data-zoom={Math.round(view.zoom * 1000) / 1000} data-center={`${view.center.lat.toFixed(4)},${view.center.lng.toFixed(4)}`}>
+    <div className="restock-slippy" data-base={base} data-zoom={Math.round(view.zoom * 1000) / 1000} data-center={`${view.center.lat.toFixed(4)},${view.center.lng.toFixed(4)}`}>
       <div
         ref={boxRef}
         className="restock-slippy__canvas"
@@ -253,6 +296,11 @@ export default function RestockSlippyMap({ pins = [], selectedId = "", onSelect,
         onDoubleClick={(event) => { if (!event.target.closest?.("button")) zoomStep(1, local(event)); }}
         onKeyDown={handleKeyDown}
       >
+        {base === "vector" ? (
+          <div className={`restock-slippy__vector${vectorReady ? " is-ready" : ""}`} aria-hidden="true">
+            <div ref={vectorBoxRef} className="restock-slippy__vector-map" />
+          </div>
+        ) : null}
         {tiles.map((tile) => (
           <img
             key={tile.key}
@@ -314,7 +362,11 @@ export default function RestockSlippyMap({ pins = [], selectedId = "", onSelect,
             <span aria-hidden="true">{locating ? "Finding you…" : "Near me"}</span>
           </button>
         ) : null}
-        <a className="restock-slippy__credit" href={MAP_TILE_CREDIT_URL} target="_blank" rel="noopener noreferrer">{MAP_TILE_CREDIT}<span className="sr-only"> (opens a new tab)</span></a>
+        <p className="restock-slippy__credit">
+          {credits.map((credit) => (credit.url
+            ? <a key={credit.text} href={credit.url} target="_blank" rel="noopener noreferrer">{credit.text}<span className="sr-only"> (opens a new tab)</span></a>
+            : <span key={credit.text}>{credit.text}</span>))}
+        </p>
       </div>
     </div>
   );

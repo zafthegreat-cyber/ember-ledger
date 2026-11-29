@@ -2,8 +2,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { mapTileSettings, mapTileUrl, OSM_CREDIT, OSM_CREDIT_URL, OSM_TILE_URL } from "../src/config/mapTiles.js";
-import { busiestPoints, clampZoom, clusterPins, fitView, focusPoints, fromScreen, groupLabel, MAX_ZOOM, milesBetween, MIN_ZOOM, onScreen, panBy, project, storeMapLabel, toScreen, unproject, visibleTiles, zoomAt, zoomForRadius, zoomTo } from "../src/features/restocks/slippyMap.mjs";
+import { mapStyleSettings, mapTileSettings, mapTileUrl, OPENFREEMAP_STYLE_URL, OSM_CREDIT, OSM_CREDIT_URL, OSM_TILE_URL } from "../src/config/mapTiles.js";
+import { busiestPoints, clampZoom, clusterPins, fitView, focusPoints, fromScreen, groupLabel, MAX_ZOOM, milesBetween, MIN_ZOOM, onScreen, panBy, project, storeMapLabel, toScreen, unproject, vectorZoom, visibleTiles, zoomAt, zoomForRadius, zoomTo } from "../src/features/restocks/slippyMap.mjs";
+
+const MAX_LAT_FOR_TEST = 85.05112878;
 
 const size = { width: 320, height: 360 };
 const fredericksburg = { lat: 38.3032, lng: -77.4605 };
@@ -170,10 +172,30 @@ test("wiring: the restock page uses the draggable map and keeps the safety rules
     const source = read(file);
     assert.doesNotMatch(source, /referrerPolicy="no-referrer"[^>]*\bsrc=\{[^}]*tile/i, `${file}: tiles send the browser's normal Referer`);
     assert.doesNotMatch(source.replace(/^\s*\/\/.*$/gm, ""), /tile\.openstreetmap\.org/, `${file}: the tile URL comes from src/config/mapTiles.js`);
-    assert.match(source, /href=\{MAP_TILE_CREDIT_URL\}/, `${file}: the credit links to the copyright page`);
-    assert.match(source, /\{MAP_TILE_CREDIT\}/, `${file}: the credit shows the provider's credit text`);
   }
+  const scout = read("src/components/ScoutTileMap.jsx");
+  assert.match(scout, /href=\{MAP_TILE_CREDIT_URL\}/, "Scout map: the credit links to the copyright page");
+  assert.match(scout, /\{MAP_TILE_CREDIT\}/, "Scout map: the credit shows the provider's credit text");
   assert.doesNotMatch(map, /referrerPolicy/, "Restock map tiles keep the browser's normal Referer");
+  // Nov 28 2026: the restock map's credit follows whichever base map is drawn, each part linked.
+  assert.match(map, /RASTER_CREDITS = \[\{ text: MAP_TILE_CREDIT, url: MAP_TILE_CREDIT_URL \}\]/, "The OSM pictures keep their own credit");
+  assert.match(map, /base === "vector" \? MAP_STYLE_CREDITS : RASTER_CREDITS/, "The sharp base map shows its own credit");
+  assert.match(map, /href=\{credit\.url\}/, "Each credit links to its page");
+  // The sharp base map loads only with the restock map, never takes a touch, and keeps the OSM pictures as the fallback.
+  assert.match(map, /import\("\.\/vectorBaseMap\.js"\)/, "MapLibre loads only when the restock map opens");
+  assert.match(map, /\.catch\(toRaster\)/, "If MapLibre cannot load, the OSM pictures are drawn");
+  assert.match(map, /onFail: toRaster/, "If the base map cannot draw, the OSM pictures are drawn");
+  assert.match(map, /WebGL2RenderingContext/, "Phones without WebGL2 get the OSM pictures straight away");
+  const vector = read("src/features/restocks/vectorBaseMap.js");
+  assert.match(vector, /interactive: false/, "The base map never takes a touch; the restock map moves it");
+  assert.match(vector, /attributionControl: false/, "The restock map shows the credit itself, where nothing covers it");
+  assert.match(vector, /setWorkerUrl\(workerUrl\)/, "MapLibre's worker is the copy the build ships");
+  assert.match(vector, /maplibre-gl-worker\.mjs\?url/, "The worker file is shipped by Vite");
+  assert.match(vector, /zoom: vectorZoom\(view\.zoom\)/, "The base map is at the same zoom as the pins");
+  for (const file of ["src/App.jsx", "src/features/restocks/RestockSlippyMap.jsx", "src/features/restocks/RestockMapCard.jsx"]) {
+    assert.doesNotMatch(read(file), /from ["']maplibre-gl["']/, `${file}: MapLibre is never part of the app's first download`);
+  }
+  assert.match(read("vite.config.js"), /maplibre-gl\/"\)\) return "map-vendor"/, "MapLibre has its own chunk, not the shared vendor one");
   const css = read("src/features/restocks/restock-map-card.css");
   assert.match(css, /touch-action: none/, "One finger drags the map instead of the page");
   assert.doesNotMatch(css, /\b(blue|teal|cyan)\b|#0[0-9a-f]{2}[89a-f][0-9a-f]{2}\b/i, "No blue or teal");
@@ -200,4 +222,33 @@ test("another tile provider can be set, but only a safe https template", () => {
     assert.deepEqual(mapTileSettings(env), { url: OSM_TILE_URL, credit: OSM_CREDIT, creditUrl: OSM_CREDIT_URL }, JSON.stringify(env));
   }
   assert.equal(mapTileSettings({ VITE_MAP_TILE_URL: "https://tiles.example.com/{z}/{x}/{y}.png", VITE_MAP_TILE_CREDIT_URL: "javascript:alert(1)" }).creditUrl, OSM_CREDIT_URL, "the credit link must be https");
+});
+
+// The sharp base map (Nov 28 2026, "fix the blurry tiles on high-DPI screens"): OpenFreeMap's vector
+// style by default, credited "© OpenMapTiles" and "© OpenStreetMap contributors"; switchable or off.
+test("the sharp base map defaults to OpenFreeMap with both credits linked", () => {
+  assert.equal(OPENFREEMAP_STYLE_URL, "https://tiles.openfreemap.org/styles/liberty");
+  assert.deepEqual(mapStyleSettings({}), {
+    url: OPENFREEMAP_STYLE_URL,
+    credits: [{ text: "© OpenMapTiles", url: "https://www.openmaptiles.org/" }, { text: "© OpenStreetMap contributors", url: "https://www.openstreetmap.org/copyright" }],
+  });
+});
+
+test("the base map style can be switched or turned off, but only to a safe https style", () => {
+  for (const off of ["off", "OFF", " none ", "false", "raster"]) assert.deepEqual(mapStyleSettings({ VITE_MAP_STYLE_URL: off }), { url: "", credits: [] }, off);
+  const custom = mapStyleSettings({ VITE_MAP_STYLE_URL: " https://maps.example.com/style.json?key=public ", VITE_MAP_STYLE_CREDIT: "© Example Maps", VITE_MAP_STYLE_CREDIT_URL: "https://example.com/terms" });
+  assert.equal(custom.url, "https://maps.example.com/style.json?key=public");
+  assert.deepEqual(custom.credits, [{ text: "© Example Maps", url: "https://example.com/terms" }, { text: OSM_CREDIT, url: OSM_CREDIT_URL }], "OpenStreetMap's credit always stays");
+  assert.equal(mapStyleSettings({ VITE_MAP_STYLE_URL: "https://maps.example.com/style.json", VITE_MAP_STYLE_CREDIT: "© Example Maps", VITE_MAP_STYLE_CREDIT_URL: "javascript:alert(1)" }).credits[0].url, "", "a credit link must be https, or the credit is plain text");
+  assert.equal(mapStyleSettings({ VITE_MAP_STYLE_URL: "https://maps.example.com/style.json" }).credits[0].text, "© OpenMapTiles", "without its own credit, the OpenMapTiles credit stays");
+  for (const env of [{ VITE_MAP_STYLE_URL: "http://maps.example.com/style.json" }, { VITE_MAP_STYLE_URL: "javascript:alert(1)" }, { VITE_MAP_STYLE_CREDIT: "Someone else" }]) {
+    assert.deepEqual(mapStyleSettings(env), mapStyleSettings({}), JSON.stringify(env));
+  }
+});
+
+test("the base map sits exactly under the pins: MapLibre's zoom is one level below ours", () => {
+  assert.equal(vectorZoom(10), 9);
+  assert.equal(vectorZoom(12.5), 11.5);
+  // MapLibre's world is 512 px squares, ours 256 px ones: the same size at every zoom, so places line up.
+  for (const zoom of [MIN_ZOOM, 9.37, MAX_ZOOM]) assert.equal(512 * 2 ** vectorZoom(zoom), project({ lat: -MAX_LAT_FOR_TEST, lng: 180 }, zoom).x);
 });
