@@ -16442,6 +16442,10 @@ export default function App() {
         return;
       }
       if (activeFlowModal) {
+        // Nov 28 2026: the modal keydown handler on document runs first and already
+        // asked "Discard changes?" (it calls preventDefault). Asking again here showed
+        // the prompt twice for one Escape.
+        if (event.defaultPrevented) return;
         onEffectCloseFlow();
         return;
       }

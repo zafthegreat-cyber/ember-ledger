@@ -164,3 +164,12 @@ jobs:
       - name: App server log
         if: failure()
         run: tail -n 200 vite.log
+      # Most browser tests save failure.png / failure.txt (screenshot and page text)
+      # under artifacts/qa when they fail; keep them so a flaky failure can be read later.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: browser-failures-${{ strategy.job-index }}
+          path: artifacts/qa/**/*failure*
+          if-no-files-found: ignore
+          retention-days: 14
