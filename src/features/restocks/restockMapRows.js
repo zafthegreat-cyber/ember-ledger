@@ -15,11 +15,29 @@ const coords = (store = {}) => {
 const seenAt = (report = {}) => Date.parse(report.observedAt || report.observed_at || report.createdAt || report.created_at || "");
 const isPublic = (report = {}) => (report.visibility || "public") === "public" && !report.archivedAt && !report.archived_at;
 const EMPTY_TYPES = new Set(["no_stock", "out_of_stock", "empty"]);
+// Two-letter code when the store carries one; "" when it only has a full name or nothing.
+const storeStateCode = (store = {}) => {
+  const code = String(store.stateCode || store.state_code || "").trim().toUpperCase();
+  if (/^[A-Z]{2}$/.test(code)) return code;
+  const state = String(store.state || "").trim().toUpperCase();
+  return /^[A-Z]{2}$/.test(state) ? state : "";
+};
+
+/** Where a store is, for the list: "Mesa, AZ", or "Near Gilbert, AZ" when OpenStreetMap
+ *  gave no city and the nearest ZIP's town is all we know. */
+export function storeAreaLabel(store = {}) {
+  const town = store.city || (store.nearCity ? `Near ${store.nearCity}` : "");
+  return [town, store.state || store.stateCode].filter(Boolean).join(", ");
+}
 
 /** Pure: which stores go on the map, in what order, with their latest report. */
 // area (optional, the chosen nearby area { lat, lng, city, state }): only stores
 // within radius miles are shown, nearest first; followed stores always stay.
-export function buildRestockMapRows({ stores = [], reports = [], isFollowed = () => false, now = Date.now(), maxPins = 12, area = null, radius = 25 } = {}) {
+// stateCode (optional, the state picked in Restocks): with no area chosen, stores
+// known to be in another state stay off the map. Every state viewed earlier stays
+// loaded, and past maxPins the cut would otherwise fall by name, not by place.
+export function buildRestockMapRows({ stores = [], reports = [], isFollowed = () => false, now = Date.now(), maxPins = 12, area = null, radius = 25, stateCode = "" } = {}) {
+  const pickedState = String(stateCode || "").trim().toUpperCase();
   const latest = new Map();
   for (const report of reports) {
     const at = seenAt(report);
@@ -36,9 +54,13 @@ export function buildRestockMapRows({ stores = [], reports = [], isFollowed = ()
     // Stores without saved coordinates are still shown: the map places them by
     // city (approximate), and the card says so.
     if (!id || seen.has(id) || !(point || store.city)) continue;
+    const followed = Boolean(isFollowed(store));
+    if (!area && pickedState && !followed) {
+      const code = storeStateCode(store);
+      if (code && code !== pickedState) continue;
+    }
     seen.add(id);
     const report = latest.get(storeId(store)) || latest.get(storeKey(store)) || null;
-    const followed = Boolean(isFollowed(store));
     let distance = null;
     if (area) {
       distance = point ? distanceMiles(area, point) : null;
@@ -50,7 +72,7 @@ export function buildRestockMapRows({ stores = [], reports = [], isFollowed = ()
       id, store, report,
       name: store.nickname || store.name || store.storeName || "Store",
       retailer: store.retailer || store.chain || "Store",
-      area: [store.city, store.state || store.stateCode].filter(Boolean).join(", ") || "Area not listed",
+      area: storeAreaLabel(store) || "Area not listed",
       ...(point ? { latitude: point.lat, longitude: point.lng } : {}),
       city: store.city || "", exact: Boolean(point),
       followed,

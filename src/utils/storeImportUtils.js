@@ -249,6 +249,9 @@ export function normalizeImportedStore(row = {}, defaults = {}) {
     storeGroup: row.storeGroup || row.store_group || "",
     address: row.address || "",
     city: row.city || "",
+    // Directory rows with no city carry the nearest ZIP's town ("near" in the file);
+    // shown as "Near <town>", never as the store's city.
+    nearCity: row.city ? "" : String(row.nearCity || row.near || "").trim(),
     state,
     stateCode,
     zip: zipCode,

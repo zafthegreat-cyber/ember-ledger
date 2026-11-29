@@ -14,6 +14,18 @@
 //             can run past Overpass's 300 s limit); with --cache each piece is
 //             kept as DIR/<code>.part<i>of<N>.json and, once all are in, merged
 //             into DIR/<code>.json
+// --near-only no download: add the nearby town ("near") to rows without a city in
+//             the state files already written, then refresh the coverage file
+//
+// OVERPASS_URL picks another Overpass server. overpass-api.de stopped answering
+// this project's PC in Nov 2026; the Nov 29 import used VK's public copy with the
+// owner's OK. Ask the owner before pointing a refresh at any other server.
+//
+// A row without a city gets "near": the town of the nearest ZIP (same state,
+// within NEAR_TOWN_MAX_MILES), from the Census list the app already ships
+// (src/data/usLocationIndex.json). On stores that do list a city it matches 70%
+// of the time and is a neighbouring town otherwise, so the app shows it as
+// "Near <town>", never as the city.
 //
 // States and regions come from src/data/storeStates.js. A state whose
 // Overpass request fails keeps its existing generated file.
@@ -32,6 +44,7 @@ const generatedDir = path.join(rootDir, "src", "data", "generated");
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
 const offline = args.includes("--offline");
+const nearOnly = args.includes("--near-only");
 const cacheArg = args.find((arg) => arg.startsWith("--cache="));
 const cacheDir = cacheArg ? path.resolve(cacheArg.slice("--cache=".length)) : "";
 const partsArg = args.find((arg) => arg.startsWith("--parts="));
@@ -60,6 +73,35 @@ function roundCoordinate(value) {
   return Number.isFinite(number) && number !== 0 ? Number(number.toFixed(5)) : undefined;
 }
 
+const NEAR_TOWN_MAX_MILES = 10;
+let zipTownsByState = null;
+function nearTown(stateCode, latitude, longitude) {
+  const lat = Number(latitude);
+  const lng = Number(longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return undefined;
+  if (!zipTownsByState) {
+    // [zip, placeId, lat, lng, approximate] -> the ZIP's place [id, name, state, lat, lng]
+    const index = require("../src/data/usLocationIndex.json");
+    const places = new Map(index.places.map((place) => [place[0], place]));
+    zipTownsByState = new Map();
+    for (const [, placeId, zipLat, zipLng] of index.zips) {
+      const place = places.get(placeId);
+      if (!place) continue;
+      if (!zipTownsByState.has(place[2])) zipTownsByState.set(place[2], []);
+      zipTownsByState.get(place[2]).push({ town: place[1], lat: zipLat, lng: zipLng });
+    }
+  }
+  const rad = Math.PI / 180;
+  let best;
+  let bestMiles = NEAR_TOWN_MAX_MILES;
+  for (const zip of zipTownsByState.get(stateCode) || []) {
+    const h = Math.sin((zip.lat - lat) * rad / 2) ** 2 + Math.cos(lat * rad) * Math.cos(zip.lat * rad) * Math.sin((zip.lng - lng) * rad / 2) ** 2;
+    const miles = 7917.5226 * Math.asin(Math.sqrt(Math.min(1, h)));
+    if (miles <= bestMiles) { bestMiles = miles; best = zip.town; }
+  }
+  return best;
+}
+
 // Only what normalizeImportedStore reads; empty values are left out.
 function directoryRow(store, state) {
   const aliases = Array.isArray(store.aliases) ? store.aliases.filter(Boolean) : [];
@@ -70,6 +112,7 @@ function directoryRow(store, state) {
     nickname: store.nickname,
     address: store.address,
     city: store.city,
+    near: store.city ? undefined : nearTown(state.code, store.latitude, store.longitude),
     state: state.code,
     zip: store.zip || store.zipCode || store.postalCode,
     county: store.county,
@@ -150,6 +193,38 @@ async function main() {
     STORE_DIRECTORY_STATES.filter((state) => !generated.has(state.file)).map((state) => state.code),
   );
   if (codes.some(code => !getStoreDirectoryState(code))) throw new Error("Every requested state must be a valid US state or DC.");
+  if (nearOnly) {
+    const results = [];
+    for (const code of codes) {
+      const state = getStoreDirectoryState(code);
+      const file = path.join(generatedDir, state.file);
+      if (!existsSync(file)) continue;
+      let added = 0;
+      const text = await fs.readFile(file, "utf8");
+      // The older VA/MD/NC/DC files are pretty-printed full rows; keep each file's layout.
+      const compact = /\n\{"/.test(text);
+      const rows = JSON.parse(text).map((row) => {
+        if (row.city || row.near) return row;
+        const near = nearTown(state.code, row.latitude, row.longitude);
+        if (!near) return row;
+        added += 1;
+        // Same field order as directoryRow: "near" sits just before "state".
+        const entries = Object.entries(row);
+        const at = entries.findIndex(([key]) => key === "state");
+        entries.splice(at === -1 ? entries.length : at, 0, ["near", near]);
+        return Object.fromEntries(entries);
+      });
+      if (added && !dryRun) await fs.writeFile(file, compact ? directoryFileText(rows) : `${JSON.stringify(rows, null, 2)}\n`);
+      console.log(`${state.code}: nearby town added to ${added} of ${rows.filter((row) => !row.city).length} stores with no city${dryRun ? ", dry run" : ""}`);
+      results.push({ state: state.code, added });
+    }
+    if (!dryRun) {
+      const { prepareStoreDirectory } = await import("./prepare-store-directory.mjs");
+      await prepareStoreDirectory({ root: rootDir });
+    }
+    console.log(JSON.stringify({ ok: true, nearOnly: true, dryRun, added: results.reduce((sum, row) => sum + row.added, 0) }));
+    return;
+  }
   const results = [];
   let downloaded = false;
   for (const code of codes) {

@@ -209,6 +209,24 @@ test("store directory rows are compact and the loader fills in the rest", async 
   assert.equal(loaded.region, "Texas");
 });
 
+test("a store row with no city gets the nearest ZIP's town as \"near\", kept apart from the city", async () => {
+  const { directoryRow } = createRequire(import.meta.url)("./import-state-stores.cjs");
+  const tx = { code: "TX", name: "Texas", regions: [] };
+  const downtown = directoryRow({ id: "a", chain: "Target", name: "Target", latitude: 30.2672, longitude: -97.7431 }, tx);
+  assert.equal(downtown.near, "Austin");
+  assert.equal(downtown.city, undefined, "the town is never written as the city");
+  assert.deepEqual(Object.keys(downtown), ["id", "chain", "name", "near", "state", "latitude", "longitude"]);
+  const withCity = directoryRow({ id: "b", chain: "Target", name: "Target", city: "Round Rock", latitude: 30.5083, longitude: -97.6789 }, tx);
+  assert.equal(withCity.near, undefined, "a listed city needs no nearby town");
+  const offshore = directoryRow({ id: "c", chain: "Target", name: "Target", latitude: 27, longitude: -94 }, tx);
+  assert.equal(offshore.near, undefined, "nothing within 10 miles: no town");
+  const { normalizeImportedStore } = await import("../src/utils/storeImportUtils.js");
+  const loaded = normalizeImportedStore({ confidence: "directory_match", ...downtown }, { state: "Texas", source: "openstreetmap-overpass-cache" });
+  assert.equal(loaded.nearCity, "Austin");
+  assert.equal(loaded.city, "");
+  assert.equal(normalizeImportedStore({ ...withCity, near: "Austin" }, { state: "Texas" }).nearCity, "", "a store with its own city shows only that");
+});
+
 test("release directory checks accept equivalent Windows and Linux checkouts without rewriting data", async () => {
   const root = await mkdtemp(resolve(tmpdir(), "code3-directory-eol-"));
   const text = `${JSON.stringify([{ id: "synthetic-dc", name: "Synthetic shop", state: "DC" }], null, 2)}\n`;

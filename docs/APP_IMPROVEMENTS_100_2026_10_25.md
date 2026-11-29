@@ -971,3 +971,20 @@ and are in `docs/MUST_WEEK1_PC_CHECKLIST.md`.
 - `storeDirectoryCoverage.json` and the Nationwide release checks now cover
   all 51; `prepare-store-directory.mjs --check --every-state` passes.
 - Follow-up: about a third of rows have no city (OpenStreetMap leaves it out).
+
+### November 29 (later): store directory follow-ups
+
+- **Restock map keeps to your state.** With no "near me" area chosen, the map
+  shows the state picked in Restocks plus followed stores. Every state a person
+  browses stays loaded, and past the 6,000-pin cap the list used to be cut by
+  store name, so a second big state could push some of your own stores off.
+  With an area chosen, the nearest stores were already kept first.
+- **"Near <town>" for stores with no city.** 21,178 of the 21,281 directory
+  stores without a city now carry `near`: the town of the nearest ZIP in the
+  same state (within 10 miles), from `src/data/usLocationIndex.json`, so nothing
+  was downloaded. Tested on stores that do list a city, it names the same town
+  70% of the time and a neighbouring one otherwise, so it is never written as the
+  city: the map list and store lines say "Near Gilbert, AZ". Refill with
+  `node scripts/import-state-stores.cjs --all --near-only`.
+- The importer's header now says to ask the owner before pointing a refresh at
+  another Overpass server.

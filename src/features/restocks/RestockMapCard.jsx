@@ -22,7 +22,9 @@ import "./restock-map-card.css";
 
 const LIST_START = 4;
 const LIST_MORE = 12;
-// Enough for any state's directory (North Carolina has about 2,600); only stores in view are drawn.
+// Enough for any one state's directory (Texas has about 4,700); only stores in view are drawn.
+// With no area chosen the map keeps to the Restocks state (stateCode), so earlier states
+// still loaded never push it past this; with an area, the nearest stores are kept.
 const MAP_STORE_LIMIT = 6000;
 // A pin placed by its city could be miles off: the map never opens closer than the town.
 const CITY_ONLY_ZOOM = 11;
@@ -34,13 +36,14 @@ function directionsUrl(pin) {
 }
 
 // storesLoading: the state's store directory is still on its way.
-export default function RestockMapCard({ stores = [], reports = [], isFollowed, onOpenStore, onReportAtStore, onFollowStore, onBrowseAll, storesLoading = false }) {
+// stateCode: the state picked in Restocks (two letters).
+export default function RestockMapCard({ stores = [], reports = [], isFollowed, onOpenStore, onReportAtStore, onFollowStore, onBrowseAll, storesLoading = false, stateCode = "" }) {
   // The nearby area chosen in Restocks (if any) decides which stores are on the map.
   const [location] = useNearbyPreference();
   const area = location.mode === "nearby" ? location.area : null;
   const radius = location.radius || 25;
   const areaLabel = area ? `within ${radius} miles of ${area.label || `${area.city}, ${area.state}`}` : "";
-  const rows = useMemo(() => buildRestockMapRows({ stores, reports, isFollowed, area, radius, maxPins: MAP_STORE_LIMIT }), [stores, reports, isFollowed, area, radius]);
+  const rows = useMemo(() => buildRestockMapRows({ stores, reports, isFollowed, area, radius, stateCode, maxPins: MAP_STORE_LIMIT }), [stores, reports, isFollowed, area, radius, stateCode]);
   const pins = useMemo(() => rows.map((row, index) => {
     const point = resolveStoreCoordinates(row, index);
     if (!point) return null;

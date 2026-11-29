@@ -5,8 +5,10 @@
 // file is missing uses saved/reviewed community stores, not placeholder rows.
 //
 // Generated rows are compact: only id, chain, name, address, city, state, zip,
-// county, coordinates, phone and store type. normalizeImportedStore fills in
-// the rest; rows without their own confidence are OpenStreetMap directory matches.
+// county, coordinates, phone and store type, plus "near" (the nearest ZIP's town)
+// when OpenStreetMap gave no city; it loads as nearCity and shows as "Near <town>".
+// normalizeImportedStore fills in the rest; rows without their own confidence are
+// OpenStreetMap directory matches.
 import coverage from "./storeDirectoryCoverage.json";
 import { dedupeStoresByChainAddress, normalizeImportedStoreBatch } from "../utils/storeImportUtils";
 import { DEFAULT_STORE_STATE_CODE, getStoreDirectoryState } from "./storeStates";

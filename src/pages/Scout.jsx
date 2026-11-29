@@ -196,6 +196,12 @@ const BEST_BUY_API_ENV_VARS = [
 ];
 const SCOUT_LIST_PAGE_SIZE = 12;
 
+// A store's town for display: its city, or "Near <town>" when the directory only knows
+// the nearest ZIP's town (OpenStreetMap left the city out).
+function storeTownLabel(store = {}) {
+  return store.city || (store.nearCity ? `Near ${store.nearCity}` : "");
+}
+
 function scoutPageCount(totalCount, pageSize = SCOUT_LIST_PAGE_SIZE) {
   return Math.max(1, Math.ceil(Number(totalCount || 0) / Math.max(1, Number(pageSize || SCOUT_LIST_PAGE_SIZE))));
 }
@@ -3923,7 +3929,7 @@ async function handleUpdateStore(e) {
           eventFriendly,
           donationPartner,
           pricingFriendly,
-          locationLabel: [normalized.city || "Unknown area", normalizeStoreRegion(normalized.region || "") || normalizeStateLabel(normalized.state || homeStateName)].filter(Boolean).join(" / "),
+          locationLabel: [storeTownLabel(normalized) || "Unknown area", normalizeStoreRegion(normalized.region || "") || normalizeStateLabel(normalized.state || homeStateName)].filter(Boolean).join(" / "),
         };
       })
       .sort((a, b) => {
@@ -4516,7 +4522,7 @@ async function handleUpdateStore(e) {
         id: store.id,
         store,
         watchlisted: true,
-        area: [store.city, normalizeStoreRegion(store.region)].filter(Boolean).join(" / "),
+        area: [storeTownLabel(store), normalizeStoreRegion(store.region)].filter(Boolean).join(" / "),
       })),
       mapTopProfile ? addMapRow(mapTopProfile.store, {
         id: mapTopProfile.store.id,
@@ -4538,7 +4544,7 @@ async function handleUpdateStore(e) {
       ...mapDirectoryRows.slice(0, 16).map((store) => addMapRow(store, {
         id: store.id,
         store,
-        area: [store.city, normalizeStoreRegion(store.region)].filter(Boolean).join(" / "),
+        area: [storeTownLabel(store), normalizeStoreRegion(store.region)].filter(Boolean).join(" / "),
       })),
     ].filter(Boolean);
     return candidateRows
@@ -5800,7 +5806,7 @@ async function handleUpdateStore(e) {
                             <div className="scout-report-store-main">
                               <div>
                                 <strong>{getStoreDisplayName(store)}</strong>
-                                <p>{store.city || "City not added"}{store.address ? ` | ${store.address}` : ""}</p>
+                                <p>{storeTownLabel(store) || "City not added"}{store.address ? ` | ${store.address}` : ""}</p>
                                 {renderStoreExpansionBadges(store, { compact: true })}
                               </div>
                               <span className={`scout-store-temperature scout-store-temperature-${entry.status.toLowerCase().replace(/\s+/g, "-")}`}>{entry.status}</span>
