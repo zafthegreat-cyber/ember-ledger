@@ -95,6 +95,38 @@ export function rowsForCardLanguage(rows = [], language = DEFAULT_CARD_LANGUAGE)
   return (Array.isArray(rows) ? rows : []).filter((row) => catalogRowLanguage(row) === wanted);
 }
 
+// ---- The Language choice on the catalog search (Nov 28 2026) ----
+// "auto" is the search's own rule: English, or the language the search words name ("pikachu
+// japanese", "sv2a"), and every language when nothing English matches. The other choices search
+// one catalog, or every language. Korean and Traditional Chinese cards are in the Japanese catalog.
+
+export const CATALOG_SEARCH_LANGUAGE_AUTO = "auto";
+export const CATALOG_SEARCH_LANGUAGE_ALL = "All";
+
+export const CATALOG_SEARCH_LANGUAGE_OPTIONS = Object.freeze([
+  Object.freeze({ value: CATALOG_SEARCH_LANGUAGE_AUTO, label: "English first" }),
+  Object.freeze({ value: "English", label: "English only" }),
+  Object.freeze({ value: "Japanese", label: "Japanese only" }),
+  Object.freeze({ value: CATALOG_SEARCH_LANGUAGE_ALL, label: "All languages" }),
+]);
+
+/** A Language choice the search knows, or "auto". */
+export function catalogSearchLanguageChoice(value) {
+  return CATALOG_SEARCH_LANGUAGE_OPTIONS.some((option) => option.value === value) ? value : CATALOG_SEARCH_LANGUAGE_AUTO;
+}
+
+/** The words a Language choice shows ("Japanese only"). */
+export function catalogSearchLanguageLabel(value) {
+  return CATALOG_SEARCH_LANGUAGE_OPTIONS.find((option) => option.value === catalogSearchLanguageChoice(value))?.label || "";
+}
+
+/** Whether a catalog row fits a Language choice ("auto" and "All" fit every row). */
+export function catalogRowFitsSearchLanguage(row = {}, choice = CATALOG_SEARCH_LANGUAGE_AUTO) {
+  const value = catalogSearchLanguageChoice(choice);
+  if (value === CATALOG_SEARCH_LANGUAGE_AUTO || value === CATALOG_SEARCH_LANGUAGE_ALL) return true;
+  return catalogRowLanguage(row) === catalogLanguageFor(value);
+}
+
 /**
  * Which price a copy in this language shows.
  *   own      the catalog card's own price (English, Japanese)

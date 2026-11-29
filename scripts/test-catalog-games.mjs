@@ -255,7 +255,8 @@ test("the screens: the Market picks a game, the scanner keeps Pokémon, the card
 
   const market = flat("../src/pages/Market.jsx");
   has(market, '<select id={gameChoiceId} value={catalogGame} onChange={(event) => setCatalogGame(event.target.value)}>', "the Game choice");
-  has(market, "catalogGameIds.length && setCatalogGame ?", "shown only once the catalog holds another game");
+  has(market, "const showGameChoice = Boolean(catalogGameIds.length && setCatalogGame);", "shown only once the catalog holds another game");
+  has(market, "{showGameChoice ? (", "the Game choice follows that rule");
   const sets = flat("../src/components/CollectionSets.jsx");
   has(sets, "catalogGames.includes(game)", "the Sets tab knows which games have checklists");
   const workspaces = flat("../src/pages/EverydayWorkspaces.jsx");

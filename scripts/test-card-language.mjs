@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import vm from "node:vm";
 import { build } from "esbuild";
 import {
-  CARD_LANGUAGES, cardLanguageBadge, cardLanguageChoices, cardLanguageFromScan, cardLanguageInQuery, cardLanguagePrice,
+  CARD_LANGUAGES, CATALOG_SEARCH_LANGUAGE_OPTIONS, cardLanguageBadge, catalogRowFitsSearchLanguage, catalogSearchLanguageChoice, catalogSearchLanguageLabel, cardLanguageChoices, cardLanguageFromScan, cardLanguageInQuery, cardLanguagePrice,
   cardLanguagePriceRule, catalogLanguageFor, catalogRowLanguage, isEnglishCard, japaneseSetCodeIn, languageForCatalogCard,
   normalizeCardLanguage, rowsForCardLanguage, titleWithCardLanguage,
 } from "../src/utils/cardLanguage.mjs";
@@ -205,6 +205,25 @@ test("the catalog search looks in English, in the language asked for, and everyw
   result = await searchPokemonCatalog({ supabase, query: "pikachu", pageSize: 10, force: true, language: "Korean" });
   assert.deepEqual(result.rows.map((row) => row.id), ["jp-1"], "a Korean card is looked for in the Japanese catalog");
 
+  // Nov 28 2026, the Language choice: "Japanese only" still reads a set code and drops the language word.
+  supabase = client([english, japaneseOnly]);
+  result = await searchPokemonCatalog({ supabase, query: "sv2a pikachu", pageSize: 10, force: true, language: "Japanese" });
+  assert.deepEqual(result.rows.map((row) => row.id), ["jp-1"]);
+  assert.ok(searches(supabase).every((request) => request.language === "Japanese" && request.setCode === "sv2a"), "the set code filters the Japanese search");
+  supabase = client([english, japaneseOnly]);
+  result = await searchPokemonCatalog({ supabase, query: "pikachu jp", pageSize: 10, force: true, language: "Japanese" });
+  assert.deepEqual(result.rows.map((row) => row.id), ["jp-1"], "the language word is not searched as a name");
+  // "English only": no second look in other languages.
+  supabase = client([japaneseOnly]);
+  result = await searchPokemonCatalog({ supabase, query: "pikachu promo", pageSize: 10, force: true, language: "English" });
+  assert.deepEqual(result.rows, []);
+  assert.ok(searches(supabase).every((request) => request.language === "English"));
+  // "All languages": one search, no language filter.
+  supabase = client([english, japaneseOnly]);
+  result = await searchPokemonCatalog({ supabase, query: "pikachu", pageSize: 10, force: true, language: "All" });
+  assert.deepEqual(result.rows.map((row) => row.id).sort(), ["en-1", "jp-1"]);
+  assert.ok(searches(supabase).every((request) => request.language === undefined));
+
   // The scanner's lookups ask one catalog.
   supabase = client([english, japaneseOnly]);
   assert.deepEqual((await fetchCardsByNumber({ supabase, number: "025/165" })).rows.map((row) => row.id), ["en-1"], "English unless asked");
@@ -350,4 +369,34 @@ test("a scanned card is looked for in its language's catalog; a Japanese set cod
   // A row whose language was read or picked gets no such offer.
   result = await scope.match({ cardName: "", cardNumber: "025/165", languageSource: "code" });
   assert.equal((result.choices || []).length, 0);
+});
+
+test("the search's Language choice: its options, its rows, and the screens that show it", () => {
+  assert.deepEqual(CATALOG_SEARCH_LANGUAGE_OPTIONS.map((option) => option.value), ["auto", "English", "Japanese", "All"]);
+  assert.equal(catalogSearchLanguageChoice("Japanese"), "Japanese");
+  assert.equal(catalogSearchLanguageChoice("Klingon"), "auto", "a choice the search does not know is English first");
+  assert.equal(catalogSearchLanguageChoice(undefined), "auto");
+  assert.equal(catalogSearchLanguageLabel("auto"), "English first");
+  assert.equal(catalogSearchLanguageLabel("Japanese"), "Japanese only");
+  const japanese = { language: "Japanese" };
+  const older = {};
+  assert.equal(catalogRowFitsSearchLanguage(japanese, "auto"), true);
+  assert.equal(catalogRowFitsSearchLanguage(japanese, "All"), true);
+  assert.equal(catalogRowFitsSearchLanguage(japanese, "English"), false);
+  assert.equal(catalogRowFitsSearchLanguage(japanese, "Japanese"), true);
+  assert.equal(catalogRowFitsSearchLanguage(older, "English"), true, "a row from before languages is English");
+  assert.equal(catalogRowFitsSearchLanguage(older, "Japanese"), false);
+
+  const app = flat("../src/App.jsx");
+  has(app, "const [catalogLanguageFilter, setCatalogLanguageFilter] = useState(CATALOG_SEARCH_LANGUAGE_AUTO);", "the choice starts at English first");
+  has(app, "game: gameChoice, language: effectiveLanguage, });", "the Market search passes the choice");
+  has(app, "if (!catalogRowFitsSearchLanguage(product, effectiveLanguage)) return false;", "the local catalog honours the choice");
+  has(app, "catalogLanguageFilter !== CATALOG_SEARCH_LANGUAGE_AUTO ? `Language: ${catalogSearchLanguageLabel(catalogLanguageFilter)}` : \"\",", "a filter chip names the choice");
+  has(app, "setCatalogLanguageFilter(CATALOG_SEARCH_LANGUAGE_AUTO); setCatalogSearchHasRun(false);", "Clear puts it back");
+  has(app, "catalogRefreshCanRun, catalogGame, catalogLanguageFilter]);", "a change searches again");
+  const market = flat("../src/pages/Market.jsx");
+  has(market, '<label htmlFor={languageChoiceId}>Language</label>', "the Market search shows the choice");
+  has(market, '(catalogGame === CATALOG_GAME_AUTO || catalogGame === "pokemon")', "only for Pokémon searches");
+  const workspace = flat("../src/features/deferredViews/CatalogWorkspaceContent.jsx");
+  has(workspace, '<Field label="Language">', "the catalog workspace shows the choice");
 });

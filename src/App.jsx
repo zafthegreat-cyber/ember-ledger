@@ -3,7 +3,7 @@ import { readLegacyCatalogIdentity, buildLegacyCatalogIdentityUpdate } from "./u
 import ProductPhotoLookup from "./components/ProductPhotoLookup.jsx";
 import { gradingDetails, gradedCertificateError } from "./utils/gradedCopies.mjs";
 import { cardScanSavedDetails } from "./utils/cardScanDetails.mjs";
-import { cardLanguageBadge, cardLanguagePrice, cardLanguagePriceRule, catalogLanguageFor, languageForCatalogCard, normalizeCardLanguage, rowsForCardLanguage, titleWithCardLanguage } from "./utils/cardLanguage.mjs";
+import { CATALOG_SEARCH_LANGUAGE_AUTO, CATALOG_SEARCH_LANGUAGE_OPTIONS, cardLanguageBadge, cardLanguagePrice, cardLanguagePriceRule, catalogLanguageFor, catalogRowFitsSearchLanguage, catalogSearchLanguageChoice, catalogSearchLanguageLabel, languageForCatalogCard, normalizeCardLanguage, rowsForCardLanguage, titleWithCardLanguage } from "./utils/cardLanguage.mjs";
 import { readLegacyGradingMetadata, reconcileLegacyGradingEdit } from "./utils/legacyGradingMetadata.mjs";
 import PasswordInput from "./features/auth/PasswordInput.jsx";
 import NotificationInbox from "./components/NotificationInbox.jsx";
@@ -6256,6 +6256,8 @@ export default function App() {
   // the games the catalog holds besides Pokémon, and the game the last first page was found in.
   const [catalogGame, setCatalogGame] = useState(CATALOG_GAME_AUTO);
   const [catalogAvailableGames, setCatalogAvailableGames] = useState([]);
+  // Nov 28 2026: the Language choice on the catalog search ("auto": English first; see cardLanguage.mjs).
+  const [catalogLanguageFilter, setCatalogLanguageFilter] = useState(CATALOG_SEARCH_LANGUAGE_AUTO);
   const catalogSearchedGameRef = useRef("pokemon");
   const [catalogViewMode, setCatalogViewMode] = useState(() => {
     if (typeof localStorage === "undefined") return "grid";
@@ -11780,6 +11782,7 @@ export default function App() {
     const effectiveSetName = options.setName ?? catalogSetFilter;
     const effectiveDataFilter = options.dataFilter ?? catalogDataFilter;
     const effectiveRarity = options.rarity ?? catalogRarityFilter;
+    const effectiveLanguage = catalogSearchLanguageChoice(options.language ?? catalogLanguageFilter);
     const requestId = supabaseCatalogRequestId.current + 1;
     supabaseCatalogRequestId.current = requestId;
     supabaseCatalogAbortRef.current?.abort?.();
@@ -11851,6 +11854,7 @@ export default function App() {
           if (effectiveSetName !== "All" && product.setName !== effectiveSetName && product.expansion !== effectiveSetName) return false;
           if (effectiveProductType !== "All" && product.productType !== effectiveProductType) return false;
           if (effectiveRarity !== "All" && product.rarity !== effectiveRarity) return false;
+          if (!catalogRowFitsSearchLanguage(product, effectiveLanguage)) return false;
           const hasPrice = Number(product.marketPrice || product.marketValue || 0) > 0;
           if (effectiveDataFilter === "Has market price" && !hasPrice) return false;
           if (effectiveDataFilter === "Missing price" && hasPrice) return false;
@@ -11920,6 +11924,7 @@ export default function App() {
         force,
         signal: searchController?.signal,
         game: gameChoice,
+        language: effectiveLanguage,
       });
     } catch (error) {
       if (requestId !== supabaseCatalogRequestId.current) return;
@@ -12140,7 +12145,7 @@ export default function App() {
       }).then(() => scrollToResultsTop(catalogResultsRef));
     }, 200);
     return () => window.clearTimeout(timer);
-  }, [activeTab, tideTradrSubTab, catalogSearchHasRun, catalogKindFilter, catalogTypeFilter, catalogSetFilter, catalogDataFilter, catalogRarityFilter, catalogSort, catalogPageSize, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun, catalogGame]);
+  }, [activeTab, tideTradrSubTab, catalogSearchHasRun, catalogKindFilter, catalogTypeFilter, catalogSetFilter, catalogDataFilter, catalogRarityFilter, catalogSort, catalogPageSize, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun, catalogGame, catalogLanguageFilter]);
 
   // Nov 29 2026: the games the catalog holds besides Pokémon (read once, when the Market opens).
   useEffect(() => {
@@ -12168,7 +12173,7 @@ export default function App() {
       });
     }, 280);
     return () => window.clearTimeout(timer);
-  }, [activeFlowModal?.type, multiDestinationStep, multiDestinationMatchSearchOpen, multiDestinationCatalogQuery, catalogPageSize, catalogKindFilter, catalogTypeFilter, catalogSetFilter, catalogDataFilter, catalogRarityFilter, catalogSort, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun]);
+  }, [activeFlowModal?.type, multiDestinationStep, multiDestinationMatchSearchOpen, multiDestinationCatalogQuery, catalogPageSize, catalogKindFilter, catalogTypeFilter, catalogSetFilter, catalogDataFilter, catalogRarityFilter, catalogLanguageFilter, catalogSort, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun]);
 
   useEffect(() => {
     let frameId = 0;
@@ -12302,7 +12307,7 @@ export default function App() {
       }).then(() => scrollToResultsTop(catalogResultsRef));
     }, 80);
     return () => window.clearTimeout(timer);
-  }, [catalogKindFilter, catalogDataFilter, catalogSetFilter, catalogTypeFilter, catalogRarityFilter, catalogSort, catalogPageSize, catalogSearchHasRun, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun]);
+  }, [catalogKindFilter, catalogDataFilter, catalogSetFilter, catalogTypeFilter, catalogRarityFilter, catalogLanguageFilter, catalogSort, catalogPageSize, catalogSearchHasRun, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun]);
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
@@ -35002,6 +35007,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     const matchesEra = catalogEraFilter === "All" || product.productLine === catalogEraFilter;
     const matchesYear = catalogYearFilter === "All" || String(product.releaseYear || "") === catalogYearFilter;
     const matchesRarity = catalogRarityFilter === "All" || product.rarity === catalogRarityFilter;
+    const matchesLanguage = catalogRowFitsSearchLanguage(product, catalogLanguageFilter);
     const matchesVariant =
       catalogVariantFilter === "All" ||
       getCatalogVariantOptions(product).some((variant) => variant.variantName === catalogVariantFilter);
@@ -35037,8 +35043,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     const maxValue = catalogMaxValue === "" ? Infinity : Number(catalogMaxValue || 0);
     const matchesValue = marketInfo.currentMarketValue >= minValue && marketInfo.currentMarketValue <= maxValue;
 
-    return matchesSearch && matchesKind && matchesSet && matchesType && matchesEra && matchesYear && matchesRarity && matchesVariant && matchesCondition && matchesGraded && matchesOwned && matchesWatchlist && matchesHistory && matchesDataFilter && matchesValue;
-  }).sort((a, b) => compareCatalogProducts(a, b, catalogSort)), [catalogProductsForFiltering, catalogPagedResultSet, catalogSearchHasRun, submittedCatalogSearch, getTideTradrMarketInfo, ownedCatalogProductIds, watchedCatalogProductIds, catalogKindFilter, catalogSetFilter, catalogTypeFilter, catalogEraFilter, catalogYearFilter, catalogRarityFilter, catalogVariantFilter, catalogConditionFilter, catalogGradedFilter, catalogOwnedFilter, catalogWatchlistFilter, catalogHistoryFilter, catalogDataFilter, catalogMinValue, catalogMaxValue, catalogSort]);
+    return matchesSearch && matchesKind && matchesSet && matchesType && matchesEra && matchesYear && matchesRarity && matchesLanguage && matchesVariant && matchesCondition && matchesGraded && matchesOwned && matchesWatchlist && matchesHistory && matchesDataFilter && matchesValue;
+  }).sort((a, b) => compareCatalogProducts(a, b, catalogSort)), [catalogProductsForFiltering, catalogPagedResultSet, catalogSearchHasRun, submittedCatalogSearch, getTideTradrMarketInfo, ownedCatalogProductIds, watchedCatalogProductIds, catalogKindFilter, catalogSetFilter, catalogTypeFilter, catalogEraFilter, catalogYearFilter, catalogRarityFilter, catalogLanguageFilter, catalogVariantFilter, catalogConditionFilter, catalogGradedFilter, catalogOwnedFilter, catalogWatchlistFilter, catalogHistoryFilter, catalogDataFilter, catalogMinValue, catalogMaxValue, catalogSort]);
   const catalogOptionSummary = useMemo(() => {
     const optionProducts = catalogSearchHasRun ? catalogProductsForFiltering : [];
     const setNames = new Set();
@@ -35227,6 +35233,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     catalogSetFilter !== "All" ? `Set: ${catalogSetFilter}` : "",
     catalogTypeFilter !== "All" ? `Type: ${catalogTypeFilter}` : "",
     catalogRarityFilter !== "All" ? `Rarity: ${catalogRarityFilter}` : "",
+    catalogLanguageFilter !== CATALOG_SEARCH_LANGUAGE_AUTO ? `Language: ${catalogSearchLanguageLabel(catalogLanguageFilter)}` : "",
     catalogMinValue !== "" ? `Min: ${money(catalogMinValue)}` : "",
     catalogMaxValue !== "" ? `Max: ${money(catalogMaxValue)}` : "",
   ].filter(Boolean);
@@ -36324,6 +36331,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     setCatalogSetFilter("All");
     setCatalogTypeFilter("All");
     setCatalogRarityFilter("All");
+    setCatalogLanguageFilter(CATALOG_SEARCH_LANGUAGE_AUTO);
     setCatalogSearchHasRun(false);
     setCatalogPagedResultIds([]);
     setCatalogProducts((current) => current.filter((product) => product.sourceType !== "supabase"));
@@ -47246,6 +47254,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     catalogSort,
     catalogGame: validCatalogGameChoice(catalogGame, catalogAvailableGames),
     catalogGameOptions: catalogGameOptions(catalogAvailableGames),
+    catalogLanguageFilter,
+    catalogLanguageOptions: CATALOG_SEARCH_LANGUAGE_OPTIONS,
     catalogTitle,
     catalogTypeFilter,
     catalogTypeOptions,
@@ -47293,6 +47303,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     setCatalogSetFilter,
     setCatalogSort,
     setCatalogGame: (value) => setCatalogGame(validCatalogGameChoice(value, catalogAvailableGames)),
+    setCatalogLanguageFilter: (value) => setCatalogLanguageFilter(catalogSearchLanguageChoice(value)),
     setCatalogTypeFilter,
     setCatalogViewMode,
     setEmberAssistOpen,
@@ -51044,6 +51055,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         catalogProducts,
         catalogRarityFilter,
         catalogRarityOptions,
+        catalogLanguageFilter,
+        catalogLanguageOptions: CATALOG_SEARCH_LANGUAGE_OPTIONS,
         catalogSearch,
         catalogSearchHasRun,
         catalogSetFilter,
@@ -51083,6 +51096,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         setCatalogMinValue,
         setCatalogOwnedFilter,
         setCatalogRarityFilter,
+        setCatalogLanguageFilter: (value) => setCatalogLanguageFilter(catalogSearchLanguageChoice(value)),
         setCatalogSetFilter,
         setCatalogSort,
         setCatalogTypeFilter,

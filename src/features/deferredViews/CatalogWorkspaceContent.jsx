@@ -37,6 +37,8 @@ export default function CatalogWorkspaceContent({ scope }) {
     catalogProducts,
     catalogRarityFilter,
     catalogRarityOptions,
+    catalogLanguageFilter = "auto",
+    catalogLanguageOptions = [],
     catalogSearch,
     catalogSearchHasRun,
     catalogSetFilter,
@@ -75,6 +77,7 @@ export default function CatalogWorkspaceContent({ scope }) {
     setCatalogMinValue,
     setCatalogOwnedFilter,
     setCatalogRarityFilter,
+    setCatalogLanguageFilter,
     setCatalogSetFilter,
     setCatalogSort,
     setCatalogTypeFilter,
@@ -395,6 +398,13 @@ Perfect Order ETB, Pokemon, Perfect Order, Elite Trainer Box, 123456789, 70.27, 
                     {catalogRarityOptions.map((option) => <option key={option} value={option}>{option}</option>)}
                   </select>
                 </Field>
+                {setCatalogLanguageFilter && catalogLanguageOptions.length ? (
+                  <Field label="Language">
+                    <select value={catalogLanguageFilter} onChange={(e) => setCatalogLanguageFilter(e.target.value)}>
+                      {catalogLanguageOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                    </select>
+                  </Field>
+                ) : null}
                 <Field label="Variant">
                   <select value={catalogVariantFilter} onChange={(e) => setCatalogVariantFilter(e.target.value)}>
                     {catalogVariantOptions.map((option) => <option key={option} value={option}>{option}</option>)}
