@@ -736,6 +736,18 @@ try {
     const walked = indexScansOfItems(plan).filter((name) => orderIndexes.includes(name));
     ok(scansOfItems(plan).length > 0 && walked.length === 0, `a search of ${label} walks no order index (${scansOfItems(plan).join(", ")}${walked.length ? `; walked ${walked.join(", ")}` : ""})`);
   }
+  // ---- A set's rows in product_catalog are found by index (20261129080000_catalog_group_lookup_index.sql):
+  // the apply functions look them up by source_group_id four times per set file. ----
+  const groupIndex = await readFile(new URL("../supabase/migrations/20261129080000_catalog_group_lookup_index.sql", import.meta.url), "utf8");
+  const groupBefore = await counts();
+  await db.query(groupIndex);
+  await db.query(groupIndex);
+  equal(await counts(), groupBefore, "the set lookup index changes no row, and running it again changes nothing");
+  await db.query("analyze public.product_catalog");
+  {
+    const plan = await planOf(`select id from public.product_catalog where market_source = 'TCGCSV' and source_group_id = ${FOUNDATIONS}`);
+    ok(JSON.stringify(plan).includes("product_catalog_source_group_id_idx"), "a set's product_catalog rows are found with the set lookup index");
+  }
   console.log(`catalog new sets: ${checks} checks passed`);
 } finally {
   await db.end().catch(() => {});
