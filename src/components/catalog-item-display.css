@@ -9,4 +9,11 @@ html body .app.app-command-shell[data-theme] .collection-portfolio-grid .collect
 .app.app-command-shell[data-theme] .inventory-product-media{position:relative;display:block;width:80px;height:100px;flex:0 0 80px;background:transparent}
 .app.app-command-shell[data-theme] .inventory-product-media .catalog-item-display{inset:4px}
 @media(max-width:480px){.app.app-command-shell[data-theme] .inventory-product-media{width:60px;height:80px;flex-basis:60px}}
+/* Foil on holo and reverse holo card tiles: the same warm colours and areas as
+   the inspector (artwork window for holo, card body for reverse holo). The
+   light follows phone tilt, or the mouse on a computer. */
+.app.app-command-shell[data-theme] .catalog-item-display__surface :is(.catalog-item-display__foil,.catalog-item-display__glint){position:absolute;inset:0;pointer-events:none;opacity:0;-webkit-mask-image:var(--foil-mask);mask-image:var(--foil-mask);-webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+.app.app-command-shell[data-theme] .catalog-item-display__surface[data-art-ready="true"] .catalog-item-display__foil{opacity:.78;mix-blend-mode:color-dodge;background:linear-gradient(var(--tile-foil-angle,116deg),transparent 12%,#d9479a70 22%,#ff4fa390 31%,#ff7a6e98 39%,#ffb23fa0 46%,#f3d987a8 52%,#e8875a98 59%,#c94f8a88 67%,transparent 86%) calc(50% + var(--tile-foil-shift,0%)) 50%/230% 210% no-repeat}
+.app.app-command-shell[data-theme] .catalog-item-display__surface[data-art-ready="true"][data-foil="reverse"] .catalog-item-display__foil{opacity:.45;mix-blend-mode:multiply;background:linear-gradient(var(--tile-foil-angle,116deg),#fff 4%,#ffa8cc 16%,#ffb89a 28%,#ffd77a 40%,#fff0c8 50%,#f2a888 60%,#ff9cc4 72%,#ffc2a0 84%,#fff 96%) calc(50% + var(--tile-foil-shift,0%)) 50%/200% 180% no-repeat}
+.app.app-command-shell[data-theme] .catalog-item-display__surface[data-art-ready="true"] .catalog-item-display__glint{opacity:.5;mix-blend-mode:color-dodge;background:radial-gradient(ellipse 40% 50% at var(--tile-light-x,50%) var(--tile-light-y,42%),#fffd 0%,#ffe9c888 28%,#ffcfa230 54%,transparent 76%)}
 @media(prefers-reduced-motion:reduce){.app.app-command-shell[data-theme] .catalog-item-display__surface{transform:none}}

@@ -4,6 +4,7 @@ import FaceArtwork from './ProductFaceArtwork.jsx';
 import registry from '../data/productInspectionFaces.json';
 import { productInspectionProfile, resolveInspectionArtwork, validInspectionQuad } from '../utils/productInspection.mjs';
 import { subscribeCatalogTilt } from '../utils/catalogMotion.mjs';
+import { cardFoilMask, tileFoilLight } from '../utils/cardSurface.mjs';
 import './catalog-item-display.css';
 
 // A lightweight front view: one texture and one shared sensor subscription,
@@ -13,12 +14,16 @@ export default function CatalogItemDisplay({ product={}, src='', alt='', sizes='
 }
 function ItemDisplay({product,src,alt,sizes,fallbackClassName}) {
   const host=useRef(null), surface=useRef(null);
-  const [ratio,setRatio]=useState(1),[failed,setFailed]=useState(false);
+  const [ratio,setRatio]=useState(1),[failed,setFailed]=useState(false),[artReady,setArtReady]=useState(false);
   const catalogSource=/^https:\/\/(?:tcgplayer-cdn\.tcgplayer\.com|product-images\.tcgplayer\.com|images\.pokemontcg\.io)\//.test(src) || [product.catalogImageUrl,product.catalog_image_url].filter(Boolean).includes(src);
   const ownerPhoto=[product.displayImage,product.itemImage,product.item_image].filter(Boolean).includes(src) || (!catalogSource && [product.photoUrl,product.photo_url].filter(Boolean).includes(src));
   const artwork=ownerPhoto ? null : resolveInspectionArtwork(product,registry);
   const front=!failed && validInspectionQuad(artwork?.faces?.front?.quad) ? artwork.faces.front : null;
-  const card=productInspectionProfile(product).shape==='card' && !ownerPhoto;
+  const profile=productInspectionProfile(product);
+  const card=profile.shape==='card' && !ownerPhoto;
+  // Holo and reverse holo tiles get the same foil areas as the inspector.
+  const foilMask=card ? cardFoilMask(profile.surface,profile.initialFinish) : 'none';
+  const finish=foilMask==='none' ? 'regular' : profile.initialFinish;
   const aspect=front && artwork.dimensions ? artwork.dimensions.width/artwork.dimensions.height : card ? 63/88 : ratio;
   useLayoutEffect(()=>{
     const element=host.current,node=surface.current;
@@ -29,13 +34,25 @@ function ItemDisplay({product,src,alt,sizes,fallbackClassName}) {
   },[aspect]);
   useEffect(()=>{
     let unsubscribe;
-    const apply=next=>{const node=surface.current;if(node){node.style.setProperty('--item-pitch',`${next.pitch}deg`);node.style.setProperty('--item-yaw',`${next.yaw}deg`);}};
+    const apply=next=>{const node=surface.current;if(node){node.style.setProperty('--item-pitch',`${next.pitch}deg`);node.style.setProperty('--item-yaw',`${next.yaw}deg`);lightTile(node,next);}};
     const observe=visible=>{unsubscribe?.();unsubscribe=visible?subscribeCatalogTilt(apply):undefined;if(!visible)apply({pitch:0,yaw:0});};
     const observer=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>observe(entries[0].isIntersecting));
     if(observer)observer.observe(host.current);else observe(true);
     return()=>{observer?.disconnect();unsubscribe?.();};
   },[]);
-  return <span ref={host} className="catalog-item-display"><span ref={surface} className="catalog-item-display__surface" data-card={card} data-projected={Boolean(front)}>
-    {front ? <FaceArtwork texture={front} title={alt || product.name || 'Item'} face="front" loading="lazy" onReady={ready=>{if(!ready)setFailed(true);}}/> : <ItemPhoto product={product} src={src} alt={alt} sizes={sizes} fallbackClassName={fallbackClassName} onLoad={event=>{const image=event.currentTarget;if(image.naturalHeight)setRatio(image.naturalWidth/image.naturalHeight);}}/>}
+  // On a computer the mouse moves the light across a foil tile instead.
+  const hover=event=>{if(event.pointerType!=='mouse'||finish==='regular'||!surface.current||window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)return;const box=surface.current.getBoundingClientRect();if(!box.width||!box.height)return;lightTile(surface.current,{x:(event.clientX-box.left)/box.width*2-1,y:(event.clientY-box.top)/box.height*2-1},true);};
+  const leave=event=>{if(event.pointerType==='mouse'&&surface.current)lightTile(surface.current,{x:0,y:0});};
+  return <span ref={host} className="catalog-item-display" onPointerMove={finish==='regular'?undefined:hover} onPointerLeave={finish==='regular'?undefined:leave}><span ref={surface} className="catalog-item-display__surface" data-card={card} data-projected={Boolean(front)} data-foil={finish} data-art-ready={artReady} style={finish==='regular'?undefined:{'--foil-mask':foilMask}}>
+    {front ? <FaceArtwork texture={front} title={alt || product.name || 'Item'} face="front" loading="lazy" onReady={ready=>{setArtReady(Boolean(ready));if(!ready)setFailed(true);}}/> : <ItemPhoto product={product} src={src} alt={alt} sizes={sizes} fallbackClassName={fallbackClassName} onLoad={event=>{const image=event.currentTarget;setArtReady(true);if(image.naturalHeight)setRatio(image.naturalWidth/image.naturalHeight);}}/>}
+    {finish==='regular' ? null : <><span className="catalog-item-display__foil" aria-hidden="true"/><span className="catalog-item-display__glint" aria-hidden="true"/></>}
   </span></span>;
+}
+
+// The pointer moves the light directly; a phone tilt moves it the opposite way,
+// as a fixed lamp's reflection does on a tilted card.
+function lightTile(node,tilt,pointer=false){
+  const light=tileFoilLight(pointer ? {x:-tilt.x,y:-tilt.y} : tilt);
+  node.style.setProperty('--tile-light-x',`${light.x}%`);node.style.setProperty('--tile-light-y',`${light.y}%`);
+  node.style.setProperty('--tile-foil-shift',`${light.shift}%`);node.style.setProperty('--tile-foil-angle',`${light.angle}deg`);
 }

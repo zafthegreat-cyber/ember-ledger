@@ -1,7 +1,7 @@
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { cardSurfaceProfile, surfaceLighting } from "../src/utils/cardSurface.mjs";
+import { cardFoilFinish, cardFoilMask, cardSurfaceProfile, surfaceLighting, tileFoilLight } from "../src/utils/cardSurface.mjs";
 import assert from "node:assert/strict";
 import { productInspectionProfile, inspectionPose, inspectionDrag, inspectionFace } from "../src/utils/productInspection.mjs";
 
@@ -70,7 +70,7 @@ test("reflections follow tilt, leave the back unlit, and stay finite over a full
   const left=surfaceLighting(-20,0), right=surfaceLighting(20,0);
   assert.ok(left.x>right.x); assert.notEqual(surfaceLighting(0,20).y,surfaceLighting(0,-20).y);
   assert.equal(surfaceLighting(180,0).strength,0);
-  for(let yaw=-360;yaw<=360;yaw+=10)for(let pitch=-90;pitch<=90;pitch+=15){const v=surfaceLighting(yaw,pitch);assert.ok(Object.values(v).every(Number.isFinite));assert.ok(v.strength>=0&&v.strength<=.74);assert.ok(v.sheen>=.025&&v.sheen<=.13);}
+  for(let yaw=-360;yaw<=360;yaw+=10)for(let pitch=-90;pitch<=90;pitch+=15){const v=surfaceLighting(yaw,pitch);assert.ok(Object.values(v).every(Number.isFinite));assert.ok(v.strength>=0&&v.strength<=1);assert.ok(v.sheen>=0&&v.sheen<=.2);assert.ok(v.shade>=0&&v.shade<=.2);assert.ok(v.glint>=0&&v.glint<=.82);}
   assert.ok(Object.values(surfaceLighting(Infinity,NaN,{x:Infinity,y:NaN})).every(Number.isFinite));
 });
 
@@ -104,4 +104,53 @@ test("Prismatic retail ETB has six verified physical faces without leaking them 
  for(const face of Object.values(model.faces)){assert.equal(createHash("sha256").update(readFileSync("public"+face.src)).digest("hex"),face.sha256);assert.ok(face.quad.flat().every(value=>value>=0&&value<=1));assert.ok(reviewedPages.has(face.sourcePage),'Use an independently reviewed exact-product source');}
  for(const id of [616163,644852,598487,670607,670608])assert.equal(manifest["tcgplayer:"+id],undefined);
  const custom={catalogType:"sealed",inspectionFaces:{back:{src:"owner-back-photo"}}};assert.equal(productInspectionProfile(custom,model).faces.back.src,"owner-back-photo");
+});
+
+test("a small tilt sweeps the light clearly across the card, brightest while it is on the card", () => {
+  const flat=surfaceLighting(0,0), left=surfaceLighting(-8,0), right=surfaceLighting(8,0);
+  assert.ok(left.x-right.x>60, "8 degrees each way moves the light across most of the card");
+  assert.ok(surfaceLighting(0,-8).y<flat.y && surfaceLighting(0,8).y>flat.y);
+  assert.ok(flat.strength>.9 && flat.glint>.75 && flat.shade===0);
+  const away=surfaceLighting(14,0);assert.ok(away.glint<flat.glint && away.shade>0, "light off the edge dims the glint and shades the foil");
+  const pointer=surfaceLighting(0,0,{x:90,y:20});assert.ok(pointer.x>80 && pointer.y<30, "the mouse moves the light itself");
+  const tile=tileFoilLight({x:1,y:0}), back=tileFoilLight({x:-1,y:0});assert.ok(tile.x<back.x && tile.shift<0);
+  assert.ok(Object.values(tileFoilLight({x:NaN,y:Infinity})).every(Number.isFinite));
+});
+
+test("the printing picks the foil: Normal, Holofoil, Reverse Holofoil and the special patterns", () => {
+  const catalog={source:"TCGCSV",tcgplayerProductId:"1"};
+  assert.deepEqual(cardFoilFinish({finish:"Normal",rarity:"Holo Rare"}),{finish:"regular",pattern:"",known:true});
+  assert.deepEqual(cardFoilFinish({variant:"Holofoil"}),{finish:"holo",pattern:"",known:true});
+  assert.deepEqual(cardFoilFinish({priceSubtype:"Reverse Holofoil"}),{finish:"reverse",pattern:"",known:true});
+  for (const printing of ["Poké Ball reverse holo","Poke Ball Pattern"]) assert.deepEqual(cardFoilFinish({printing}),{finish:"reverse",pattern:"poke-ball",known:true});
+  assert.deepEqual(cardFoilFinish({printing:"Master Ball reverse holo"}),{finish:"reverse",pattern:"master-ball",known:true});
+  assert.deepEqual(cardFoilFinish({printing:"Cosmos holo"}),{finish:"holo",pattern:"cosmos",known:true});
+  assert.deepEqual(cardFoilFinish({printing:"Cracked ice holo"}),{finish:"holo",pattern:"cracked-ice",known:true});
+  assert.equal(cardFoilFinish({finish:"Holo · Prerelease stamp"}).finish,"holo");
+  // The catalog lists ball-pattern cards as "Holofoil"; the pattern makes them reverse foils.
+  assert.deepEqual(cardFoilFinish({...catalog,name:"Accelgor Poke Ball Pattern",variant:"Holofoil"}),{finish:"reverse",pattern:"poke-ball",known:true});
+  assert.deepEqual(cardFoilFinish({...catalog,name:"Darkrai Cosmos Holo",variant:"Holofoil"}),{finish:"holo",pattern:"cosmos",known:true});
+  assert.equal(cardFoilFinish({...catalog,name:"Accelgor Poke Ball Pattern",variant:"Normal"}).finish,"regular", "an explicit Normal printing always wins");
+  assert.equal(cardFoilFinish({name:"Accelgor Poke Ball Pattern",source:"Manual"}).finish,"regular", "an owner-typed name never decides the foil");
+  assert.equal(cardFoilFinish({...catalog,name:"Poke Ball"}).finish,"regular", "a card named after an item is not a pattern foil");
+  assert.deepEqual(cardFoilFinish({}),{finish:"regular",pattern:"",known:false});
+});
+
+test("each era puts holo on its artwork window and reverse holo on the body, and normal cards get no foil", () => {
+  const layout=setName=>cardSurfaceProfile({game:"Pokemon",setName}).layout;
+  assert.equal(layout("SWSH01: Sword & Shield Base Set"),"modern");assert.equal(layout("SV01: Scarlet & Violet Base Set"),"modern");
+  assert.equal(layout("Base Set"),"classic");assert.equal(layout("Neo Genesis"),"classic");assert.equal(layout("Celebrations: Classic Collection"),"classic");
+  assert.equal(layout("EX Ruby & Sapphire"),"ex");assert.equal(layout("Diamond and Pearl"),"dp");assert.equal(layout("Black and White Promos"),"dp");assert.equal(layout("XY - Evolutions"),"dp");
+  assert.equal(layout("HeartGold SoulSilver"),"hgss");assert.equal(layout("Call of Legends"),"hgss");
+  assert.equal(cardSurfaceProfile({game:"Pokemon",setName:"SV01: Scarlet & Violet Base Set",cardType:"Supporter"}).layout,"modern-trainer");
+  const surface={layout:"modern"};
+  assert.equal(cardFoilMask(surface,"holo"),"url('/assets/inspection/modern-holo-mask.svg')");
+  assert.equal(cardFoilMask(surface,"reverse"),"url('/assets/inspection/modern-reverse-mask.svg')");
+  assert.equal(cardFoilMask(surface,"regular"),"none");assert.equal(cardFoilMask({layout:"unknown"},"holo"),"none");
+  for (const era of ["classic","ex","dp","hgss","modern","modern-trainer","e-reader","full"]) for (const finish of ["holo","reverse"]) {
+    const svg=readFileSync(`public/assets/inspection/${era}-${finish}-mask.svg`,"utf8");
+    assert.match(svg,/viewBox="0 0 1 1"/);assert.doesNotMatch(svg,/#(?:00f|0ff|[0-9a-f]{6})/i,"masks are black and white only");
+  }
+  const reverse=readFileSync("public/assets/inspection/modern-reverse-mask.svg","utf8"), holo=readFileSync("public/assets/inspection/modern-holo-mask.svg","utf8");
+  assert.ok(reverse.includes(holo.match(/d="(M[^"]+)"/)[1]), "reverse holo cuts out exactly the holo artwork window");
 });

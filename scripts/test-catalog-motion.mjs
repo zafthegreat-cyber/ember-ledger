@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { catalogTiltFromOrientation, createCatalogMotionController } from "../src/utils/catalogMotion.mjs";
+import { CATALOG_TILT_DEGREES, catalogTiltFromOrientation, createCatalogMotionController, followCatalogBaseline, smoothCatalogTilt } from "../src/utils/catalogMotion.mjs";
 
 function fixture({ coarse = true, reduced = false, permission, supported = true } = {}) {
   class TrackedTarget extends EventTarget {
@@ -17,18 +17,21 @@ function fixture({ coarse = true, reduced = false, permission, supported = true 
   if (supported) target.DeviceOrientationEvent = function DeviceOrientationEvent() {};
   if (permission) target.DeviceOrientationEvent.requestPermission = () => { permissionCalls++; return permission(); };
   const emit = (beta, gamma) => { const event = new Event("deviceorientation"); Object.assign(event, { beta, gamma }); target.dispatchEvent(event); };
-  const flush = () => { const pending = [...frames.values()]; frames.clear(); pending.forEach(fn => fn()); };
+  const flush = time => { const pending = [...frames.values()]; frames.clear(); pending.forEach(fn => fn(time)); };
   const changeMedia = (query, value) => { media[query].matches = value; media[query].dispatchEvent(new Event("change")); };
   return { target, page, frames, media, emit, flush, changeMedia, permissionCalls: () => permissionCalls, controller: createCatalogMotionController({ window: target, document: page }) };
 }
 
-test("phone tilt calibrates relative angles, stays within8degrees and maps both landscape orientations", () => {
+test("phone tilt calibrates relative angles, follows a soft curve up to 12 degrees and maps both landscape orientations", () => {
   const base = { beta: 45, gamma: 5 };
   assert.deepEqual(catalogTiltFromOrientation(base, base), { pitch: 0, yaw: 0, x: 0, y: 0 });
-  assert.deepEqual(catalogTiltFromOrientation({ beta: 73, gamma: 33 }, base), { pitch: -8, yaw: 8, x: 1, y: 1 });
-  assert.deepEqual(catalogTiltFromOrientation({ beta: 73, gamma: 5 }, base, 90), { pitch: 0, yaw: 8, x: 1, y: 0 });
-  assert.deepEqual(catalogTiltFromOrientation({ beta: 73, gamma: 5 }, base, 270), { pitch: 0, yaw: -8, x: -1, y: 0 });
-  assert.equal(catalogTiltFromOrientation({ beta: -179, gamma: 0 }, { beta: 179, gamma: 0 }).pitch, -.571);
+  assert.deepEqual(catalogTiltFromOrientation({ beta: 73, gamma: 33 }, base), { pitch: -10.624, yaw: 10.624, x: .885, y: .885 });
+  assert.deepEqual(catalogTiltFromOrientation({ beta: 73, gamma: 5 }, base, 90), { pitch: 0, yaw: 10.624, x: .885, y: 0 });
+  assert.deepEqual(catalogTiltFromOrientation({ beta: 73, gamma: 5 }, base, 270), { pitch: 0, yaw: -10.624, x: -.885, y: 0 });
+  assert.equal(catalogTiltFromOrientation({ beta: -179, gamma: 0 }, { beta: 179, gamma: 0 }).pitch, -1.196);
+  assert.equal(CATALOG_TILT_DEGREES, 12);
+  assert.equal(catalogTiltFromOrientation({ beta: 45, gamma: 15 }, base).x, .462, "a gentle 10 degree wrist turn already moves the light almost halfway");
+  assert.ok(Math.abs(catalogTiltFromOrientation({ beta: 45, gamma: 185 }, base).yaw) <= 12);
   for (const bad of [null, undefined, NaN, Infinity, "5"]) assert.equal(catalogTiltFromOrientation({ beta: bad, gamma: 0 }, base), null);
 });
 
@@ -39,7 +42,7 @@ test("many item consumers share one sensor listener and one queued frame, delive
   f.emit(40, 0); f.flush(); assert.deepEqual(poses.at(-1), { pitch: 0, yaw: 0, x: 0, y: 0 });
   f.emit(40, 14); f.emit(68, 28); f.emit(null, null);
   assert.equal(f.frames.size, 1); f.flush();
-  assert.deepEqual(poses.at(-1), { pitch: -8, yaw: 8, x: 1, y: 1 });
+  assert.deepEqual(poses.at(-1), { pitch: -10.624, yaw: 10.624, x: .885, y: .885 });
   cleanups.slice(0, 149).forEach(fn => fn()); assert.equal(f.target.count("deviceorientation"), 1);
   f.emit(50, 20); cleanups[149]();
   assert.equal(f.target.count("deviceorientation"), 0); assert.equal(f.frames.size, 0);
@@ -48,13 +51,13 @@ test("many item consumers share one sensor listener and one queued frame, delive
 
 test("hidden pages and screen orientation changes reset the baseline and do not jump on return", () => {
   const f = fixture(), poses = []; const cleanup = f.controller.subscribeTilt(pose => poses.push(pose));
-  f.emit(40, 0); f.flush(); f.emit(40, 28); f.flush(); assert.equal(poses.at(-1).yaw, 8);
+  f.emit(40, 0); f.flush(); f.emit(40, 28); f.flush(); assert.equal(poses.at(-1).yaw, 10.624);
   f.page.hidden = true; f.page.dispatchEvent(new Event("visibilitychange"));
   assert.equal(f.target.count("deviceorientation"), 0); assert.equal(f.controller.getState().status, "paused"); assert.equal(poses.at(-1).yaw, 0);
   f.page.hidden = false; f.page.dispatchEvent(new Event("visibilitychange"));
   f.emit(95, -20); f.flush(); assert.equal(poses.at(-1).yaw, 0);
   f.target.screen.orientation.angle = 90; f.target.screen.orientation.dispatchEvent(new Event("change"));
-  f.emit(70, 0); f.flush(); f.emit(98, 0); f.flush(); assert.equal(poses.at(-1).yaw, 8);
+  f.emit(70, 0); f.flush(); f.emit(98, 0); f.flush(); assert.equal(poses.at(-1).yaw, 10.624);
   cleanup();
 });
 
@@ -100,4 +103,30 @@ test("unsupported desktops, absent sensor APIs, reduced-motion preference and re
   const f = fixture({ permission: async () => { throw new Error("Denied"); } });
   const cleanup = f.controller.subscribeTilt(() => {}); await f.controller.requestPermission();
   assert.equal(f.controller.getState().status, "denied"); assert.equal(f.target.count("deviceorientation"), 0); cleanup();
+});
+
+test("turning far past the comfortable range re-centres instead of pinning the light to one edge", () => {
+  const base = { beta: 45, gamma: 5 };
+  assert.equal(followCatalogBaseline({ beta: 60, gamma: 30 }, base), base, "within 40 degrees the baseline stays put");
+  assert.deepEqual(followCatalogBaseline({ beta: 45, gamma: 65 }, base), { beta: 45, gamma: 25 });
+  assert.deepEqual(followCatalogBaseline({ beta: -10, gamma: 5 }, base), { beta: 30, gamma: 5 });
+  const f = fixture(), poses = []; const cleanup = f.controller.subscribeTilt(pose => poses.push(pose));
+  f.emit(45, 5); f.flush(); f.emit(45, 65); f.flush(); assert.equal(poses.at(-1).x, .964);
+  f.emit(45, 25); f.flush(); assert.equal(poses.at(-1).x, 0, "coming back part way is the new centre");
+  cleanup();
+});
+
+test("sensor readings are smoothed over a few frames, then frames stop while the phone is still", () => {
+  const step = smoothCatalogTilt({ x: 0, y: 0 }, { x: .8, y: -.4 }, 16);
+  assert.ok(step.x > 0 && step.x < .3 && step.y < 0 && step.y > -.15 && !step.settled);
+  assert.deepEqual(smoothCatalogTilt({ x: 0, y: 0 }, { x: .8, y: -.4 }), { pitch: 4.8, yaw: 9.6, x: .8, y: -.4, settled: true }, "without frame times it lands at once");
+  assert.ok(smoothCatalogTilt({ x: 0, y: 0 }, { x: .8, y: 0 }, 5000).x <= .8, "a long pause never overshoots");
+  const f = fixture(), poses = []; const cleanup = f.controller.subscribeTilt(pose => poses.push(pose));
+  f.emit(45, 5); f.flush(0); f.emit(45, 33);
+  let time = 1000, previous = 0, frames = 0;
+  while (f.frames.size && frames < 200) { f.flush(time += 16); frames++; const x = poses.at(-1).x; assert.ok(x >= previous, "the light only moves toward the reading"); previous = x; }
+  assert.equal(poses.at(-1).x, .885); assert.ok(frames > 3 && frames < 60, `settles in a fraction of a second (${frames} frames)`);
+  assert.equal(f.frames.size, 0, "no frames run once the light has caught up");
+  f.emit(45, 33); assert.equal(f.frames.size, 1); f.flush(time += 16); assert.equal(f.frames.size, 0, "an unchanged reading settles in one frame");
+  cleanup();
 });
