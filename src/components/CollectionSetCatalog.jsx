@@ -17,6 +17,7 @@ import "./collection-set-catalog.css";
 
 const EMPTY = Object.freeze([]);
 const ProductInspectViewer = lazy(() => import("./ProductInspectViewer.jsx"));
+const BinderPlaceholderSheet = lazy(() => import("./BinderPlaceholderSheet.jsx"));
 const quantityLabel = entry => entry.ownedQuantity === null ? "Quantity needs review" : `Qty ${entry.ownedQuantity}`;
 
 function savedCopySummary(record) {
@@ -38,6 +39,7 @@ export default function CollectionSetCatalog({ row, onAddItem, onAddCatalogItem,
   const setLimit = value => update({limit:typeof value === "function" ? value(limit) : value});
   const [selectedKey, setSelectedKey] = useState("");
   const [matchRecord, setMatchRecord] = useState(null);
+  const [placeholdersOpen, setPlaceholdersOpen] = useState(false);
   useLayoutEffect(() => {
     if (!viewState?.returnPosition) return;
     const position = viewState.returnPosition;
@@ -67,11 +69,13 @@ export default function CollectionSetCatalog({ row, onAddItem, onAddCatalogItem,
   const visibleEntries = filtered.slice(0, limit);
   const hasFilters = Boolean(query.trim()) || kind !== "all" || ownership !== "all" || finish !== "all";
   const savedOnly = entries.filter(entry => entry.savedOnly).length;
+  const hasChecklistCards = entries.some(entry => entry.kind === "card" && !entry.savedOnly);
   function retry() { setRemote({ status: "loading", products: EMPTY }); setAttempt(value => value + 1); }
   function reset() { update({query:"",kind:"all",ownership:"all",finish:"all",sort:"number",limit:24}); }
 
   return <section className="set-catalog" aria-label={`${row.name} catalog`}>
-    <PhoneMotionControl compact /><div className="set-catalog-heading"><h3>Catalog</h3><QuietButton onClick={() => onAddItem?.(row)}>Add missing item</QuietButton></div>
+    <PhoneMotionControl compact /><div className="set-catalog-heading"><h3>Catalog</h3><div className="set-catalog-heading-actions">{hasChecklistCards ? <QuietButton onClick={() => setPlaceholdersOpen(true)}>Print placeholders</QuietButton> : null}<QuietButton onClick={() => onAddItem?.(row)}>Add missing item</QuietButton></div></div>
+    {placeholdersOpen ? <Suspense fallback={<p className="set-catalog-notice" role="status">Opening placeholders…</p>}><BinderPlaceholderSheet entries={entries} setName={row.name} onClose={() => setPlaceholdersOpen(false)} /></Suspense> : null}
     <div className="set-catalog-toolbar"><SearchField label="Search this set" placeholder="Search by name or card number" value={query} onChange={value => { setQuery(value); setLimit(24); }} /><div className="set-catalog-controls"><div className="set-catalog-kinds" role="group" aria-label="Product type">{[["all", "All"], ["card", "Cards"], ["sealed", "Sealed"]].map(([value, label]) => <button type="button" key={value} aria-pressed={kind === value} onClick={() => { setKind(value); setLimit(24); }}>{label}</button>)}</div><button type="button" className="set-catalog-owned-toggle" aria-label="Owned only" aria-pressed={ownedOnly} onClick={() => { update({ownership:ownedOnly ? "all" : "owned",limit:24}); }}><span aria-hidden="true">{ownedOnly ? "✓" : "○"}</span> Owned only</button><button type="button" className="set-catalog-owned-toggle" aria-pressed={ownership === "missing"} onClick={() => update({ownership:ownership === "missing" ? "all" : "missing",limit:24})}>Missing from collection</button></div><div className="set-catalog-selects"><label>Sort catalog<select value={sort} onChange={event => update({sort:event.target.value})}><option value="number">Card number</option><option value="name">Name</option><option value="rarity">Rarity</option></select></label>{finishes.length ? <label>Finish<select value={finish} onChange={event => update({finish:event.target.value,limit:24})}><option value="all">All known finishes</option>{finishes.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label> : null}</div></div>
     {remote.status === "loading" ? <p className="set-catalog-notice" role="status">Loading catalog entries. Your saved items remain available below.</p> : null}
     {remote.status === "error" ? <div className="set-catalog-notice" role="alert"><p>{remote.message} If you are offline, reconnect and try again. Your saved records are unchanged.</p><QuietButton onClick={retry}>Retry catalog</QuietButton></div> : null}

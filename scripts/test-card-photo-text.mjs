@@ -118,3 +118,16 @@ test("a number found only elsewhere on the card is a guess, not a certain read (
   const read = parseCardPhotoText({ nameText: "Charizard ex", numberText: "125/197" });
   assert.equal(read.certainty, "name-and-number");
 });
+
+test("a chosen photo whose card the straight-on finder misses is looked at with the camera's finder (Nov 28 2026)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { CARD_PHOTO_READER } = await import("../src/utils/cardPhotoReader.mjs");
+  const reader = readFileSync(new URL("../src/utils/cardPhotoReader.mjs", import.meta.url), "utf8").replace(/\s+/g, " ");
+  const has = (piece, why) => assert.ok(reader.includes(piece), `${why}: missing "${piece}"`);
+  // Owner's photos of one card lying on a mat, turned 2 to 21 degrees, often sideways.
+  assert.equal(CARD_PHOTO_READER.photoMaxTilt, 20);
+  has("const lying = framed || jam || found ? null : findCardInView(grey, thumb.width, thumbHeight, { maxTilt: CARD_PHOTO_READER.photoMaxTilt });", "only when the straight-on finder found nothing");
+  has("const cut = captureRect({ padded: whole, frame: whole, card: view });", "cut with the camera's own margin and slant");
+  has("const sideways = Boolean(found?.sideways || lying?.sideways);", "a card found lying sideways is read both ways up");
+  has("const upright = uprightCard(source, card, turn, S.uprightMaxSide);", "the strips are cut from the straightened card");
+});

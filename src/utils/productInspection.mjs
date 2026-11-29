@@ -1,4 +1,4 @@
-import { cardSurfaceProfile } from "./cardSurface.mjs";
+import { cardFoilFinish, cardSurfaceProfile } from "./cardSurface.mjs";
 import { nonCardProduct, inspectionCardBack } from "./cardBacks.mjs";
 
 
@@ -106,8 +106,9 @@ export function productInspectionProfile(product = {}, artwork = null) {
   const shape = sealed ? loosePack ? "pack" : "box" : card ? "card" : "photo";
   const explicit = [product.finish, product.priceSubtype, product.cardVariant, product.variant, product.printing].map(normalize).filter(Boolean);
   const rarity = normalize(product.rarity);
-  const finish = explicit.find(value => /reverse|non holo|nonholo|non foil|nonfoil|regular|normal|holo|foil/.test(value)) || (/holo|foil/.test(rarity) ? rarity : "");
-  const initialFinish = /reverse/.test(finish) ? "reverse" : /non holo|nonholo|non foil|nonfoil|regular|normal/.test(finish) ? "regular" : /holo|foil/.test(finish) ? "holo" : "regular";
+  // The printing (Normal, Holofoil, Reverse Holofoil or a special pattern) picks the foil.
+  const foil = cardFoilFinish(product);
+  const initialFinish = foil.finish;
   // "Secret rare" alone also describes older artwork-window cards. It cannot
   // justify painting a full-card foil layer over their text and paper border.
   const fullArt = /full art|illustration|special art|hyper rare/.test([...explicit, rarity].join(" "));
@@ -117,7 +118,7 @@ export function productInspectionProfile(product = {}, artwork = null) {
     if (standard) namedFaces.back = standard;
   }
   return {
-    shape, initialFinish, knownFinish: Boolean(finish), fullArt,
+    shape, initialFinish, knownFinish: foil.known, fullArt,
     wrapperEligible: shape === "pack" && (artwork?.geometry === "wrapper" || (!artwork && Boolean(namedFaces.front && namedFaces.back))),
     cuboidEligible: !/\b(tin|chest|ball|blister|code card)\b/.test(identityText(product.productType) + " " + identityText(name)),
     surface: cardSurfaceProfile(product, { fullArt }),

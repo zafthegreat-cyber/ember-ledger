@@ -3,6 +3,7 @@ import { readLegacyCatalogIdentity, buildLegacyCatalogIdentityUpdate } from "./u
 import ProductPhotoLookup from "./components/ProductPhotoLookup.jsx";
 import { gradingDetails, gradedCertificateError } from "./utils/gradedCopies.mjs";
 import { cardScanSavedDetails } from "./utils/cardScanDetails.mjs";
+import { cardLanguageBadge, cardLanguagePrice, cardLanguagePriceRule, catalogLanguageFor, languageForCatalogCard, normalizeCardLanguage, rowsForCardLanguage, titleWithCardLanguage } from "./utils/cardLanguage.mjs";
 import { readLegacyGradingMetadata, reconcileLegacyGradingEdit } from "./utils/legacyGradingMetadata.mjs";
 import PasswordInput from "./features/auth/PasswordInput.jsx";
 import NotificationInbox from "./components/NotificationInbox.jsx";
@@ -138,6 +139,7 @@ import {
 } from "./data/tcgOperatingSystem";
 import { POKEMON_SETS } from "./data/pokemonSetCatalog";
 import { COLLECTIBLE_GAMES, getRecordGame } from "./utils/collectibleGames.mjs";
+import { CATALOG_GAME_AUTO, CATALOG_GAME_OTHERS, catalogGameName, catalogGameOptions, validCatalogGameChoice } from "./utils/catalogGames.mjs";
 import "./data/storeGroups";
 import { DEFAULT_STORE_STATE_CODE, STORE_DIRECTORY_STATES, STORE_DIRECTORY_STATE_CODES, detectStoreStateFromText, getStoreDirectoryState, normalizeStoreStateCode, storeStateShortName } from "./data/storeStates";
 import { MARKET_SOURCES, MARKET_STATUS, MARKET_STATUS_LABELS } from "./data/marketSources";
@@ -6250,6 +6252,11 @@ export default function App() {
   const [catalogWatchlistFilter, setCatalogWatchlistFilter] = useState("All");
   const [catalogHistoryFilter, setCatalogHistoryFilter] = useState("All");
   const [catalogSort, setCatalogSort] = useState("bestMatch");
+  // Nov 29 2026: the game the Market search reads ("auto": Pokémon first, then every other game),
+  // the games the catalog holds besides Pokémon, and the game the last first page was found in.
+  const [catalogGame, setCatalogGame] = useState(CATALOG_GAME_AUTO);
+  const [catalogAvailableGames, setCatalogAvailableGames] = useState([]);
+  const catalogSearchedGameRef = useRef("pokemon");
   const [catalogViewMode, setCatalogViewMode] = useState(() => {
     if (typeof localStorage === "undefined") return "grid";
     const saved = localStorage.getItem(CATALOG_VIEW_STORAGE_KEY);
@@ -11782,6 +11789,8 @@ export default function App() {
     const mode = options.mode || "general";
     const force = Boolean(options.forceSearch);
     const barcode = options.barcode ?? catalogBarcodeSearch;
+    // A search that found nothing in Pokémon and showed other games keeps reading them on its later pages.
+    const gameChoice = options.game ?? (page > 1 && catalogSearchedGameRef.current === CATALOG_GAME_OTHERS ? CATALOG_GAME_OTHERS : catalogGame);
     const productGroup = options.productGroup || (
       catalogKindFilter === "card" ? "Cards" :
       catalogKindFilter === "sealed" ? "Sealed" :
@@ -11910,6 +11919,7 @@ export default function App() {
         pageSize,
         force,
         signal: searchController?.signal,
+        game: gameChoice,
       });
     } catch (error) {
       if (requestId !== supabaseCatalogRequestId.current) return;
@@ -11981,11 +11991,17 @@ export default function App() {
     }
     if (requestId !== supabaseCatalogRequestId.current) return;
 
+    const searchedGame = result.searchedGame || "pokemon";
+    const pokemonResults = searchedGame === "pokemon";
+    if (page === 1) catalogSearchedGameRef.current = searchedGame;
     const importedProducts = (result.rows || []).map(mapCatalog);
     const seedProductsForSearch = await localSeedPromise;
-    const localSeedMatches = page === 1 ? getLocalCatalogSeedMatches(cleanedSearch || barcode, pageSize, seedProductsForSearch) : [];
+    // The bundled seed is Pokémon only: it joins Pokémon results, never another game's.
+    const localSeedMatches = page === 1 && pokemonResults ? getLocalCatalogSeedMatches(cleanedSearch || barcode, pageSize, seedProductsForSearch) : [];
+    // Another game's results are matched to the words searched ("lorcana scar 1/204" searched "scar 1/204").
+    const matchQuery = pokemonResults ? cleanedSearch || barcode : String(result.searchedQuery || "").trim() || barcode;
     const combinedProducts = mergeCatalogProductLists(importedProducts, localSeedMatches)
-      .filter((product) => catalogCardQueryMatchesRow(cleanedSearch || barcode, product))
+      .filter((product) => catalogCardQueryMatchesRow(matchQuery, product))
       .slice(0, pageSize);
     setCatalogPagedResultIds(combinedProducts.map((product) => String(product.id)));
     setCatalogProducts((current) => {
@@ -11996,17 +12012,20 @@ export default function App() {
     const from = (page - 1) * pageSize;
     const totalCount = result.count === null || result.count === undefined
       ? null : Math.max(Number(result.count) || 0, from + combinedProducts.length);
-    const coverageWarning = await buildCatalogSealedCoverageWarning({
+    const coverageWarning = pokemonResults ? await buildCatalogSealedCoverageWarning({
       query: cleanedSearch || searchTerm,
       productGroup,
       products: combinedProducts,
       totalCount,
       result,
-    });
+    }) : null;
     const visibleMatchCount = combinedProducts.length;
     const loadedEnd = totalCount === null ? from + visibleMatchCount : Math.min(from + visibleMatchCount, totalCount);
     const missText = result.exactMiss ? " No exact barcode match found." : "";
     const fallbackText = result.usedFallback ? " Search is using the safe compatibility view for this beta build." : "";
+    const gameText = searchedGame === CATALOG_GAME_OTHERS && gameChoice !== CATALOG_GAME_OTHERS
+      ? " Nothing in Pokémon matched, so other games are shown."
+      : !pokemonResults && catalogGameName(searchedGame) ? ` Showing ${catalogGameName(searchedGame)}.` : "";
     setSupabaseCatalogStatus({
       loading: false,
       loadedCount: visibleMatchCount,
@@ -12015,7 +12034,7 @@ export default function App() {
       totalCount,
       hasMore: Boolean(result.hasMore),
       message: visibleMatchCount
-        ? `Showing ${from + 1}-${loadedEnd} of ${totalCount ?? "many"} catalog matches.${result.exactCount ? ` ${result.exactCount} exact match${result.exactCount === 1 ? "" : "es"} prioritized.` : ""}${missText}${fallbackText}`
+        ? `Showing ${from + 1}-${loadedEnd} of ${totalCount ?? "many"} catalog matches.${gameText}${result.exactCount ? ` ${result.exactCount} exact match${result.exactCount === 1 ? "" : "es"} prioritized.` : ""}${missText}${fallbackText}`
         : `No matching products found. Try a different name, set, barcode, or product type.${missText}${fallbackText}`,
       error: "",
       exactMatchCount: result.exactCount || 0,
@@ -12121,7 +12140,17 @@ export default function App() {
       }).then(() => scrollToResultsTop(catalogResultsRef));
     }, 200);
     return () => window.clearTimeout(timer);
-  }, [activeTab, tideTradrSubTab, catalogSearchHasRun, catalogKindFilter, catalogTypeFilter, catalogSetFilter, catalogDataFilter, catalogRarityFilter, catalogSort, catalogPageSize, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun]);
+  }, [activeTab, tideTradrSubTab, catalogSearchHasRun, catalogKindFilter, catalogTypeFilter, catalogSetFilter, catalogDataFilter, catalogRarityFilter, catalogSort, catalogPageSize, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun, catalogGame]);
+
+  // Nov 29 2026: the games the catalog holds besides Pokémon (read once, when the Market opens).
+  useEffect(() => {
+    if (activeTab !== "market" || !isSupabaseConfigured || !supabase || catalogAvailableGames.length) return undefined;
+    let live = true;
+    import("./services/gameCatalog.mjs")
+      .then(({ gamesWithSets, readGameSets }) => readGameSets(supabase).then((rows) => { if (live) setCatalogAvailableGames(gamesWithSets(rows)); }))
+      .catch(() => {});
+    return () => { live = false; };
+  }, [activeTab, catalogAvailableGames.length]);
 
   useEffect(() => {
     if (activeFlowModal?.type !== "multiDestinationAdd") return undefined;
@@ -15659,6 +15688,9 @@ export default function App() {
   );
   const storeSeedWarmNeeded = Boolean(
     activeTab === "scout" ||
+    // The restock map on Find > Restocks shows the state's stores (Nov 27 2026: it showed
+    // only five hand-typed stores, at guessed spots, unless Scout had been opened first).
+    (activeTab === "flipScout" && flipScoutView === "restocks") ||
     (activeTab === "adminReview" && adminHeavyDataVisible) ||
     (activeTab === "dashboard" && scoutSubTabTarget?.tab === "stores")
   );
@@ -19115,7 +19147,7 @@ export default function App() {
         notes: "Added from a barcode batch scan.",
         sourceType: "TideTradr",
         conditionName: "Near Mint",
-        language: "English",
+        language: normalizeCardLanguage(product.language),
         createdAt: now,
       };
       return destination === "forge"
@@ -19157,13 +19189,19 @@ export default function App() {
     const name = String(row?.cardName || "").trim();
     const number = String(row?.cardNumber || "").trim();
     const query = `${name} ${number}`;
+    // Nov 27 2026 (non-English cards): the row's language picks the catalog looked in. English,
+    // French, German, Italian, Spanish and Portuguese copies are the English card; Japanese,
+    // Korean and Traditional Chinese copies the Japanese card. Simplified Chinese cards are
+    // not in the catalog.
+    const language = catalogLanguageFor(row?.language);
+    if (!language) return { card: null, others: 0 };
     // Nov 27 2026: one quick lookup of the exact number first. The catalog finds it by its
     // card-number index (about 30 ms on the live catalog); the search below scans for the
     // number in any spelling and took 1.6 s, an error for anyone not signed in. The same
     // rows serve the name-and-number match here and the number-alone match further down.
     let numbered = null;
     if (number && isSupabaseConfigured && supabase) {
-      try { numbered = await fetchCardsByNumberOnDemand({ supabase, number }); } catch { numbered = null; }
+      try { numbered = await fetchCardsByNumberOnDemand({ supabase, number, language }); } catch { numbered = null; }
     }
     if (name && number && getCatalogCollectorQuery(query)) {
       if (numbered?.rows?.length) {
@@ -19173,23 +19211,40 @@ export default function App() {
       let candidates = [];
       if (isSupabaseConfigured && supabase) {
         try {
-          const result = await searchPokemonCatalogOnDemand({ supabase, query, mode: "general", page: 1, pageSize: 24, force: true });
+          const result = await searchPokemonCatalogOnDemand({ supabase, query, mode: "general", page: 1, pageSize: 24, force: true, language });
           candidates = (result.rows || []).map(mapCatalog);
         } catch {
           candidates = [];
         }
       }
-      if (!candidates.length) candidates = getBestCatalogMatches(query, catalogProducts).map((match) => match.item);
+      if (!candidates.length) candidates = rowsForCardLanguage(getBestCatalogMatches(query, catalogProducts).map((match) => match.item), language);
       const exact = pickScannedCard({ name, number, setName: row.setName }, candidates);
       if (exact.card) return exact;
     }
     // Nov 27 2026: the number was read but no card has that name and number. The number alone
     // belongs to very few cards, so it is looked up before the clues that need the name.
     const byNumber = await matchScannedCardByNumber(row, name, number, numbered);
-    // The number and the letters of the name point at the same card: nothing fits better.
-    if (byNumber.card && byNumber.nameAgrees) return byNumber;
+    // The number and the letters of the name point at the same card: nothing fits better. So do
+    // the number and the set code printed beside it (a Japanese card).
+    if (byNumber.card && (byNumber.nameAgrees || byNumber.bySetCode)) return byNumber;
     const byClues = await matchScannedCardByClues(row, name, number);
-    return settleScanMatch(byNumber, byClues);
+    const settled = settleScanMatch(byNumber, byClues);
+    // Nov 27 2026: no card, the number was read in full and nothing said the card's language
+    // (a Japanese card whose set code was not read): the Japanese cards with that number are
+    // offered too, named with their language. A card is never filed this way.
+    if (!settled.card && language === "English" && !row.languageSource && number.includes("/") && isSupabaseConfigured && supabase) {
+      try {
+        const japanese = (await fetchCardsByNumberOnDemand({ supabase, number, language: "Japanese", limit: 4 }))?.rows || [];
+        const offered = japanese.map(mapCatalog).slice(0, 2);
+        if (offered.length) {
+          const choices = Array.isArray(settled.choices) ? settled.choices.slice(0, 2) : [];
+          return { ...settled, choices: [...choices, ...offered], choicesBy: choices.length ? settled.choicesBy || "either" : "number" };
+        }
+      } catch {
+        // the English result stands
+      }
+    }
+    return settled;
   }
 
   // The card for a number that was read in full when the name was not (a trainer card,
@@ -19198,16 +19253,22 @@ export default function App() {
   // numbered: the rows already fetched for this number, when the caller has them.
   async function matchScannedCardByNumber(row, name, number, numbered = null) {
     const none = { card: null, others: 0 };
-    if (!number || !isSupabaseConfigured || !supabase) return none;
+    const language = catalogLanguageFor(row?.language);
+    if (!number || !language || !isSupabaseConfigured || !supabase) return none;
     try {
       const [{ rows, facts }, { cardFactsFromDetails, pickCardByNumber }] = await Promise.all([
-        numbered || fetchCardsByNumberOnDemand({ supabase, number }),
+        numbered || fetchCardsByNumberOnDemand({ supabase, number, language }),
         import("./utils/cardClueMatch.mjs"),
       ]);
       if (!rows?.length) return none;
       const factsById = new Map((facts || []).map((detail) => [String(detail.catalog_product_id), cardFactsFromDetails(detail)]));
       const typedSet = String(row.setName || "").trim().toLowerCase();
       const cards = rows.map(mapCatalog).filter((card) => !typedSet || String(card.setName || card.expansion || "").toLowerCase().includes(typedSet));
+      // Nov 27 2026 (non-English cards): a Japanese card's name cannot be read here, but the set
+      // code printed beside its number was ("SV2a 025/165"). Code and number name one card.
+      const printedSet = String(row.scanSetCode || "").toLowerCase();
+      const inPrintedSet = printedSet ? cards.filter((card) => String(card.setCode || "").toLowerCase() === printedSet) : [];
+      if (inPrintedSet.length === 1) return { card: inPrintedSet[0], others: 0, byNumber: true, nameAgrees: false, bySetCode: true, choices: [], choicesBy: "number" };
       const picked = pickCardByNumber({ name, number, clues: row.scanClues || {}, text: row.scanText || "" }, cards, factsById);
       // A pick resting on one kind of clue alone is offered as a choice, not filed.
       if (picked.card && !picked.sure) return { card: null, others: 0, choices: [picked.card], choicesBy: "number" };
@@ -19225,12 +19286,13 @@ export default function App() {
   async function matchScannedCardByClues(row, name, number) {
     const clues = row?.scanClues;
     const none = { card: null, others: 0 };
-    if (!clues || typeof clues !== "object" || !isSupabaseConfigured || !supabase) return none;
+    const language = catalogLanguageFor(row?.language);
+    if (!clues || typeof clues !== "object" || !language || !isSupabaseConfigured || !supabase) return none;
     // Which rows to fetch and what to make of them is in matchScanRowByClues (tested on its own).
     try {
       const { matchScanRowByClues } = await import("./utils/cardClueMatch.mjs");
       return await matchScanRowByClues({ ...row, cardName: name, cardNumber: number }, {
-        fetchCards: (lookup) => fetchCardsForCluesOnDemand({ supabase, ...lookup }),
+        fetchCards: (lookup) => fetchCardsForCluesOnDemand({ supabase, ...lookup, language }),
         mapCard: mapCatalog,
       });
     } catch {
@@ -19260,7 +19322,7 @@ export default function App() {
           ? activeForgeWorkspace
           : workspaces.find((candidate) => String(candidate.id) === String(defaultWorkspaceIdForDestination("vault"))) || activeWorkspace;
         if (!workspace?.id || !canEditWorkspaceId(workspace.id)) { unsure.set(row.id, "You can't add to this workspace."); continue; }
-        const product = row.matchedProduct && row.matchedFor === `${row.cardName}|${row.cardNumber}` ? row.matchedProduct : await findVerifiedCardForScanRow(row);
+        const product = row.matchedProduct && row.matchedFor === `${row.cardName}|${row.cardNumber}` && normalizeCardLanguage(row.matchedLanguage) === normalizeCardLanguage(row.language) ? row.matchedProduct : await findVerifiedCardForScanRow(row);
         if (!product) { unsure.set(row.id, row.cardNumber ? "Review this one: more than one card or no card matched." : "Review this one: add the card number to match it."); continue; }
         const known = buildCatalogAutofillDetails(product);
         const marketInfo = getTideTradrMarketInfo(product);
@@ -19271,6 +19333,9 @@ export default function App() {
         // Nov 27 2026: the condition, printing and grade picked on the row. The printing also goes in
         // "printing" (the column the server keeps) and grading in the notes line the app reads back.
         const details = cardScanSavedDetails(row, scanNotes);
+        // Nov 27 2026: a French copy is filed under the English card with its own language, and
+        // shows the English card's price; a Korean copy shows no price (cardLanguagePriceRule).
+        const copyLanguage = languageForCatalogCard(row.language, product.language);
         const shared = {
           name: catalogTitle(product),
           category: "Pokemon",
@@ -19283,7 +19348,7 @@ export default function App() {
           itemImage: known.itemImage || "",
           itemImageSource: product.imageSource || getDefaultImageSource(product),
           itemImageStatus: product.imageStatus || getDefaultImageStatus(product),
-          marketPrice: blankToNull(marketInfo.currentMarketValue || product.marketPrice || product.midPrice),
+          marketPrice: cardLanguagePriceRule(copyLanguage).source === "none" ? null : blankToNull(marketInfo.currentMarketValue || product.marketPrice || product.midPrice),
           setCode: known.setCode || "",
           setName: known.setName || product.setName || row.setName || "",
           expansion: known.setName || product.setName || row.setName || "",
@@ -19291,7 +19356,7 @@ export default function App() {
           notes: scanNotes,
           sourceType: "TideTradr",
           ...details,
-          language: "English",
+          language: copyLanguage,
           createdAt: now,
         };
         const certificateProblem = details.graded && details.certificationNumber && copies > 1
@@ -20116,15 +20181,20 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
       let choices = [];
       let choicesBy = "";
       try { ({ card: product, others, byClues = false, byNumber = false, nameAgrees = false, choices = [], choicesBy = "" } = await matchScannedCardRow(row)); } catch { product = null; }
-      const marketValue = product ? Number(getTideTradrMarketInfo(product).currentMarketValue || product.marketPrice || product.midPrice || 0) : 0;
-      const labelOf = (card) => [catalogTitle(card), card.setName || card.expansion, card.cardNumber].filter(Boolean).join(" · ");
-      const valueOf = (card) => { const value = Number(getTideTradrMarketInfo(card).currentMarketValue || card.marketPrice || card.midPrice || 0); return Number.isFinite(value) && value > 0 ? value : 0; };
+      // Nov 27 2026 (non-English cards): a card in another language is named so ("· Japanese"),
+      // and the price is the one the copy's language shows (none for a Korean copy).
+      const copyLanguage = (card) => languageForCatalogCard(row.language, card?.language);
+      const marketValue = product ? cardLanguagePrice(copyLanguage(product), Number(getTideTradrMarketInfo(product).currentMarketValue || product.marketPrice || product.midPrice || 0)) : 0;
+      const labelOf = (card) => [catalogTitle(card), card.setName || card.expansion, card.cardNumber, cardLanguageBadge(card.language)].filter(Boolean).join(" · ");
+      const valueOf = (card) => { const value = cardLanguagePrice(copyLanguage(card), Number(getTideTradrMarketInfo(card).currentMarketValue || card.marketPrice || card.midPrice || 0)); return Number.isFinite(value) && value > 0 ? value : 0; };
+      const matchedLanguage = normalizeCardLanguage(row.language);
       const patch = product
-        ? { matchedProduct: product, matchState: "matched", matchedBy: byClues ? "clues" : byNumber && !nameAgrees ? "numberOnly" : "number", matchedChoices: [], matchedOthers: others || 0, matchedLabel: labelOf(product), matchedValue: Number.isFinite(marketValue) && marketValue > 0 ? marketValue : 0, matchedFor: `${row.cardName}|${row.cardNumber}` }
-        : { matchedProduct: null, matchState: "review", matchedBy: "", matchedChoicesBy: choicesBy === "number" || choicesBy === "either" ? choicesBy : "", matchedChoices: (choices || []).slice(0, 4).map((card) => ({ product: card, label: labelOf(card), name: cardNameForChoice(catalogTitle(card)), short: [card.setName || card.expansion, card.cardNumber].filter(Boolean).join(" · "), value: valueOf(card) })), matchedLabel: "", matchedValue: 0, matchedFor: `${row.cardName}|${row.cardNumber}` };
+        ? { matchedProduct: product, matchState: "matched", matchedBy: byClues ? "clues" : byNumber && !nameAgrees ? "numberOnly" : "number", matchedChoices: [], matchedOthers: others || 0, matchedLabel: labelOf(product), matchedValue: Number.isFinite(marketValue) && marketValue > 0 ? marketValue : 0, matchedFor: `${row.cardName}|${row.cardNumber}`, matchedLanguage }
+        : { matchedProduct: null, matchState: "review", matchedBy: "", matchedChoicesBy: choicesBy === "number" || choicesBy === "either" ? choicesBy : "", matchedChoices: (choices || []).slice(0, 4).map((card) => ({ product: card, label: labelOf(card), name: cardNameForChoice(catalogTitle(card)), short: [card.setName || card.expansion, card.cardNumber, cardLanguageBadge(card.language)].filter(Boolean).join(" · "), value: valueOf(card) })), matchedLabel: "", matchedValue: 0, matchedFor: `${row.cardName}|${row.cardNumber}`, matchedLanguage };
       setQuickAddWizard((current) => ({
         ...current,
-        cardScanRows: (current.cardScanRows || []).map((candidate) => (candidate.id === row.id && `${candidate.cardName}|${candidate.cardNumber}` === patch.matchedFor ? { ...candidate, ...patch } : candidate)),
+        // A row whose name, number or language changed while it was matched waits for its own match.
+        cardScanRows: (current.cardScanRows || []).map((candidate) => (candidate.id === row.id && `${candidate.cardName}|${candidate.cardNumber}` === patch.matchedFor && normalizeCardLanguage(candidate.language) === matchedLanguage ? { ...candidate, ...patch } : candidate)),
       }));
     }
   }
@@ -22575,6 +22645,10 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
     const now = new Date().toISOString();
     const selectedCatalog = catalogProducts.find((product) => String(product.id) === String(multiDestinationForm.catalogProductId));
     const selectedCatalogKnown = selectedCatalog ? buildCatalogAutofillDetails(selectedCatalog) : {};
+    // Nov 27 2026: the copy's language, picked on the save screen or the catalog item's own.
+    // A Korean or Chinese copy keeps only a price typed for it (none comes from the catalog).
+    const copyLanguage = normalizeCardLanguage(multiDestinationForm.language || selectedCatalog?.language);
+    const catalogPriceShown = cardLanguagePriceRule(copyLanguage).source !== "none";
     const successes = [];
     const failures = [];
     const pendingInventoryCreates = [];
@@ -22612,8 +22686,9 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
       itemImageLastUpdated: selectedCatalog?.imageLastUpdated || selectedCatalog?.lastUpdated || selectedCatalog?.updatedAt || selectedCatalog?.updated_at || "",
       itemImageNeedsReview: Boolean(selectedCatalog?.imageNeedsReview),
       // A107 (2026-11-01): a blank price stays blank instead of becoming $0.
-      marketPrice: blankToNull(multiDestinationForm.marketPrice || selectedCatalog?.marketPrice || selectedCatalog?.midPrice),
+      marketPrice: blankToNull(multiDestinationForm.marketPrice || (catalogPriceShown ? selectedCatalog?.marketPrice || selectedCatalog?.midPrice : "")),
       msrpPrice: blankToNull(multiDestinationForm.msrpPrice || selectedCatalog?.msrpPrice),
+      language: copyLanguage,
       setCode: selectedCatalogKnown.setCode || "",
       setName: multiDestinationForm.setName || selectedCatalogKnown.setName || multiDestinationForm.tidetradr.setName,
       expansion: multiDestinationForm.setName || selectedCatalogKnown.setName || multiDestinationForm.tidetradr.setName,
@@ -22634,6 +22709,8 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
         multiDestinationForm.receiptId ? `Linked to receipt ${multiDestinationForm.receiptId} from ${multiDestinationForm.receiptMerchant || "saved receipt"}.` : ""
       ),
       sourceType: selectedCatalog ? "TideTradr" : "Multi-destination add",
+      // Nov 29 2026: another game's catalog item is filed with its game (Collect's game filter, Sets, Sell).
+      ...(selectedCatalog?.tcgGame && selectedCatalog.tcgGame !== "pokemon" ? { tcgGame: selectedCatalog.tcgGame } : {}),
     };
 
     try {
@@ -22666,7 +22743,7 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
           receiptImage: shared.receiptImage,
           actionNotes: [multiDestinationForm.vault.notes, shared.notes].filter(Boolean).join(" "),
           conditionName: "Near Mint",
-          language: "English",
+          language: shared.language,
           createdAt: now,
         }, vaultWorkspace);
         pendingInventoryCreates.push({ record: vaultItem, successMessage: `Added to Vault (${vaultWorkspace?.name || "Workspace"})` });
@@ -22711,7 +22788,7 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
             shared.notes,
           ].filter(Boolean).join(" "),
           conditionName: multiDestinationForm.wishlist.desiredCondition || "Any",
-          language: "English",
+          language: shared.language,
           createdAt: now,
         }, wishlistWorkspace);
         pendingInventoryCreates.push({ record: wishlistItem, successMessage: `Added to Wishlist (${wishlistWorkspace?.name || "Workspace"})` });
@@ -22756,7 +22833,7 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
           receiptId: shared.receiptId,
           receiptImage: shared.receiptImage,
           conditionName: multiDestinationForm.forge.conditionName || "Near Mint",
-          language: "English",
+          language: shared.language,
           notes: [multiDestinationForm.forge.notes, shared.notes].filter(Boolean).join(" "),
           createdAt: now,
         }, forgeWorkspace);
@@ -23209,7 +23286,9 @@ function mapCatalog(row) {
     name,
     productName: catalogType === "card" ? "" : row.productName || row.product_name || name,
     cardName: catalogType === "card" ? row.cardName || row.card_name || name : row.cardName || row.card_name || "",
-    pokemonName: row.pokemonName || row.pokemon_name || (catalogType === "card" ? name : ""),
+    // Nov 29 2026: rows from catalog_search_all_games say their game; only a Pokémon card's name is a Pokémon's.
+    ...(row.game && typeof row.game === "string" ? { tcgGame: row.game } : {}),
+    pokemonName: row.pokemonName || row.pokemon_name || (catalogType === "card" && (!row.game || row.game === "pokemon") ? name : ""),
     category: row.category || "Pokemon",
     setName: officialExpansionName || row.setName || row.set_name || row.source_group_name || row.expansion || "",
     legacySetName: row.setName || row.set_name || "",
@@ -35045,6 +35124,11 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         marketSummary: selectedCatalogDetailExtra?.marketSummary || selectedCatalogDetailBaseProduct.marketSummary || null,
       }
     : null;
+  // Nov 29 2026: another game's item shows its game and leaves out Pokémon's card facts (HP, Stage, ...).
+  const selectedCatalogDetailGame = selectedCatalogDetailProduct ? selectedCatalogDetailProduct.tcgGame || getRecordGame(selectedCatalogDetailProduct) : "";
+  const selectedCatalogDetailOtherGame = selectedCatalogDetailGame && !["pokemon", "unspecified"].includes(selectedCatalogDetailGame)
+    ? catalogGameName(selectedCatalogDetailGame)
+    : "";
   const selectedCatalogDetailIsCard = isCatalogCardProduct(selectedCatalogDetailProduct);
   const selectedCatalogDetailIsCodeCard = isCatalogCodeCardProduct(selectedCatalogDetailProduct);
   const selectedCatalogDetailIsSealed = isCatalogSealedProduct(selectedCatalogDetailProduct) && !selectedCatalogDetailIsCard;
@@ -35456,6 +35540,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       variant: defaultVariant?.variantName || "",
       catalogProductId: product.id || "",
       catalogVariantId: defaultVariant?.id || "",
+      language: normalizeCardLanguage(product.language),
       upcSku,
       msrpPrice: known.msrpPrice || "",
       marketPrice: known.marketPrice || "",
@@ -36029,6 +36114,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     const productTypeLabels = [...new Set([
       productVisualLabel,
       productTypeLabel,
+      cardLanguageBadge(product.language),
     ].filter((label) => label && label !== "Unknown"))];
     const productMasterCard = buildMarketMasterCardFromCatalogProduct(product);
     const marketSourceLabel = productHasMarketPrice ? getCatalogMarketSourceLabel(product) : "Market data unavailable";
@@ -40350,10 +40436,15 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
   function listingFromSource(sourceType = "manual", source = {}) {
     const catalogProduct = sourceType === "catalog" ? source : catalogProducts.find((product) => String(product.id) === String(source.catalogProductId));
     const marketInfo = catalogProduct ? getTideTradrMarketInfo(catalogProduct) : {};
-    const title =
+    // Nov 27 2026 (non-English cards): a listing names the copy's language ("Pikachu Japanese"),
+    // and a Korean copy does not take the Japanese card's price.
+    const language = source.language || catalogProduct?.language;
+    const title = titleWithCardLanguage(
       sourceType === "catalog"
         ? catalogTitle(source)
-        : source.name || source.itemName || source.productName || source.title || "";
+        : source.name || source.itemName || source.productName || source.title || "",
+      language,
+    );
     return {
       ...BLANK_MARKETPLACE_FORM,
       title,
@@ -40364,7 +40455,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       condition: source.condition || source.sealedCondition || "Unknown",
       quantity: Number(source.quantity || 1),
       askingPrice: source.salePrice || source.plannedSalePrice || source.plannedSellingPrice || "",
-      tradeValue: source.marketPrice || marketInfo.currentMarketValue || "",
+      tradeValue: source.marketPrice || cardLanguagePrice(language, marketInfo.currentMarketValue) || "",
       // Public listing location must be chosen separately from private home/GPS settings.
       locationCity: "",
       locationState: "VA",
@@ -43165,6 +43256,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         collectorVisualTypeLabel,
         createQuickAddCardScanRow,
         appendQuickAddCardScanRows,
+        rematchCardScanRows: matchCardScanRows,
         undoQuickAddCardScan,
         saveAllCardScanRows,
         cardScanSaving,
@@ -47152,6 +47244,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     catalogSetFilter,
     catalogSetOptions,
     catalogSort,
+    catalogGame: validCatalogGameChoice(catalogGame, catalogAvailableGames),
+    catalogGameOptions: catalogGameOptions(catalogAvailableGames),
     catalogTitle,
     catalogTypeFilter,
     catalogTypeOptions,
@@ -47198,6 +47292,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     setCatalogSearchHasRun,
     setCatalogSetFilter,
     setCatalogSort,
+    setCatalogGame: (value) => setCatalogGame(validCatalogGameChoice(value, catalogAvailableGames)),
     setCatalogTypeFilter,
     setCatalogViewMode,
     setEmberAssistOpen,
@@ -50572,6 +50667,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         {!activeTabLocked && activeTab === "collectionWorkspace" && (
           <LazyToolBoundary label="Loading Collection...">
             <CollectionWorkspace
+              catalogClient={isSupabaseConfigured ? supabase : null}
               ownerSession={ownerSession}
               key={`${currentWorkspaceUserId}:${activeWorkspaceId}`}
               experiencePresentation={experiencePresentation}
@@ -50894,7 +50990,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
 
         {activeTab === "flipScout" && (
           <LazyToolBoundary label="Loading Deal Finder...">
-            <FlipScoutPage restockMap={flipScoutView === "restocks" ? { stores: getScoutQuickStores(), reports: scoutSnapshot.reports || [], isFollowed: isWatchedEmberStore, onOpenStore: (store) => openCommunityRestockReports({ storeId: store.id }), onReportAtStore: (store) => openScoutSubmitFlow({ source: "restock-map", store }), onFollowStore: (store) => favoriteSearchStore(store) } : null} experiencePresentation={experiencePresentation} initialScreen={flipScoutView} onViewChange={(view) => { prepareRouteNavigation(); setFlipScoutView(view); }} featureControls={ownerFeatureControls} onExit={() => { prepareRouteNavigation(); setActiveTab("dashboard"); }} onReportRestock={() => openScoutSubmitFlow({ source: "restocks-page" })} onOpenRestocks={() => { prepareRouteNavigation(); setScoutView("reports"); setScoutSubTabTarget({ tab: "reports", id: Date.now() }); setActiveTab("scout"); }} />
+            <FlipScoutPage restockMap={flipScoutView === "restocks" ? { stores: getScoutQuickStores(), reports: scoutSnapshot.reports || [], isFollowed: isWatchedEmberStore, onOpenStore: (store) => openCommunityRestockReports({ storeId: store.id }), onReportAtStore: (store) => openScoutSubmitFlow({ source: "restock-map", store }), onFollowStore: (store) => favoriteSearchStore(store), storesLoading: storeDirectorySeedStatus === "idle" || storeDirectorySeedStatus === "loading" } : null} experiencePresentation={experiencePresentation} initialScreen={flipScoutView} onViewChange={(view) => { prepareRouteNavigation(); setFlipScoutView(view); }} featureControls={ownerFeatureControls} onExit={() => { prepareRouteNavigation(); setActiveTab("dashboard"); }} onReportRestock={() => openScoutSubmitFlow({ source: "restocks-page" })} onOpenRestocks={() => { prepareRouteNavigation(); setScoutView("reports"); setScoutSubTabTarget({ tab: "reports", id: Date.now() }); setActiveTab("scout"); }} />
           </LazyToolBoundary>
         )}
 
@@ -51947,6 +52043,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                       </div>
                     ) : null}
 	                    <div className="catalog-detail-grid catalog-detail-core-grid">
+	                      {selectedCatalogDetailOtherGame ? <DetailItem label="Game" value={selectedCatalogDetailOtherGame} /> : null}
 	                      <DetailItem label="Product Type" value={catalogProductTypeLabel(selectedCatalogDetailProduct)} />
 	                      <DetailItem label="Set / Expansion" value={catalogExpansionName(selectedCatalogDetailProduct)} />
 	                      <DetailItem label="Market Price" value={hasCatalogMarketPrice(selectedCatalogDetailPricingProduct) ? money(selectedCatalogDetailMarketInfo?.currentMarketValue) : "Market data unavailable"} />
@@ -52131,6 +52228,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                       <DetailItem label="Card Name" value={catalogTitle(selectedCatalogDetailProduct)} />
                       <DetailItem label="Set" value={catalogExpansionName(selectedCatalogDetailProduct)} />
                       <DetailItem label="Series" value={selectedCatalogDetailProduct.expansionSeries || selectedCatalogDetailProduct.productLine} />
+                      {!selectedCatalogDetailOtherGame ? <>
                       <DetailItem label="Stage" value={catalogCardDetails(selectedCatalogDetailProduct).stage} />
                       <DetailItem label="Evolves From" value={catalogCardDetails(selectedCatalogDetailProduct).evolvesFrom} />
                       <DetailItem label="Type" value={(catalogCardDetails(selectedCatalogDetailProduct).types || []).join(", ")} />
@@ -52140,13 +52238,14 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                       <DetailItem label="Weakness" value={(catalogCardDetails(selectedCatalogDetailProduct).weaknesses || []).map((entry) => `${entry.type || ""} ${entry.value || ""}`.trim()).join(", ")} />
                       <DetailItem label="Resistance" value={(catalogCardDetails(selectedCatalogDetailProduct).resistances || []).map((entry) => `${entry.type || ""} ${entry.value || ""}`.trim()).join(", ")} />
                       <DetailItem label="Retreat Cost" value={(catalogCardDetails(selectedCatalogDetailProduct).retreatCost || []).join(", ")} />
+                      </> : null}
                       <DetailItem label="Card Number" value={catalogCardDetails(selectedCatalogDetailProduct).cardNumber || selectedCatalogDetailProduct.cardNumber} />
                       <DetailItem label="Printed Total" value={catalogCardDetails(selectedCatalogDetailProduct).printedTotal || selectedCatalogDetailProduct.printedTotal} />
                       <DetailItem label="Rarity" value={catalogCardDetails(selectedCatalogDetailProduct).rarity || selectedCatalogDetailProduct.rarity} />
                       <DetailItem label="Illustrator" value={catalogCardDetails(selectedCatalogDetailProduct).artist} />
-                      <DetailItem label="Regulation Mark" value={catalogCardDetails(selectedCatalogDetailProduct).regulationMark} />
+                      {!selectedCatalogDetailOtherGame ? <DetailItem label="Regulation Mark" value={catalogCardDetails(selectedCatalogDetailProduct).regulationMark} /> : null}
                       <DetailItem label="Flavor Text" value={catalogCardDetails(selectedCatalogDetailProduct).flavorText} />
-                      <DetailItem label="Pokedex #" value={(catalogCardDetails(selectedCatalogDetailProduct).nationalPokedexNumbers || []).join(", ")} />
+                      {!selectedCatalogDetailOtherGame ? <DetailItem label="Pokedex #" value={(catalogCardDetails(selectedCatalogDetailProduct).nationalPokedexNumbers || []).join(", ")} /> : null}
                       <DetailItem label="Variants" value={selectedCatalogDetailVariants.map((variant) => variant.variantName).join(", ")} />
                       <DetailItem label="Market Price" value={money(selectedCatalogDetailMarketInfo?.currentMarketValue)} />
                       <DetailItem label="Low / Mid / High" value={`${money(selectedCatalogDetailPricingProduct?.lowPrice)} / ${money(selectedCatalogDetailPricingProduct?.midPrice)} / ${money(selectedCatalogDetailPricingProduct?.highPrice)}`} />

@@ -10,6 +10,7 @@
     "test-app-shell-viewport.cjs",
     "test-backup-review-browser.cjs",
     "test-bot-tracking-browser.cjs",
+    "test-card-foil-browser.cjs",
     "test-code3-account-ops-browser.cjs",
     "test-code3-purchase-receiving-browser.cjs",
     "test-code3-stellar-preview-browser.cjs",

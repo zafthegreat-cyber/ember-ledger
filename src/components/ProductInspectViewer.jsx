@@ -3,11 +3,11 @@ import FaceArtwork from "./ProductFaceArtwork.jsx";
 import WrapperArtwork from "./WrapperArtwork.jsx";
 import PackagingHeader from "./PackagingHeader.jsx";
 import PhoneMotionControl from "./PhoneMotionControl.jsx";
-import { subscribeCatalogTilt } from "../utils/catalogMotion.mjs";
+import { getCatalogMotionState, subscribeCatalogMotionState, subscribeCatalogTilt } from "../utils/catalogMotion.mjs";
 import faces from "../data/productInspectionFaces.json";
 
 import { INSPECTION_FACE_NAMES, inspectionDrag, inspectionFace, inspectionGeometry, inspectionPose, productInspectionProfile, resolveInspectionArtwork, validInspectionQuad } from "../utils/productInspection.mjs";
-import { surfaceLighting } from "../utils/cardSurface.mjs";
+import { cardFoilMask, surfaceLighting } from "../utils/cardSurface.mjs";
 import { boxLighting, boxShadow } from "../utils/boxSurface.mjs";
 import { inspectionBoxViewport, inspectionDetailSize, inspectionGesture, inspectionLightFrame, inspectionTurn, inspectionTurnFrame } from "../utils/inspectionMotion.mjs";
 
@@ -17,7 +17,7 @@ function lightingStyle(yaw, pitch, light, shape) {
   if (shape === "box") return Object.fromEntries(Object.entries(boxLighting(yaw, pitch, light)).flatMap(([face, values]) => Object.entries(values).map(([name, value]) => [`--box-${face}-${name}`, name === "x" || name === "y" ? `${value}%` : value])));
   const reflection = surfaceLighting(yaw, pitch, light);
   const back = surfaceLighting(yaw + 180, -pitch, {x:100-light.x,y:light.y});
-  return { "--reflection-x": `${reflection.x}%`, "--reflection-y": `${reflection.y}%`, "--foil-power": reflection.strength, "--gloss-power": reflection.sheen, "--foil-shade": reflection.shade, "--foil-angle": `${reflection.angle}deg`, "--foil-shift": `${reflection.shift}%`, "--back-reflection-x":`${back.x}%`, "--back-reflection-y":`${back.y}%`, "--back-gloss-power":back.sheen };
+  return { "--reflection-x": `${reflection.x}%`, "--reflection-y": `${reflection.y}%`, "--foil-power": reflection.strength, "--gloss-power": reflection.sheen, "--foil-shade": reflection.shade, "--foil-angle": `${reflection.angle}deg`, "--foil-shift": `${reflection.shift}%`, "--foil-glint": reflection.glint, "--back-reflection-x":`${back.x}%`, "--back-reflection-y":`${back.y}%`, "--back-gloss-power":back.sheen };
 }
 
 function BoxMaterial({ face, enabled }) {
@@ -71,6 +71,9 @@ function Inspection({ profile, src, title, imageProduct, canExpand = true, onRet
   const [expanded, setExpanded] = useState(false);
   const [selectedPhoto, setSelectedPhoto] = useState("front");
   const [failedFaces, setFailedFaces] = useState([]);
+  const [onScreen, setOnScreen] = useState(true);
+  const [hovering, setHovering] = useState(false);
+  const [motionStatus, setMotionStatus] = useState(() => getCatalogMotionState().status);
   const isCard = profile.shape === "card";
   const intendedGeometry = inspectionGeometry(profile);
   const geometry = ["box","pack"].includes(intendedGeometry) && failedFaces.length ? "photo" : intendedGeometry;
@@ -126,16 +129,27 @@ function Inspection({ profile, src, title, imageProduct, canExpand = true, onRet
     if (frame.current === null) frame.current = requestAnimationFrame(paint);
   }, [paint]);
 
+  useEffect(() => subscribeCatalogMotionState(state => setMotionStatus(state.status)), []);
+
+  // Off screen, the tilt sensor stops (the app going to the background stops it too).
   useEffect(() => {
-    if (!tiltEnabled || expanded) { phonePose.current={yaw:0,pitch:0}; schedulePaint(); return; }
+    const element = stage.current;
+    if (!element || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(entries => setOnScreen(entries.some(entry => entry.isIntersecting)));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!tiltEnabled || expanded || !onScreen) { phonePose.current={yaw:0,pitch:0}; schedulePaint(); return; }
+    // Tilting turns the card; the fixed light then slides across the foil.
     return subscribeCatalogTilt(next => {
       if (drag.current) return;
       if (phonePose.current.yaw === next.yaw && phonePose.current.pitch === next.pitch) return;
       phonePose.current={yaw:next.yaw,pitch:next.pitch};
-      lightTarget.current={x:42+next.x*24,y:38+next.y*24};
       schedulePaint();
     });
-  }, [tiltEnabled,expanded,schedulePaint]);
+  }, [tiltEnabled,expanded,onScreen,schedulePaint]);
 
   useEffect(() => {
     if (geometry !== "photo") return;
@@ -236,6 +250,7 @@ function Inspection({ profile, src, title, imageProduct, canExpand = true, onRet
       const y = Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height));
       lightTarget.current = { x: x * 100, y: y * 100 };
       // Hover changes the light, not the chosen spin angle.
+      setHovering(true);
       schedulePaint();
     }
   }
@@ -249,12 +264,14 @@ function Inspection({ profile, src, title, imageProduct, canExpand = true, onRet
   function pointerLeave(event) {
     if (event.pointerType !== "mouse" || drag.current) return;
     lightTarget.current = { x: 42, y: 38 };
+    setHovering(false);
     schedulePaint();
   }
   function toggleInteraction() {
     drag.current = null;
     if (stage.current) stage.current.dataset.dragging = "false";
     setTiltEnabled(value => !value);
+    setHovering(false);
     lightTarget.current = { x: 42, y: 38 };
     light.current = { x: 42, y: 38 };
     move(0, 0, true);
@@ -267,14 +284,17 @@ function Inspection({ profile, src, title, imageProduct, canExpand = true, onRet
   }
 
   const shadow = boxShadow(initialYaw, initialPitch, profile.dimensions);
+  const cardFinish = isCard ? finish : "regular";
+  // What moves the foil light right now: phone tilt, the mouse, a drag (rest), or nothing.
+  const foilMotion = !tiltEnabled ? "still" : motionStatus === "active" && onScreen && !expanded ? "tilt" : hovering ? "pointer" : "rest";
   return <section className="product-inspect" aria-label={`${title} interactive preview`}>
     <PhoneMotionControl compact />
     <div className="product-inspect__topline"><span>{fullRotation ? "Swipe to turn" : "Drag to tilt"}</span><div className="product-inspect__tools">{canExpand ? <button type="button" onClick={() => setExpanded(true)}>Full screen</button> : null}<button type="button" aria-pressed={detail} onClick={()=>setDetail(value=>!value)}>{detail ? "Standard view" : "Closer view"}</button><button type="button" aria-pressed={!tiltEnabled} onClick={toggleInteraction}>{tiltEnabled ? "Still image" : "Enable tilt"}</button></div></div>
     <div ref={stage} className="product-inspect__stage" tabIndex={0} role="group" aria-label={`Rotate ${title}`} aria-describedby={`${id}-help`} data-interactive={tiltEnabled} data-detail={detail} data-shape={geometry} style={geometry === "box" ? {"--box-shadow-span":shadow.span,"--box-shadow-bottom":shadow.bottom} : undefined} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerLeave={pointerLeave} onPointerUp={stopDrag} onPointerCancel={stopDrag} onLostPointerCapture={stopDrag} onKeyDown={keyDown}>
       {geometry === "box" ? <span className="product-inspect__box-shadow" aria-hidden="true"/> : null}
-      <div ref={object} className="product-inspect__object" data-shape={geometry} style={{"--inspect-yaw":`${initialYaw}deg`,"--inspect-pitch":`${initialPitch}deg`,"--photo-aspect":galleryAspect || photoAspect,...lightingStyle(initialYaw, initialPitch, { x: 42, y: 38 }, geometry),"--foil-mask":profile.surface.layout === "unknown" ? "none" : `url('/assets/inspection/${profile.surface.layout}-${finish === "reverse" ? "reverse" : "holo"}-mask.svg')`,"--ink-mask":profile.inkMask ? `url('${profile.inkMask}')` : "none",...(profile.dimensions ? {"--box-height":profile.dimensions.height/profile.dimensions.width,"--box-depth":profile.dimensions.depth/profile.dimensions.width,"--surface-color":profile.surfaceColor} : {})}} data-has-back={Boolean(profile.faces.back)} data-finish={isCard ? finish : "regular"} data-foil-area={fullArt ? "full" : "artwork"} data-foil-layout={profile.surface.layout} data-foil-pattern={profile.surface.pattern} data-art-ready={artReady} data-back-ready={backReady} data-moving="false">
+      <div ref={object} className="product-inspect__object" data-shape={geometry} style={{"--inspect-yaw":`${initialYaw}deg`,"--inspect-pitch":`${initialPitch}deg`,"--photo-aspect":galleryAspect || photoAspect,...lightingStyle(initialYaw, initialPitch, { x: 42, y: 38 }, geometry),"--foil-mask":cardFoilMask(profile.surface, cardFinish),"--ink-mask":profile.inkMask ? `url('${profile.inkMask}')` : "none",...(profile.dimensions ? {"--box-height":profile.dimensions.height/profile.dimensions.width,"--box-depth":profile.dimensions.depth/profile.dimensions.width,"--surface-color":profile.surfaceColor} : {})}} data-has-back={Boolean(profile.faces.back)} data-finish={cardFinish} data-foil-motion={foilMotion}data-foil-area={fullArt ? "full" : "artwork"} data-foil-layout={profile.surface.layout} data-foil-pattern={profile.surface.pattern} data-art-ready={artReady} data-back-ready={backReady} data-moving="false">
         {geometry === "pack" ? <WrapperArtwork faces={profile.faces} dimensions={profile.dimensions} title={title} onReady={(face,ready)=>{if(face === "front")setArtReady(ready);else setBackReady(ready);faceReady(face,ready);}} /> : <>
-        <div className="product-inspect__face product-inspect__front"><FaceArtwork key={`${geometry}:${currentPhoto}`} texture={failedFaces.includes(currentPhoto) ? undefined : frontTexture} src={src} product={imageProduct} title={title} face={currentPhoto} onReady={(ready, size) => { setArtReady(ready); faceReady(currentPhoto, ready); if (geometry === "photo" && size?.width > 0 && size?.height > 0) setPhotoAspect(Math.max(.5, Math.min(2, size.height / size.width))); }} fit={isCard ? "card" : undefined} /><span className="product-inspect__foil-shade" aria-hidden="true"><span className="product-inspect__material"/></span><span className="product-inspect__foil" aria-hidden="true"><span className="product-inspect__material"><span className="product-inspect__diffraction"/><span className="product-inspect__metal"/><span className="product-inspect__grain"/></span></span><span className="product-inspect__glare" aria-hidden="true" /><BoxMaterial face="front" enabled={geometry === "box"}/></div>
+        <div className="product-inspect__face product-inspect__front"><FaceArtwork key={`${geometry}:${currentPhoto}`} texture={failedFaces.includes(currentPhoto) ? undefined : frontTexture} src={src} product={imageProduct} title={title} face={currentPhoto} onReady={(ready, size) => { setArtReady(ready); faceReady(currentPhoto, ready); if (geometry === "photo" && size?.width > 0 && size?.height > 0) setPhotoAspect(Math.max(.5, Math.min(2, size.height / size.width))); }} fit={isCard ? "card" : undefined} /><span className="product-inspect__foil-shade" aria-hidden="true"><span className="product-inspect__material"/></span><span className="product-inspect__foil" aria-hidden="true"><span className="product-inspect__material"><span className="product-inspect__diffraction"/><span className="product-inspect__metal"/><span className="product-inspect__grain"/></span></span><span className="product-inspect__glint" aria-hidden="true"/><span className="product-inspect__glare" aria-hidden="true" /><BoxMaterial face="front" enabled={geometry === "box"}/></div>
         {geometry !== "photo" ? <>
           <div className="product-inspect__face product-inspect__back">{profile.faces.back ? <FaceArtwork texture={profile.faces.back} title={title} face="back" onReady={ready => {setBackReady(ready);faceReady("back",ready);}} /> : null}<span className="product-inspect__back-glare" aria-hidden="true"/><BoxMaterial face="back" enabled={geometry === "box"}/></div>
           <div className="product-inspect__face product-inspect__left">{profile.faces.left ? <FaceArtwork texture={profile.faces.left} title={title} face="left" onReady={ready=>faceReady("left",ready)} /> : null}<BoxMaterial face="left" enabled={geometry === "box"}/></div>

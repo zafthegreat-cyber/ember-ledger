@@ -1,0 +1,25 @@
+/* Print placeholders sheet (Collect > Sets > a set's checklist). Gold stays on
+   the one main action (Make PDF); choices use the text colour for borders and checks. */
+.app.app-command-shell[data-theme] .binder-placeholder-sheet{display:grid;gap:16px;align-content:start}
+.app.app-command-shell[data-theme] .binder-placeholder-sheet :is(input[type="radio"],input[type="checkbox"]){accent-color:var(--text-primary)}
+.app.app-command-shell[data-theme] .binder-placeholder-intro,.app.app-command-shell[data-theme] .binder-placeholder-note{margin:0;color:var(--text-secondary);font:400 .875rem/1.55 var(--font-ui);overflow-wrap:anywhere}
+.app.app-command-shell[data-theme] .binder-placeholder-choices{display:grid;gap:8px;margin:0;padding:0;border:0;min-width:0}
+.app.app-command-shell[data-theme] .binder-placeholder-choices>legend{margin:0 0 8px;padding:0;color:var(--text-primary);font:600 .9375rem/1.4 var(--font-ui)}
+.app.app-command-shell[data-theme] .binder-placeholder-choice{display:flex;align-items:flex-start;gap:12px;min-height:44px;padding:10px 12px;border:1px solid var(--border-subtle);border-radius:12px;background:var(--surface-inset,transparent);cursor:pointer}
+.app.app-command-shell[data-theme] .binder-placeholder-choice:has(input:checked){border-color:var(--text-primary);box-shadow:inset 0 0 0 1px var(--text-primary)}
+.app.app-command-shell[data-theme] .binder-placeholder-choice input,.app.app-command-shell[data-theme] .binder-placeholder-picks li input{flex:0 0 auto;width:22px;height:22px;min-height:22px;margin:1px 0 0;padding:0}
+.app.app-command-shell[data-theme] .binder-placeholder-choice>span,.app.app-command-shell[data-theme] .binder-placeholder-picks li label>span{display:grid;gap:2px;min-width:0}
+.app.app-command-shell[data-theme] .binder-placeholder-choice strong,.app.app-command-shell[data-theme] .binder-placeholder-picks strong{color:var(--text-primary);font:600 .9375rem/1.4 var(--font-ui);overflow-wrap:anywhere}
+.app.app-command-shell[data-theme] .binder-placeholder-choice small,.app.app-command-shell[data-theme] .binder-placeholder-picks small{color:var(--text-secondary);font:400 .8125rem/1.45 var(--font-ui);overflow-wrap:anywhere}
+.app.app-command-shell[data-theme] .binder-placeholder-choice :focus-visible,.app.app-command-shell[data-theme] .binder-placeholder-picks :focus-visible{outline:3px solid var(--focus-ring)!important;outline-offset:2px}
+.app.app-command-shell[data-theme] .binder-placeholder-picks{display:grid;gap:10px;min-width:0}
+.app.app-command-shell[data-theme] .binder-placeholder-find{display:grid;gap:6px;color:var(--text-primary);font:600 .875rem/1.4 var(--font-ui)}
+.app.app-command-shell[data-theme] .binder-placeholder-find input{min-height:44px;font-size:16px;width:100%}
+.app.app-command-shell[data-theme] .binder-placeholder-pick-actions{display:flex;flex-wrap:wrap;gap:8px}
+.app.app-command-shell[data-theme] .binder-placeholder-picks :is(button){min-height:44px}
+.app.app-command-shell[data-theme] .binder-placeholder-picks ul{display:grid;margin:0;padding:0;list-style:none;max-height:min(46dvh,420px);overflow:auto;border:1px solid var(--border-subtle);border-radius:12px}
+.app.app-command-shell[data-theme] .binder-placeholder-picks li+li{border-top:1px solid var(--border-subtle)}
+.app.app-command-shell[data-theme] .binder-placeholder-picks li label{display:flex;align-items:flex-start;gap:12px;min-height:44px;padding:10px 12px;cursor:pointer}
+.app.app-command-shell[data-theme] .binder-placeholder-summary{margin:0;color:var(--text-primary);font:600 .9375rem/1.5 var(--font-ui);font-variant-numeric:tabular-nums}
+.app.app-command-shell[data-theme] .binder-placeholder-make{width:100%;min-height:48px}
+.app.app-command-shell[data-theme] .binder-placeholder-message{margin:0;padding:10px 12px;border:1px solid var(--border-subtle);border-radius:12px;color:var(--text-primary);font:400 .875rem/1.5 var(--font-ui)}

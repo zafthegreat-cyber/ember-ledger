@@ -10,6 +10,7 @@ import { validateProductPhotoFile, PRODUCT_PHOTO_LIMITS } from "./productPhotoLo
 import { findCardClues, isGenericCardWord, parseCardPhotoText } from "./cardPhotoText.mjs";
 import { isKnownCardName } from "./cardNameSnap.mjs";
 import { findSlabInCardText, parseSlabLabel } from "./slabLabelText.mjs";
+import { captureRect, findCardInView } from "./cardCameraAssist.mjs";
 
 export const CARD_PHOTO_READER = Object.freeze({
   timeoutMs: 120_000,
@@ -26,6 +27,10 @@ export const CARD_PHOTO_READER = Object.freeze({
   cornerWidth: 1200,
   uprightMaxSide: 2400,
   fullMaxSide: 1600,
+  // Nov 28 2026 (owner's photos of one card lying on a mat): a chosen photo whose card the
+  // straight-on finder misses is looked at again with the camera's finder, allowed to find
+  // a card turned up to this many degrees either way.
+  photoMaxTilt: 20,
 });
 
 const MODEL_GZIP = import.meta.env?.VITE_NATIVE_BUILD !== "true";
@@ -246,6 +251,30 @@ function crop(source, sx, sy, sw, sh, targetWidth, enhance) {
 const toPng = (canvas) => new Promise((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(fail("invalid_image")), "image/png"))
   .then((blob) => blob.arrayBuffer()).then((buffer) => new Uint8Array(buffer));
 
+/**
+ * The card the camera's finder found in a whole photo (findCardInView's answer), cut out with
+ * the camera's own margin and turned straight by its slant (Nov 28 2026). A sideways card stays
+ * sideways here; it is then read both ways up like any other.
+ */
+function straightenedCard(image, width, height, view) {
+  const whole = { x: 0, y: 0, width, height };
+  const cut = captureRect({ padded: whole, frame: whole, card: view });
+  const scale = Math.min(1, CARD_PHOTO_READER.uprightMaxSide / Math.max(cut.width, cut.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(cut.width * scale));
+  canvas.height = Math.max(1, Math.round(cut.height * scale));
+  const context = canvas.getContext("2d");
+  if (!context) throw fail("unsupported");
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.imageSmoothingQuality = "high";
+  context.translate(canvas.width / 2, canvas.height / 2);
+  context.scale(scale, scale);
+  context.rotate((-(cut.tilt || 0) * Math.PI) / 180);
+  context.drawImage(image, -(cut.x + cut.width / 2), -(cut.y + cut.height / 2));
+  return canvas;
+}
+
 // Copies the card out of the photo, turned upright (rotate is 0, 90, -90 or 180 degrees).
 function uprightCard(image, card, rotate, maxSide) {
   const scale = Math.min(1, maxSide / Math.max(card.w, card.h));
@@ -325,15 +354,22 @@ export async function prepareCardCrops(file, { framed = false, staged = false } 
   // is still a picture is kept, and it is read as loose text both ways up.
   const jam = height > width * 2.6 ? findUnsmearedSpan(grey, thumb.width, thumbHeight) : null;
   const found = framed || jam ? null : findCardBounds(grey, thumb.width, thumbHeight);
+  // Nov 28 2026 (owner's photos: one card lying on a mat, often sideways and turned 2 to 21
+  // degrees; 16 of 63 read nothing): the straight-on finder misses a turned card. The camera's
+  // finder looks along turned lines too. The card it finds is cut out and turned straight, then
+  // read as a card that fills the picture. Photos the straight-on finder handles are unchanged.
+  const lying = framed || jam || found ? null : findCardInView(grey, thumb.width, thumbHeight, { maxTilt: CARD_PHOTO_READER.photoMaxTilt });
   // A slightly tilted card has slanted edges; keep a small margin so the name is not cut off.
   const pad = 0.015;
   const box = jam ? { x: 0, y: jam.top, w: 1, h: jam.bottom - jam.top } : found ? { x: Math.max(0, found.x - pad), y: Math.max(0, found.y - pad), w: Math.min(1, found.w + pad * 2), h: Math.min(1, found.h + pad * 2) } : { x: 0, y: 0, w: 1, h: 1 };
   thumb.width = 0;
-  const card = { x: box.x * width, y: box.y * height, w: box.w * width, h: box.h * height };
+  const source = lying ? straightenedCard(image, width, height, lying) : image;
+  const card = lying ? { x: 0, y: 0, w: source.width, h: source.height } : { x: box.x * width, y: box.y * height, w: box.w * width, h: box.h * height };
   const [nameTop, nameBottom] = CARD_PHOTO_READER.nameBand;
   const [numTop, numBottom] = CARD_PHOTO_READER.numberBand;
   // A card lying sideways is read both ways up; the reads that agree win.
-  const turns = found?.sideways ? [90, -90] : [0];
+  const sideways = Boolean(found?.sideways || lying?.sideways);
+  const turns = sideways ? [90, -90] : [0];
   // Nov 24 2026: reads come in two stages. Stage 1 is the name strip and the two
   // number corners, which usually give both the name and the number. The slower
   // reads (wide name, whole number strip, whole card) are stage 2 and only run
@@ -367,9 +403,9 @@ export async function prepareCardCrops(file, { framed = false, staged = false } 
     canvases.push(piece);
   }
   for (const [index, turn] of (jam ? [] : turns).entries()) {
-    const upright = uprightCard(image, card, turn, S.uprightMaxSide);
+    const upright = uprightCard(source, card, turn, S.uprightMaxSide);
     const cw = upright.width, ch = upright.height;
-    const later = found?.sideways ? 1 : 2;
+    const later = sideways ? 1 : 2;
     entries.push(
       { key: `name${index}`, psm: "6", stage: 1, make: () => crop(upright, 0, ch * nameTop, cw, ch * (nameBottom - nameTop), S.stripWidth, true) },
       // A taller second look at the top of the card, for tilted cards and tall name bars.
@@ -404,7 +440,7 @@ export async function prepareCardCrops(file, { framed = false, staged = false } 
       // Nov 25 2026 (owner's 63 test photos): a card held upside down reads as
       // gibberish. Stage 3 reads the name strip and number corners of the card
       // turned around; it only runs when the first reads found no real card name.
-      if (!found?.sideways) {
+      if (!sideways) {
         let turned = null;
         const flipped = () => {
           if (!turned) { turned = turnAround(upright); canvases.push(turned); }
@@ -423,12 +459,14 @@ export async function prepareCardCrops(file, { framed = false, staged = false } 
         );
       }
       // No clear card edge: the card may be small in a wide shot, so read the whole photo larger.
-      const fullSide = found || framed ? S.fullMaxSide : 2400;
+      const fullSide = found || lying || framed ? S.fullMaxSide : 2400;
       const fullScale = Math.min(1, fullSide / Math.max(cw, ch));
       entries.push({ key: "full", psm: "11", stage: later, make: () => crop(upright, 0, 0, cw, ch, Math.round(cw * fullScale), true) });
     }
     canvases.push(upright);
   }
+  // The upright copies are made; the straightened cut-out is not needed again.
+  if (source !== image) { source.width = 0; source.height = 0; }
   image.close?.();
   let released = false;
   const encode = async (stage, only = null) => {
@@ -445,7 +483,7 @@ export async function prepareCardCrops(file, { framed = false, staged = false } 
   const release = () => { released = true; for (const canvas of canvases) { canvas.width = 0; canvas.height = 0; } };
   const lastTry = (only = null) => encode(3, only);
   const flipTry = () => encode(4);
-  const meta = { foundCard: Boolean(found) || framed || Boolean(jam), sideways: Boolean(found?.sideways), partial: Boolean(jam) };
+  const meta = { foundCard: Boolean(found) || Boolean(lying) || framed || Boolean(jam), sideways, partial: Boolean(jam) };
   if (!staged) {
     try { return { images: [...await encode(1), ...await encode(2)], ...meta }; } finally { release(); }
   }
