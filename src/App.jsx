@@ -23,7 +23,7 @@ import ItemPhoto from "./components/ItemPhoto.jsx";
 import DeferredModalBoundary from "./features/deferredViews/DeferredModalBoundary";
 import NationwideLocationPicker from './components/NationwideLocationPicker.jsx';
 import { NATIVE_BUILD, isHiddenInNativeApp } from "./config/nativeLaunchScope.js";
-import {nearbyCoordinatesForText} from './utils/nearbyPreference.mjs';
+import {nearbyCoordinatesForText, useNearbyPreference} from './utils/nearbyPreference.mjs';
 import { compactSavedStores } from "./utils/storeDirectoryPersistence.js";
 import { isBlockedAuthor, useBlockedUsers } from "./utils/blockedUsers.js";
 import { cardNameForChoice, catalogCardQueryMatchesRow, getCatalogCollectorQuery, getCatalogPageProducts, pickScannedCard, settleScanMatch } from "./utils/catalogResultIdentity.mjs";
@@ -141,7 +141,7 @@ import { POKEMON_SETS } from "./data/pokemonSetCatalog";
 import { COLLECTIBLE_GAMES, getRecordGame } from "./utils/collectibleGames.mjs";
 import { CATALOG_GAME_AUTO, CATALOG_GAME_OTHERS, catalogGameName, catalogGameOptions, validCatalogGameChoice } from "./utils/catalogGames.mjs";
 import "./data/storeGroups";
-import { DEFAULT_STORE_STATE_CODE, STORE_DIRECTORY_STATES, STORE_DIRECTORY_STATE_CODES, detectStoreStateFromText, getStoreDirectoryState, normalizeStoreStateCode, storeStateShortName } from "./data/storeStates";
+import { DEFAULT_STORE_STATE_CODE, STORE_DIRECTORY_STATES, detectStoreStateFromText, getStoreDirectoryState, normalizeStoreStateCode, storeStateShortName, storeStatesNear } from "./data/storeStates";
 import { MARKET_SOURCES, MARKET_STATUS, MARKET_STATUS_LABELS } from "./data/marketSources";
 import { CATALOG_IMPORT_SOURCES, flagCatalogDuplicates, validateCatalogImport } from "./utils/catalogImportUtils";
 import { CATALOG_SORT_OPTIONS, compareCatalogProducts, getCardSortMeta } from "./utils/catalogSortUtils";
@@ -11733,7 +11733,7 @@ export default function App() {
       supabase.from("stores").select("id", { count: "exact", head: true }).in("state", ["Virginia", "VA"])
     );
     nextStatus.directoryStateStores = await countQuery(
-      "VA, MD, DC and NC stores",
+      "Directory stores in every state",
       supabase.from("stores").select("id", { count: "exact", head: true }).in("state", STORE_DIRECTORY_STATES.flatMap((state) => [state.name, state.code]))
     );
     const missingImageNulls = await countQuery(
@@ -15732,8 +15732,14 @@ export default function App() {
     (activeTab === "adminReview" && adminHeavyDataVisible) ||
     (activeTab === "dashboard" && scoutSubTabTarget?.tab === "stores")
   );
-  // Admin review checks every directory state; everyone else gets their own.
-  const storeSeedStates = activeTab === "adminReview" ? STORE_DIRECTORY_STATE_CODES : [storeDirectoryState];
+  // Everyone, admins included, loads their own Restocks state's directory (the state
+  // picker switches it), plus the states around the area chosen in Restocks ("near
+  // Austin, TX" needs Texas). All 50 states and DC together are tens of thousands of stores.
+  const [restockBrowseArea] = useNearbyPreference();
+  const restockAreaStates = restockBrowseArea.mode === "nearby" && restockBrowseArea.area
+    ? storeStatesNear(restockBrowseArea.area.lat, restockBrowseArea.area.lng, restockBrowseArea.radius)
+    : [];
+  const storeSeedStates = [...new Set([storeDirectoryState, ...restockAreaStates])];
   const storeSeedStatesKey = storeSeedStates.join(",");
 
   useEffect(() => {

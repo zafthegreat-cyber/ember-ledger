@@ -1,7 +1,12 @@
 // Loads one state's Restocks store directory on demand. Each state's
 // generated JSON is a separate asset fetched only when that state is
-// browsed, so phones never download every directory up front. States without
-// a bundled directory use saved/reviewed community stores, not placeholder rows.
+// browsed, so phones never download every directory up front. Every state and
+// DC has one (OpenStreetMap, scripts/import-state-stores.cjs); a state whose
+// file is missing uses saved/reviewed community stores, not placeholder rows.
+//
+// Generated rows are compact: only id, chain, name, address, city, state, zip,
+// county, coordinates, phone and store type. normalizeImportedStore fills in
+// the rest; rows without their own confidence are OpenStreetMap directory matches.
 import coverage from "./storeDirectoryCoverage.json";
 import { dedupeStoresByChainAddress, normalizeImportedStoreBatch } from "../utils/storeImportUtils";
 import { DEFAULT_STORE_STATE_CODE, getStoreDirectoryState } from "./storeStates";
@@ -18,7 +23,8 @@ async function fetchGeneratedStores(state) {
   if (!response.ok) throw new Error(`Could not load ${state.name} store directory: ${response.status}`);
   const rows = await response.json();
   if (!Array.isArray(rows)) throw new Error(`The ${state.name} store directory is invalid. Your saved stores were kept.`);
-  return dedupeStoresByChainAddress(normalizeImportedStoreBatch(rows, {
+  const directoryRows = rows.map((row) => ({ confidence: "directory_match", ...row }));
+  return dedupeStoresByChainAddress(normalizeImportedStoreBatch(directoryRows, {
     state: state.name,
     source: "openstreetmap-overpass-cache",
   }));

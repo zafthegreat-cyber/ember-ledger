@@ -9,7 +9,7 @@ import { validateLaunchConfig } from "./check-launch-config.mjs";
 import { storeDirectoryManifest, prepareStoreDirectory } from "./prepare-store-directory.mjs";
 import { US_STATES } from "../src/data/usStates.js";
 import { createStockScreenshotPatch } from "../src/utils/stockScreenshotDraft.mjs";
-const { syncStateStores } = createRequire(import.meta.url)("./sync-catalog-prices-stores.cjs");
+const { syncStateStores, storeChainForTags, osmStoreFromElement, dedupeNearbyStores } = createRequire(import.meta.url)("./sync-catalog-prices-stores.cjs");
 const publicConfig = { VITE_SUPABASE_URL: "https://gxsfququorfczvhrkudl.supabase.co", VITE_SUPABASE_ANON_KEY: "sb_publishable_synthetic_test_value" };
 
 test("screenshot review accepts a manual store in every state without inventing a directory ID or stock confirmation", () => {
@@ -72,6 +72,34 @@ test("every national importer query uses the exact US state code, never a name p
   }
 });
 
+test("a big state can be asked for in parts that cover it, and a store two parts return is kept once", async () => {
+  const requests = [];
+  const target = { type: "node", id: 7, lat: 31, lon: -99, tags: { name: "Target", brand: "Target", shop: "department_store" } };
+  const result = await syncStateStores("Texas", { parts: 4, fetcher: async (_url, options, _retries, part) => {
+    requests.push({ query: options.body.get("data"), ...part });
+    // Every part answers with the same store, as a store on a line between parts would.
+    return { elements: part.part === 2 ? [] : [target] };
+  } });
+  assert.equal(requests.length, 4);
+  assert.deepEqual(requests.map((request) => `${request.part}/${request.parts}`), ["1/4", "2/4", "3/4", "4/4"]);
+  for (const { query } of requests) {
+    assert.ok(query.includes('area["ISO3166-2"="US-TX"]'));
+    assert.equal((query.match(/\(area\.searchArea\)\(-?[\d.]+,-?[\d.]+,-?[\d.]+,-?[\d.]+\)/g) || []).length, 6, "each of the six filters is limited to the part");
+  }
+  assert.equal(result.overpassError, "");
+  assert.equal(result.importedFromOverpass, 1);
+  // The parts together cover the state's box with room to spare.
+  const { stateQueryBoxes } = createRequire(import.meta.url)("./sync-catalog-prices-stores.cjs");
+  const { US_STATE_BOUNDS } = await import("../src/data/usStates.js");
+  for (const [code, [south, west, north, east]] of Object.entries(US_STATE_BOUNDS)) {
+    const boxes = stateQueryBoxes(US_STATE_BOUNDS[code], 4);
+    assert.equal(boxes.length, 4, code);
+    assert.ok(Math.min(...boxes.map((box) => box[0])) <= south - 1 && Math.max(...boxes.map((box) => box[2])) >= north + 1, code);
+    assert.ok(Math.min(...boxes.map((box) => box[1])) <= west - 1 && Math.max(...boxes.map((box) => box[3])) >= east + 1, code);
+  }
+  assert.deepEqual(stateQueryBoxes(US_STATE_BOUNDS.TX, 1), [null]);
+});
+
 test("failed, incomplete and empty importer responses retain cached-data fallback and cannot masquerade as coverage", async () => {
   for (const data of [{}, { elements: [] }, { elements: [], remark: "runtime error" }]) {
     const result = await syncStateStores("New York", { fetcher: async () => data });
@@ -87,6 +115,98 @@ test("bundled directory coverage matches real files and hashes without changing 
   assert.equal(Boolean(manifest.directories.CA), (await readdir("src/data/generated")).includes("californiaStores.json"), "Unimported states must not claim a populated directory");
   for (const entry of Object.values(manifest.directories)) assert.match(entry.sha256, /^[a-f0-9]{64}$/);
   assert.deepEqual(await prepareStoreDirectory({ check: true }), manifest);
+});
+
+test("every state and DC has a populated store directory, and the coverage file says so", async () => {
+  const manifest = await storeDirectoryManifest();
+  const coverage = JSON.parse(await readFile("src/data/storeDirectoryCoverage.json", "utf8"));
+  assert.deepEqual(Object.keys(coverage.directories).sort(), US_STATES.map((state) => state.code).sort(), "coverage lists all 50 states and DC");
+  for (const state of US_STATES) {
+    const entry = coverage.directories[state.code];
+    assert.ok(entry.count > 0, `${state.code} has stores`);
+    assert.deepEqual(entry, manifest.directories[state.code], `${state.code} coverage matches its file`);
+    const rows = JSON.parse(await readFile(`src/data/generated/${entry.file}`, "utf8"));
+    assert.ok(rows.some((row) => row.chain && row.chain !== "Local Game / Card Store"), `${state.code} has chain stores`);
+    // Rows are filed under the state whose file they are in, and every store has a place on the map.
+    for (const row of rows) {
+      assert.ok([state.code, state.name].includes(row.state), `${state.code}: ${row.id} says ${row.state}`);
+      assert.ok(row.name && row.chain, `${state.code}: ${row.id} has a name and chain`);
+      assert.ok((Number(row.latitude) && Number(row.longitude)) || row.address, `${state.code}: ${row.id} can be located`);
+    }
+  }
+});
+
+test("the importer keeps chain stores and card shops and drops places that are not shops", () => {
+  const chainFor = (tags) => storeChainForTags(tags);
+  assert.equal(chainFor({ name: "Target", brand: "Target", shop: "department_store" }), "Target");
+  assert.equal(chainFor({ name: "Target", brand: "Target" }), "Target");
+  assert.equal(chainFor({ name: "Walmart Supercenter", brand: "Walmart", shop: "supermarket" }), "Walmart");
+  assert.equal(chainFor({ name: "CVS Pharmacy", brand: "CVS Pharmacy", amenity: "pharmacy" }), "CVS");
+  assert.equal(chainFor({ name: "Kohl’s", shop: "department_store" }), "Kohl's");
+  assert.equal(chainFor({ name: "Sam's Club", brand: "Sam's Club", shop: "wholesale" }), "Sam's Club");
+  assert.equal(chainFor({ name: "GameStop", brand: "GameStop", shop: "video_games" }), "GameStop");
+  assert.equal(chainFor({ name: "Barnes & Noble", brand: "Barnes & Noble", shop: "books" }), "Barnes & Noble");
+  // Store formats that go by another name keep their chain.
+  assert.equal(chainFor({ name: "Neighborhood Market", brand: "Walmart", shop: "supermarket" }), "Walmart");
+  assert.equal(chainFor({ name: "SuperTarget", brand: "Target", shop: "department_store" }), "Target");
+  assert.equal(chainFor({ name: "DG Market", brand: "Dollar General", shop: "variety_store" }), "Dollar General");
+  assert.equal(chainFor({ name: "Longs Drugs", brand: "CVS Pharmacy", operator: "CVS", shop: "chemist" }), "CVS");
+  // Card, game and comic shops, but not supermarkets or dance shops that happen to match a few letters.
+  assert.equal(chainFor({ name: "Heroes Sports Cards", shop: "collector" }), "Local Game / Card Store");
+  assert.equal(chainFor({ name: "The Guild Game & Hobby", shop: "games" }), "Local Game / Card Store");
+  assert.equal(chainFor({ name: "Third Eye Comics", shop: "comics" }), "Local Game / Card Store");
+  assert.equal(chainFor({ name: "Hobby Town USA", shop: "hobby" }), "Local Game / Card Store");
+  assert.equal(chainFor({ name: "Cardenas Markets", shop: "supermarket" }), "");
+  assert.equal(chainFor({ name: "Sam's Deli", shop: "supermarket" }), "");
+  assert.equal(chainFor({ name: "Upstage Dance Supply", shop: "hobby" }), "");
+  // Departments of a chain store and chain sites that are not stores.
+  for (const tags of [
+    { name: "Walmart Pharmacy", brand: "Walmart", amenity: "pharmacy" },
+    { name: "Walmart Garden Center", brand: "Walmart", shop: "garden_centre" },
+    { name: "Costco Gasoline", brand: "Costco", amenity: "fuel" },
+    { name: "Costco Tire Center", brand: "Costco", shop: "tyres" },
+    { name: "Target Optical", brand: "Target Optical", shop: "optician" },
+    { name: "Target Sports USA", shop: "sports" },
+    { name: "Best Buy Distribution Center" },
+    { name: "CVS Distribution" },
+    { name: "Saint Michaels Church", amenity: "place_of_worship" },
+    // A chain's brand tag on a shop that goes by another name (seen in AZ, CA and WA).
+    { name: "Paper Source", brand: "Barnes & Noble", shop: "stationery" },
+    { name: "Edmonds College Bookstore", operator: "Barnes & Noble College", shop: "books" },
+    { name: "Community Pharmacy", brand: "Walgreens", amenity: "pharmacy" },
+    { name: "Harkins Norterra Backlot", brand: "Best Buy", shop: "electronics" },
+  ]) assert.equal(chainFor(tags), "", tags.name);
+  for (const tags of [{ name: "Walmart Way", highway: "residential" }, { name: "180 - Trade St. (Target)", highway: "bus_stop" }, { name: "Target Road", highway: "secondary" }]) {
+    assert.equal(osmStoreFromElement({ type: "way", id: 1, center: { lat: 37, lon: -77 }, tags }).chain, "", tags.name);
+  }
+});
+
+test("one store mapped as a point and as its building is one row, and neighbours stay apart", () => {
+  const row = (id, chain, lat, lon, extra = {}) => ({ id, chain, name: chain, latitude: lat, longitude: lon, ...extra });
+  const kept = dedupeNearbyStores([
+    row("a", "CVS", 37.5, -77.4),
+    row("b", "CVS", 37.50008, -77.40005, { address: "1 Main Street" }),
+    row("c", "CVS", 37.51, -77.4),
+    row("d", "Walgreens", 37.50001, -77.40001),
+    row("e", "Local Game / Card Store", 37.5, -77.4, { name: "Shop One" }),
+    row("f", "Local Game / Card Store", 37.5, -77.4, { name: "Shop Two" }),
+  ]);
+  assert.deepEqual(kept.map((store) => store.id).sort(), ["b", "c", "d", "e", "f"]);
+});
+
+test("store directory rows are compact and the loader fills in the rest", async () => {
+  const { directoryRow, directoryFileText } = createRequire(import.meta.url)("./import-state-stores.cjs");
+  const store = osmStoreFromElement({ type: "node", id: 7, lat: 30.123456789, lon: -97.987654321, tags: { name: "Target", brand: "Target", shop: "department_store", "addr:city": "Austin", "addr:postcode": "78701" } }, "Texas");
+  const row = directoryRow({ ...store, region: "Texas" }, { code: "TX", name: "Texas", regions: [] });
+  assert.deepEqual(row, { id: "osm-node-7", chain: "Target", name: "Target", city: "Austin", state: "TX", zip: "78701", latitude: 30.12346, longitude: -97.98765, storeType: "department_store" });
+  assert.equal(directoryFileText([row, row]).split("\n").length, 5);
+  const { normalizeImportedStore } = await import("../src/utils/storeImportUtils.js");
+  const loaded = normalizeImportedStore({ confidence: "directory_match", ...row }, { state: "Texas", source: "openstreetmap-overpass-cache" });
+  assert.equal(loaded.stateCode, "TX");
+  assert.equal(loaded.state, "Texas");
+  assert.equal(loaded.sourceConfidence, "directory_match");
+  assert.equal(loaded.carriesPokemonLikely, true);
+  assert.equal(loaded.region, "Texas");
 });
 
 test("release directory checks accept equivalent Windows and Linux checkouts without rewriting data", async () => {

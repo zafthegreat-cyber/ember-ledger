@@ -68,6 +68,7 @@ import {
   storeRegionsForState,
   storeStateForRegion,
   storeStateName,
+  storeStatesNear,
 } from "../data/storeStates";
 import { BEST_BUY_ALERT_TYPES, BEST_BUY_NIGHTLY_DEFAULTS, BEST_BUY_STOCK_STATUSES } from "../data/bestBuyStockSeed";
 import { SCOUT_CONFIDENCE_LEVELS, SCOUT_HISTORICAL_INTEL_SEED, SCOUT_SOURCE_TYPES, SCOUT_STORE_ALIASES, SCOUT_VISIBILITY_COPY, buildScoutRestockPatterns } from "../data/scoutRestockIntelSeed";
@@ -1918,6 +1919,17 @@ export default function Scout({
     loadedDirectoryStatesRef.current.add(code);
     loadStores();
   }, [selectedState]);
+
+  // Load the states around the area chosen in Restocks ("near Austin, TX" needs
+  // Texas even when home is Virginia), the first time that area is chosen.
+  useEffect(() => {
+    const area = nearbyPreference.mode === 'nearby' ? nearbyPreference.area : null;
+    if (!area) return;
+    const missing = storeStatesNear(area.lat, area.lng, nearbyPreference.radius).filter((code) => !loadedDirectoryStatesRef.current.has(code));
+    if (!missing.length) return;
+    missing.forEach((code) => loadedDirectoryStatesRef.current.add(code));
+    loadStores();
+  }, [nearbyPreference]);
 
   useEffect(() => {
     if (selectedStoreId) {

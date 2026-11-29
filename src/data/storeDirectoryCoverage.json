@@ -1,25 +1,260 @@
 {
   "version": 1,
   "directories": {
+    "AL": {
+      "file": "alabamaStores.json",
+      "count": 1188,
+      "sha256": "3d4174bdbe1ea84d35732845c06e697beec84576067d2d76d2a87fb703620576"
+    },
+    "AK": {
+      "file": "alaskaStores.json",
+      "count": 48,
+      "sha256": "efb40bba200ab781e038240c05f00b0d3b17a5caef15cc1f0af74dac3c594dba"
+    },
+    "AZ": {
+      "file": "arizonaStores.json",
+      "count": 1218,
+      "sha256": "5f8c3355cbf573803d3a8ffdb4d74469a18c0c83dbcc106ad47442235cc85b80"
+    },
+    "AR": {
+      "file": "arkansasStores.json",
+      "count": 829,
+      "sha256": "fa20d5f3964580f52051c3228315b74672207ada2f48356b279ca94712687c71"
+    },
+    "CA": {
+      "file": "californiaStores.json",
+      "count": 3852,
+      "sha256": "675f9a1b619dd513822bf8d8803687fe9b55381ab1f88a2004be7108990fae0d"
+    },
+    "CO": {
+      "file": "coloradoStores.json",
+      "count": 818,
+      "sha256": "5458c5f34a95cf70e36902bc3071a59f6c08420ebabf64b475f2a842eb763321"
+    },
+    "CT": {
+      "file": "connecticutStores.json",
+      "count": 626,
+      "sha256": "67fd745f7c4eff4e140626e3aafc9737264eb08a06a39da049b1063e85bf1c1d"
+    },
+    "DE": {
+      "file": "delawareStores.json",
+      "count": 232,
+      "sha256": "232dadf81244a81a38c40ec50851e1b1b5b3d8c9d44872f4609cfb87582b46d4"
+    },
     "DC": {
       "file": "dcStores.json",
       "count": 96,
-      "sha256": "f73eedf30b6e1e81f3b14f6f85935b57061337ca9f45e9e91b94ebedd7a808ea"
+      "sha256": "79ea51448c7bd2b0b185d39c03946c1e4546f3b06ffa671660c3c0322020a63b"
+    },
+    "FL": {
+      "file": "floridaStores.json",
+      "count": 3371,
+      "sha256": "c676af3eba55397fbe4da84e7c4e1e214b9d752433ea6404df8c79b6eb64b31e"
+    },
+    "GA": {
+      "file": "georgiaStores.json",
+      "count": 2196,
+      "sha256": "b8904f79e06007ef35c8510dcbdfd6ea7c8c037a4627b441a5fcf4dafadd8b82"
+    },
+    "HI": {
+      "file": "hawaiiStores.json",
+      "count": 92,
+      "sha256": "1508823efbf910ccde9576e3d2113a3e043df8da975fb1728834a53fe5210810"
+    },
+    "ID": {
+      "file": "idahoStores.json",
+      "count": 224,
+      "sha256": "0aebe3946366ec34d47f613dd487db58192d432b2f759280f017288cad8b9150"
+    },
+    "IL": {
+      "file": "illinoisStores.json",
+      "count": 2332,
+      "sha256": "d736908cd39b55261d803407291f118e1f5fbfd1f7696abe473c175c71115e63"
+    },
+    "IN": {
+      "file": "indianaStores.json",
+      "count": 1417,
+      "sha256": "30d3d5876b8997d8959775f121e8e482f82d6d754041175871b33d218605a31e"
+    },
+    "IA": {
+      "file": "iowaStores.json",
+      "count": 596,
+      "sha256": "26670b2eb9a43468fc26e60b10b3747c31cecc11327b63d6f37346d36a7e6050"
+    },
+    "KS": {
+      "file": "kansasStores.json",
+      "count": 599,
+      "sha256": "5b4bc8cceef947892a7cd9c4626f86a4b50ce669a497ec9f55b751a0f74fe0cb"
+    },
+    "KY": {
+      "file": "kentuckyStores.json",
+      "count": 1069,
+      "sha256": "d4eee480aa73e68e9d2856dff7b846f5e4fe4fdc2fdf230c36e6fb4facc13b37"
+    },
+    "LA": {
+      "file": "louisianaStores.json",
+      "count": 1125,
+      "sha256": "4334fab529248960e955a41b26bc6c343302869eab8c0ddebc017c6183fdf5fd"
+    },
+    "ME": {
+      "file": "maineStores.json",
+      "count": 278,
+      "sha256": "aa3c834642d8e7748dedbb4eb67d9ef07d89a53e1e1181ccfe54f42ebafe2ec8"
     },
     "MD": {
       "file": "marylandStores.json",
       "count": 1223,
-      "sha256": "08cacc1e640a10cad32e4024c70d370794489b55fc9b22bc6fc48ef21315f69f"
+      "sha256": "670097f53cd223081c0fbef34658066548f84654a8900372b77b6d397dfdb4cd"
+    },
+    "MA": {
+      "file": "massachusettsStores.json",
+      "count": 965,
+      "sha256": "5cb7a631c3c4b3dfca75c59bff7071e9e13650ca070b32bd796aba8e16b6f33c"
+    },
+    "MI": {
+      "file": "michiganStores.json",
+      "count": 2099,
+      "sha256": "cbc75751fc9df219fd80c7410af19a3e639505538c24a081013858c41992811a"
+    },
+    "MN": {
+      "file": "minnesotaStores.json",
+      "count": 844,
+      "sha256": "d3f98b15c1988a56418e91ec48a43370614dac1eab11db3ca8495e9d77f10e2d"
+    },
+    "MS": {
+      "file": "mississippiStores.json",
+      "count": 679,
+      "sha256": "1842b5c34189f6c41862a9393123a658a7a043fff599acdf4a6d7b6e988cc894"
+    },
+    "MO": {
+      "file": "missouriStores.json",
+      "count": 1130,
+      "sha256": "484690063efa5501f84277ae67aadfb329c02049a9b1c39e5eb09bdb1b06f490"
+    },
+    "MT": {
+      "file": "montanaStores.json",
+      "count": 151,
+      "sha256": "9548924076c07456feed0ccad317afe187107be08f92c068d4efc1e25561aa90"
+    },
+    "NE": {
+      "file": "nebraskaStores.json",
+      "count": 319,
+      "sha256": "6445f1a527a85a01bcf787071b73f8b213051eb4ece3105f1bf31c43d30ed876"
+    },
+    "NV": {
+      "file": "nevadaStores.json",
+      "count": 415,
+      "sha256": "b1e49c4acf930bcf2f0c9987a00ad32d07ee33b51dee976ac96d6ab799284684"
+    },
+    "NH": {
+      "file": "newHampshireStores.json",
+      "count": 314,
+      "sha256": "1d485ba0a31ee7f1332848da7fc6417e783450456576517a40d6affa1fc1c3e1"
+    },
+    "NJ": {
+      "file": "newJerseyStores.json",
+      "count": 1288,
+      "sha256": "fe5c44f43a949fe07ae90b1e65756e04773be929940ba57f99de919d9e06ab60"
+    },
+    "NM": {
+      "file": "newMexicoStores.json",
+      "count": 465,
+      "sha256": "dab2911baa5ff9fa7c8f2ed34abefb7f47462cd5e9d76c9de7541715a90acc35"
+    },
+    "NY": {
+      "file": "newYorkStores.json",
+      "count": 2214,
+      "sha256": "5c02e3b7a0520e9b69dfaef73ad3e7bac4b4c0f62741db588b1809dcc2861394"
     },
     "NC": {
       "file": "northCarolinaStores.json",
       "count": 2580,
-      "sha256": "5d6381fe6d1668bc6b9ac71c077def52df82be28b0b706c60022ab0a0acf416e"
+      "sha256": "d52b2fa719d76e19edef55b9b4f0f5d57827045fcf0c72c3b235bc03994e29f2"
+    },
+    "ND": {
+      "file": "northDakotaStores.json",
+      "count": 113,
+      "sha256": "7f6cb1fcc2ae46e28e754f761c32dada116e90303d23233af81dbef791b52ed4"
+    },
+    "OH": {
+      "file": "ohioStores.json",
+      "count": 2442,
+      "sha256": "03cf1c2058d40702aeebe005ce7bd7b21ad4af28eb558b651ea2c8c35474a02e"
+    },
+    "OK": {
+      "file": "oklahomaStores.json",
+      "count": 774,
+      "sha256": "6a4c7158444b744c73a5c9e6e36f68b84602dc971e6d8e0f2da336485b070026"
+    },
+    "OR": {
+      "file": "oregonStores.json",
+      "count": 524,
+      "sha256": "8c9655df2d1ed861ab773e11124f6cb990ae05c3b90ca07c1cf61e683d522fd7"
+    },
+    "PA": {
+      "file": "pennsylvaniaStores.json",
+      "count": 2421,
+      "sha256": "566fd1f2b8d50495d8360030ac19840d5a31bf413deafefdc78892133730bb80"
+    },
+    "RI": {
+      "file": "rhodeIslandStores.json",
+      "count": 181,
+      "sha256": "73e750f0403d700b1e50c8cd0975b1555ef9e362c4564d30be8ca3e8268805f3"
+    },
+    "SC": {
+      "file": "southCarolinaStores.json",
+      "count": 1297,
+      "sha256": "efe684a59397600ff5f6f4157bb4411c0a6d9aa71c1e9bab5be2a573b34e9309"
+    },
+    "SD": {
+      "file": "southDakotaStores.json",
+      "count": 180,
+      "sha256": "e78b4de646d6bff92896a73ba6b403ab8bf1956ddf9d365ef554bfceefd81067"
+    },
+    "TN": {
+      "file": "tennesseeStores.json",
+      "count": 1618,
+      "sha256": "6303c9763f624a4c7b4cf9d82d49dc527f0edb6ae5ad0c25edf264209e011431"
+    },
+    "TX": {
+      "file": "texasStores.json",
+      "count": 4730,
+      "sha256": "263e40e9132779ae5ed65276335438090dc5eb5c2366629ecf699c890ad0b4fd"
+    },
+    "UT": {
+      "file": "utahStores.json",
+      "count": 440,
+      "sha256": "ed62af7e358a308b493b75db41453f8ec641520a469c4f10ef9cdfaa79c1d39f"
+    },
+    "VT": {
+      "file": "vermontStores.json",
+      "count": 101,
+      "sha256": "9a689ade227242009d17e5c339ef7e5c9cc8c2fbb3ec5d55fbfe48ac1b6bf8b8"
     },
     "VA": {
       "file": "virginiaStores.json",
       "count": 2302,
-      "sha256": "5d8f42a9802fa157cc43da76a3ae73d75576fe740118bb081dcc2d83a81aad77"
+      "sha256": "b2f496396a1d61babf2e1d4d966f342ef709aac89b427c736d93367aa5dc4e5c"
+    },
+    "WA": {
+      "file": "washingtonStores.json",
+      "count": 852,
+      "sha256": "63e2c23611a112c7c281f6df46f0840f2da83edfc91a6ae9b3ecb1dc7b6ffcb6"
+    },
+    "WV": {
+      "file": "westVirginiaStores.json",
+      "count": 521,
+      "sha256": "22298e0d01afecef2640459ad482ee4a598b9c2e302cf6d1d2470c9c768cc62d"
+    },
+    "WI": {
+      "file": "wisconsinStores.json",
+      "count": 1069,
+      "sha256": "2d6e39db65897f6e5526443cb040364c0d5d89b28799a7eedfc008d53d4e4ee8"
+    },
+    "WY": {
+      "file": "wyomingStores.json",
+      "count": 81,
+      "sha256": "c3757ded6659172aa023a58967011c0058ebb92963511b4e9ba7a45403edb895"
     }
   }
 }

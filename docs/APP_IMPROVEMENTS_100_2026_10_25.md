@@ -953,3 +953,25 @@ and are in `docs/MUST_WEEK1_PC_CHECKLIST.md`.
 
 Rechecked PR #50, its previously successful browser/core CI, READY preview and the healthy Code 3 TCG Supabase project. Merged current main into the feature branch and kept the newer map. Added shared public projection validation, current-session staff authorization, exact preview-origin configuration, source freshness, account-change cleanup, approved adapter normalization and mobile/desktop browser coverage. Removed four dependency advisories with compatible lockfile updates. No production deployment, database mutation, live feed connection or notification was made. [Integration notes and release gates](STOCK_INTELLIGENCE_INTEGRATION.md).
 
+
+### November 29: store directory in every state
+
+- **Every state and DC now has stores in Find.** 47 new state files in
+  `src/data/generated/` (56,538 stores across all 51), built from OpenStreetMap
+  with `scripts/import-state-stores.cjs`. Each state's file loads only when the
+  map or a search reaches that state. The build ships them as 51 separate files
+  (Texas is the biggest at 982 KB), so they don't count toward the chunk budget;
+  the largest chunk is App at 1,921 KB of 2,304 KB.
+- **Fewer wrong chain labels.** A brand or operator tag counts only when the
+  shop's name names the chain or one of its known store formats (Neighborhood
+  Market, SuperTarget, DG Market, Longs Drugs, Duane Reade). Paper Source,
+  college bookstores, "Community Pharmacy" and cinema shops no longer show up
+  as Barnes & Noble, Walgreens or Best Buy.
+- **Importer options.** `--missing`, `--cache=DIR` (keep the raw answers and
+  rebuild with `--offline`), `--parts=N` (ask in pieces), and `OVERPASS_URL`
+  for another Overpass server. The main server (overpass-api.de) stopped
+  answering from this PC on Nov 28; the last 20 states came from VK's public
+  copy (maps.mail.ru) on Nov 29, with the owner's OK. Same OpenStreetMap data.
+- `storeDirectoryCoverage.json` and the Nationwide release checks now cover
+  all 51; `prepare-store-directory.mjs --check --every-state` passes.
+- Follow-up: about a third of rows have no city (OpenStreetMap leaves it out).
