@@ -260,6 +260,12 @@ test("live matching names the language and prices the copy by its language", asy
     catalogTitle: (product) => product.name,
     cardNameForChoice: (name) => name,
     setQuickAddWizard: (fn) => { state = fn(state); },
+    // Nov 29 2026: the other checks, with nothing remembered, no photo held and no AI.
+    ...(await import("../src/utils/scanSignals.mjs")),
+    matchCardPicture: () => [],
+    scanPhotosRef: { current: new Map() },
+    cardPicturesRef: { current: [] },
+    scannerAi: null,
   };
   vm.runInNewContext(source.slice(start, end) + "\nglobalThis.match = matchCardScanRows;", scope);
   await scope.match(state.cardScanRows);

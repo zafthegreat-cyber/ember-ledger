@@ -89,6 +89,41 @@ export function aiScanUserText(kind, hint = "") {
   return `This photo shows ${KIND_WORDS[kind] || KIND_WORDS.item}. Identify it.${hint ? ` The collector's text reader saw: "${hint}" (may be wrong).` : ""}`;
 }
 
+// Nov 29 2026: the second reader, OpenAI's Responses API (POST https://api.openai.com/v1/responses),
+// asked with the same instructions and schema so both answers compare field by field.
+export const OPENAI_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+export function openAiScanRequest({ model, effort = "high", kind, mediaType, data, hint = "" }) {
+  return {
+    model,
+    instructions: AI_SCAN_SYSTEM,
+    input: [{
+      role: "user",
+      content: [
+        { type: "input_image", image_url: `data:${mediaType};base64,${data}`, detail: "high" },
+        { type: "input_text", text: aiScanUserText(kind, hint) },
+      ],
+    }],
+    ...(OPENAI_EFFORTS.includes(effort) ? { reasoning: { effort } } : {}),
+    max_output_tokens: 16000,
+    store: false,
+    text: { format: { type: "json_schema", name: "card_scan", schema: AI_SCAN_SCHEMA, strict: true } },
+  };
+}
+
+/** The JSON text of a finished Responses API reply; throws on a refusal or a cut-off answer. */
+export function openAiScanText(reply) {
+  if (!reply || typeof reply !== "object") throw new Error("No result.");
+  if (reply.status && reply.status !== "completed") throw new Error(`No result (${reply.incomplete_details?.reason || reply.status}).`);
+  const parts = (Array.isArray(reply.output) ? reply.output : [])
+    .filter((item) => item?.type === "message")
+    .flatMap((item) => (Array.isArray(item.content) ? item.content : []));
+  if (parts.some((part) => part?.type === "refusal")) throw new Error("No result (refusal).");
+  const text = parts.find((part) => part?.type === "output_text" && typeof part.text === "string");
+  if (!text) throw new Error("No result.");
+  return text.text;
+}
+
 const clean = (value, max = 120) => (typeof value === "string" ? value.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max) : "");
 
 /** Normalizes the model's JSON into what the app shows; never trusts it blindly. */
@@ -129,9 +164,17 @@ const reply = (status, body) => new Response(JSON.stringify(body), { status, hea
  *   takeScan(userId, limit) -> remaining (or -1 when the limit is reached)
  *   returnScan(userId)
  *   identify({ kind, mediaType, data, hint }) -> raw JSON text from the model
+ *   identifiers [{ source, identify, ready() }] -> several models asked at once (Nov 29 2026)
  *   isReady() -> false until the AI key is set
+ *
+ * Nov 29 2026 (owner: "relying on one is a good way to fail"; "we can also add open AI"):
+ * every model whose key is set reads the same photo at the same time. `result` is the
+ * first model's answer (as before), `results` holds each model's answer with its source,
+ * so the app can file a card only when the readings agree. One photo is one scan.
  */
-export function createAiScanHandler({ getUser, getProfile, takeScan, returnScan, identify, isReady = () => true, limit = AI_SCAN_DAILY_LIMIT }) {
+export function createAiScanHandler({ getUser, getProfile, takeScan, returnScan, identify, identifiers, isReady = () => true, limit = AI_SCAN_DAILY_LIMIT }) {
+  const readers = () => (Array.isArray(identifiers) ? identifiers : [{ source: "claude", identify }])
+    .filter((reader) => typeof reader?.identify === "function" && (typeof reader.ready !== "function" || reader.ready()));
   return async (request) => {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
     if (request.method !== "POST") return reply(405, { error: "Method not allowed." });
@@ -144,22 +187,26 @@ export function createAiScanHandler({ getUser, getProfile, takeScan, returnScan,
         ? { error: "AI scans are not available on accounts for kids.", code: "minor" }
         : { error: "AI scans are part of paid plans.", code: "upgrade" });
     }
-    if (!isReady()) return reply(503, { error: "AI scans are being set up. Try again later.", code: "not_ready" });
+    const ready = readers();
+    if (!isReady() || !ready.length) return reply(503, { error: "AI scans are being set up. Try again later.", code: "not_ready" });
     const body = await request.json().catch(() => null);
     const input = parseAiScanRequest(body);
     if (input.error) return reply(400, { error: input.error, code: "bad_photo" });
     const remaining = await takeScan(user.id, limit);
     if (remaining < 0) return reply(429, { error: `You've used today's ${limit} AI scans. They reset at midnight UTC.`, code: "limit", remaining: 0 });
-    let result = null;
-    try {
-      result = normalizeAiScanResult(await identify(input));
-    } catch {
-      result = null;
-    }
-    if (!result) {
+    const answers = await Promise.all(ready.map(async (reader) => {
+      try {
+        const value = normalizeAiScanResult(await reader.identify(input));
+        return value ? { ...value, source: String(reader.source || "ai").slice(0, 16) } : null;
+      } catch {
+        return null;
+      }
+    }));
+    const results = answers.filter(Boolean);
+    if (!results.length) {
       await returnScan(user.id).catch(() => {});
       return reply(502, { error: "AI scan did not finish. You were not charged a scan; try again.", code: "failed", remaining: remaining + 1 });
     }
-    return reply(200, { result, remaining });
+    return reply(200, { result: results[0], results, remaining });
   };
 }

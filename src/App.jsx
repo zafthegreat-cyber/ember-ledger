@@ -16,6 +16,7 @@ import BarcodeScanner from "./components/BarcodeScanner.jsx";
 import { DealCheck, RapidBarcodeBatch, RecentScans, ScannerModeToggles, ScanPriceCheck } from "./features/scanner/ScannerExtras.jsx";
 import { identifyWithAi } from "./services/aiScanService.js";
 import { matchCardPicture, readCardPictures, rememberCardPicture, writeCardPictures } from "./utils/cardPictureMemory.mjs";
+import { combineScanSignals, describeAgreement, shouldAskAi, usableAiAnswers } from "./utils/scanSignals.mjs";
 import { addRecentScan, findSetRowByName, listingVerdict, readRecentScans, scanSetProgress, tallyBarcode, tradeSideSummary, writeRecentScans } from "./utils/scannerExtras.mjs";
 const TradeSideScanner = lazy(() => import("./features/scanner/TradeSideScanner.jsx"));
 import ItemPhoto from "./components/ItemPhoto.jsx";
@@ -26,7 +27,7 @@ import {nearbyCoordinatesForText} from './utils/nearbyPreference.mjs';
 import { compactSavedStores } from "./utils/storeDirectoryPersistence.js";
 import { isBlockedAuthor, useBlockedUsers } from "./utils/blockedUsers.js";
 import { cardNameForChoice, catalogCardQueryMatchesRow, getCatalogCollectorQuery, getCatalogPageProducts, pickScannedCard, settleScanMatch } from "./utils/catalogResultIdentity.mjs";
-import { mergeScannedCardRows, undoScannedCardRow } from "./utils/cardScanRows.mjs";
+import { mergeScannedCardRows, scannedRowTwin, undoScannedCardRow } from "./utils/cardScanRows.mjs";
 import SocialSignInButtons, { ConnectedSignIns } from "./features/auth/SocialSignIn.jsx";
 import EmailConfirmationHelp, { SignupFieldPrivacy } from "./features/auth/EmailConfirmationHelp.jsx";
 import MemberStartGuide from "./features/auth/MemberStartGuide.jsx";
@@ -6192,6 +6193,12 @@ export default function App() {
   // Picture memory: fingerprints of the user's own confirmed card scans (this device only).
   const [cardPictures, setCardPictures] = useState(() => readCardPictures());
   const [scanPictureHash, setScanPictureHash] = useState("");
+  // Nov 29 2026: the Scan cards list checks each card against the picture memory, and asks
+  // the AI about a card nothing else settled. The photos wait here (in memory only, never
+  // saved) until that check is done; at most 24 are held.
+  const cardPicturesRef = useRef(cardPictures);
+  useEffect(() => { cardPicturesRef.current = cardPictures; }, [cardPictures]);
+  const scanPhotosRef = useRef(new Map());
   const scanPicturePreferRef = useRef("");
   const scanBarcodeCacheRef = useRef(new Map());
   const receiptReadRequestRef = useRef(0);
@@ -19319,6 +19326,7 @@ export default function App() {
       const now = new Date().toISOString();
       const records = [];
       const rowIdByRecord = new Map();
+      const pictureByRecord = new Map();
       const unsure = new Map();
       for (const row of rows) {
         const destination = row.destination || "vault";
@@ -19373,6 +19381,7 @@ export default function App() {
           : applyWorkspaceToRecord({ id: makeId("vault"), ...shared, destinationScope: ["vault"], recordType: "vault_item", businessInventory: false, ownedItemPurpose: OWNED_ITEM_PURPOSES.PERSONAL_COLLECTION, isWishlist: false, quantity: copies, ownedQuantity: copies, forgeQuantity: 0, unitCost: 0, status: vaultStatusLabel("personal_collection"), vaultStatus: "personal_collection", storageLocation: vaultStatusLabel("personal_collection") }, workspace);
         records.push(record);
         rowIdByRecord.set(record.id, row.id);
+        if (row.scanPictureHash && !row.graded && product?.id) pictureByRecord.set(record.id, { hash: row.scanPictureHash, product });
       }
       let savedRowIds = new Set();
       let savedCopies = 0;
@@ -19383,6 +19392,16 @@ export default function App() {
         if (saved.length) setItems((current) => [...saved, ...current]);
         savedRowIds = new Set(saved.map((record) => rowIdByRecord.get(record.id)).filter(Boolean));
         savedCopies = saved.reduce((sum, record) => sum + (Number(record.quantity) || 1), 0);
+        // Nov 29 2026: a saved card's picture is remembered (this device only), so the same card
+        // is recognised by its picture next time. Saving is the person's confirmation.
+        const confirmed = saved.map((record) => pictureByRecord.get(record.id)).filter(Boolean);
+        if (confirmed.length) {
+          setCardPictures((current) => {
+            const next = confirmed.reduce((list, { hash, product }) => rememberCardPicture(list, { hash, catalogItemId: product.id, name: catalogTitle(product), setName: product.setName || product.set_name || "", cardNumber: product.cardNumber || product.card_number || "" }), current);
+            writeCardPictures(next);
+            return next;
+          });
+        }
         if (result.failures?.length) failureNote = ` ${result.failures.length} could not be saved: ${result.failures[0].error || "try again"}.`;
       }
       const left = rows.length - savedRowIds.size;
@@ -20152,7 +20171,17 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
   // are added as rows, safely, even when several reads finish close together.
   function appendQuickAddCardScanRows(newRows = []) {
     if (!newRows.length) return;
-    const created = newRows.map((row) => createQuickAddCardScanRow(row));
+    const listed = quickAddWizard.cardScanRows || [];
+    const created = newRows.map(({ scanPhoto, ...row }) => {
+      const made = createQuickAddCardScanRow(row);
+      // Only kept when the AI may look at it (paid plans, staff); never saved. Another copy of a
+      // listed card adds to that line (x2), so the AI is not asked about it again.
+      if (scanPhoto && scannerAi?.allowed && !scannedRowTwin(listed, made)) {
+        scanPhotosRef.current.set(made.id, scanPhoto);
+        while (scanPhotosRef.current.size > 24) scanPhotosRef.current.delete(scanPhotosRef.current.keys().next().value);
+      }
+      return made;
+    });
     // Nov 25 2026: the same card shown to the camera again is one more copy (x2), not a second line.
     setQuickAddWizard((current) => ({ ...current, cardScanRows: mergeScannedCardRows(current.cardScanRows, created), message: "" }));
     void matchCardScanRows(created);
@@ -20174,8 +20203,9 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
       // A row with no number is still matched when the reader handed over clues, and a row
       // with no name when its number was read in full ("75/102").
       const fullNumber = String(row.cardNumber || "").includes("/");
-      if (!String(row.cardName || "").trim() && !row.scanClues?.namesInText?.length && !fullNumber) continue;
-      if (!String(row.cardNumber || "").trim() && !row.scanClues) continue;
+      // Nov 29 2026: a row the text alone cannot match is still checked the other ways.
+      const readable = !(!String(row.cardName || "").trim() && !row.scanClues?.namesInText?.length && !fullNumber) && !(!String(row.cardNumber || "").trim() && !row.scanClues);
+      if (!readable && !row.scanPictureHash && !scanPhotosRef.current.has(row.id)) continue;
       let product = null;
       let others = 0;
       let byClues = false;
@@ -20185,7 +20215,25 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
       let nameAgrees = false;
       let choices = [];
       let choicesBy = "";
-      try { ({ card: product, others, byClues = false, byNumber = false, nameAgrees = false, choices = [], choicesBy = "" } = await matchScannedCardRow(row)); } catch { product = null; }
+      if (readable) {
+        try { ({ card: product, others, byClues = false, byNumber = false, nameAgrees = false, choices = [], choicesBy = "" } = await matchScannedCardRow(row)); } catch { product = null; }
+      }
+      // Nov 29 2026 (owner: "all different types of matching- relying one one is a good way to fail"):
+      // the text's match is one signal; the picture memory and the AI are the others.
+      const checked = await crossCheckScannedRow(row, { card: product, choices: choices || [] });
+      let agreedNote = "";
+      let filledFrom = null;
+      if (checked.used) {
+        const decision = checked.decision;
+        if (decision.card && String(decision.card.id) !== String(product?.id || "")) {
+          product = decision.card; others = 0; byClues = false; byNumber = false; nameAgrees = true;
+        } else if (!decision.card && product) {
+          product = null;
+        }
+        if (decision.card && decision.agreedBy.some((source) => source !== "text")) agreedNote = describeAgreement(decision.agreedBy);
+        if (!decision.card) { choices = decision.choices; choicesBy = decision.choices.length ? "signals" : choicesBy; }
+        filledFrom = !readable ? (decision.card || null) : null;
+      }
       // Nov 27 2026 (non-English cards): a card in another language is named so ("· Japanese"),
       // and the price is the one the copy's language shows (none for a Korean copy).
       const copyLanguage = (card) => languageForCatalogCard(row.language, card?.language);
@@ -20193,15 +20241,90 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
       const labelOf = (card) => [catalogTitle(card), card.setName || card.expansion, card.cardNumber, cardLanguageBadge(card.language)].filter(Boolean).join(" · ");
       const valueOf = (card) => { const value = cardLanguagePrice(copyLanguage(card), Number(getTideTradrMarketInfo(card).currentMarketValue || card.marketPrice || card.midPrice || 0)); return Number.isFinite(value) && value > 0 ? value : 0; };
       const matchedLanguage = normalizeCardLanguage(row.language);
+      // A card whose text was not read takes the name and number of the card the other checks agreed on.
+      const guardFor = `${row.cardName}|${row.cardNumber}`;
+      const named = filledFrom ? { cardName: catalogTitle(filledFrom), cardNumber: String(filledFrom.cardNumber || filledFrom.card_number || ""), unread: false } : {};
+      const forKey = filledFrom ? `${named.cardName}|${named.cardNumber}` : guardFor;
       const patch = product
-        ? { matchedProduct: product, matchState: "matched", matchedBy: byClues ? "clues" : byNumber && !nameAgrees ? "numberOnly" : "number", matchedChoices: [], matchedOthers: others || 0, matchedLabel: labelOf(product), matchedValue: Number.isFinite(marketValue) && marketValue > 0 ? marketValue : 0, matchedFor: `${row.cardName}|${row.cardNumber}`, matchedLanguage }
-        : { matchedProduct: null, matchState: "review", matchedBy: "", matchedChoicesBy: choicesBy === "number" || choicesBy === "either" ? choicesBy : "", matchedChoices: (choices || []).slice(0, 4).map((card) => ({ product: card, label: labelOf(card), name: cardNameForChoice(catalogTitle(card)), short: [card.setName || card.expansion, card.cardNumber, cardLanguageBadge(card.language)].filter(Boolean).join(" · "), value: valueOf(card) })), matchedLabel: "", matchedValue: 0, matchedFor: `${row.cardName}|${row.cardNumber}`, matchedLanguage };
+        ? { ...named, ...(checked.used ? { scanNote: agreedNote ? "" : row.scanNote, aiChecked: checked.askedAi || row.aiChecked || false } : {}), matchedAgreed: agreedNote, matchedProduct: product, matchState: "matched", matchedBy: agreedNote ? "signals" : byClues ? "clues" : byNumber && !nameAgrees ? "numberOnly" : "number", matchedChoices: [], matchedOthers: others || 0, matchedLabel: labelOf(product), matchedValue: Number.isFinite(marketValue) && marketValue > 0 ? marketValue : 0, matchedFor: forKey, matchedLanguage }
+        : { ...(checked.used ? { aiChecked: checked.askedAi || row.aiChecked || false } : {}), ...(!readable ? { scanNote: checked.aiNote || "Not read: type the details" } : {}), matchedAgreed: "", matchedProduct: null, matchState: "review", matchedBy: "", matchedChoicesBy: choicesBy === "number" || choicesBy === "either" || choicesBy === "signals" ? choicesBy : "", matchedChoices: (choices || []).slice(0, 4).map((card) => ({ product: card, label: labelOf(card), name: cardNameForChoice(catalogTitle(card)), short: [card.setName || card.expansion, card.cardNumber, cardLanguageBadge(card.language)].filter(Boolean).join(" · "), value: valueOf(card) })), matchedLabel: "", matchedValue: 0, matchedFor: forKey, matchedLanguage };
       setQuickAddWizard((current) => ({
         ...current,
         // A row whose name, number or language changed while it was matched waits for its own match.
-        cardScanRows: (current.cardScanRows || []).map((candidate) => (candidate.id === row.id && `${candidate.cardName}|${candidate.cardNumber}` === patch.matchedFor && normalizeCardLanguage(candidate.language) === matchedLanguage ? { ...candidate, ...patch } : candidate)),
+        cardScanRows: (current.cardScanRows || []).map((candidate) => (candidate.id === row.id && `${candidate.cardName}|${candidate.cardNumber}` === guardFor && normalizeCardLanguage(candidate.language) === matchedLanguage ? { ...candidate, ...patch } : candidate)),
       }));
     }
+  }
+
+  // Nov 29 2026: the other checks for a scanned card. The picture memory (the user's own
+  // earlier scans) always; the AI only when nothing settled the card, the member may use
+  // AI scans, the photo is still held and the row was not asked before. Returns
+  // { used, decision, askedAi, aiNote }; used is false when there was nothing to add.
+  async function crossCheckScannedRow(row, text) {
+    const signals = [{ source: "text", card: text.card || null, choices: text.choices || [] }];
+    const known = [text.card, ...(text.choices || [])].filter(Boolean);
+    const picture = await pictureSignalForScanRow(row, known);
+    if (picture) signals.push(picture);
+    let decision = combineScanSignals(signals);
+    let askedAi = false;
+    let aiNote = "";
+    const photo = scanPhotosRef.current.get(row.id);
+    if (!row.aiChecked && shouldAskAi({ decision, allowed: Boolean(scannerAi?.allowed && scannerAi?.onIdentify), hasPhoto: Boolean(photo) })) {
+      askedAi = true;
+      const ai = await aiSignalsForScanRow(row, photo);
+      aiNote = ai.note;
+      if (ai.signals.length) {
+        signals.push(...ai.signals);
+        decision = combineScanSignals(signals);
+      }
+    }
+    // The photo is no longer needed once the card is settled or the AI has looked.
+    if (decision.card || askedAi) scanPhotosRef.current.delete(row.id);
+    return { used: Boolean(picture || askedAi), decision, askedAi, aiNote };
+  }
+
+  // The closest remembered picture, as a catalog card. A picture that only looks similar
+  // is offered; one that looks the same counts as a signal.
+  async function pictureSignalForScanRow(row, known = []) {
+    const [best] = row.scanPictureHash ? matchCardPicture(row.scanPictureHash, cardPicturesRef.current, { limit: 1 }) : [];
+    if (!best) return null;
+    let card = known.find((candidate) => String(candidate.id) === String(best.catalogItemId)) || null;
+    if (!card && (best.name || best.cardNumber)) {
+      try {
+        const found = await matchScannedCardRow({ ...row, cardName: best.name, cardNumber: best.cardNumber, setName: "", scanClues: null, scanText: "" });
+        card = [found.card, ...(found.choices || [])].find((candidate) => candidate && String(candidate.id) === String(best.catalogItemId)) || null;
+      } catch {
+        card = null;
+      }
+    }
+    return card ? { source: "picture", card, strong: Boolean(best.strong) } : null;
+  }
+
+  // What each AI read, matched to the catalog the same way as the text. A set code the
+  // AI read picks among printings that share the name and number.
+  async function aiSignalsForScanRow(row, photo) {
+    const hint = [row.cardName, row.cardNumber].filter(Boolean).join(" ");
+    let reply = null;
+    try { reply = await scannerAi.onIdentify(photo, { kind: row.graded ? "slab" : "card", hint }); } catch { reply = null; }
+    if (!reply?.ok) return { signals: [], note: reply?.code === "limit" ? "Text not read, and today's AI scans are used up" : "" };
+    const answers = usableAiAnswers(Array.isArray(reply.results) && reply.results.length ? reply.results : [reply.result]);
+    const signals = [];
+    for (const answer of answers) {
+      const japanese = /japan/i.test(answer.language || "") && !row.languageSource;
+      try {
+        const found = await matchScannedCardRow({ ...row, cardName: answer.name, cardNumber: answer.cardNumber, setName: "", scanClues: null, scanText: "", ...(japanese ? { language: "Japanese" } : {}) });
+        let card = found.card || null;
+        const setCode = String(answer.setCode || "").trim().toLowerCase();
+        if (!card && setCode) {
+          const inSet = (found.choices || []).filter((candidate) => String(candidate.setCode || "").toLowerCase() === setCode);
+          if (inSet.length === 1) card = inSet[0];
+        }
+        signals.push({ source: answer.source === "openai" ? "openai" : "claude", card, choices: found.choices || [], strong: answer.confidence !== "low" });
+      } catch {
+        // that answer adds nothing
+      }
+    }
+    return { signals, note: signals.length ? "" : "Text not read, and the AI could not find it in the catalog" };
   }
 
   function setQuickAddPath(path, patch = {}) {
@@ -43265,6 +43388,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         createQuickAddCardScanRow,
         appendQuickAddCardScanRows,
         rematchCardScanRows: matchCardScanRows,
+        cardScanOtherChecks: Boolean(scannerAi?.allowed) || cardPictures.length > 0,
         undoQuickAddCardScan,
         saveAllCardScanRows,
         cardScanSaving,

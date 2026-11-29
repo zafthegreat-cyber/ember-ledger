@@ -16,7 +16,7 @@ export default function PictureMatches({ hash, matches, rememberedCount, onPick,
               <li key={match.catalogItemId}>
                 <button type="button" disabled={disabled} onClick={() => onPick(match)}>
                   <span>{match.name || "Card"}</span>
-                  <small>{[match.setName, match.cardNumber && `#${match.cardNumber}`, `${match.similarity}% alike`].filter(Boolean).join(" · ")}</small>
+                  <small>{[match.setName, match.cardNumber && `#${match.cardNumber}`, match.strong ? "looks the same" : "looks similar"].filter(Boolean).join(" · ")}</small>
                 </button>
               </li>
             ))}
