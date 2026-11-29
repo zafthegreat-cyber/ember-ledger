@@ -34,3 +34,6 @@
 .manual-lifecycle-bulk-review { display: grid; gap: 8px; }
 .manual-lifecycle-bulk-review p { margin: 0; }
 .manual-lifecycle-bulk-review ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; overflow-wrap: anywhere; }
+/* #33 (Nov 29 2026): the original sale beside a return review. */
+.manual-return-sale-context { margin: 12px 0; padding: 12px; border: 1px solid var(--border-subtle, currentColor); border-radius: 12px; }
+.manual-return-sale-context h4 { margin: 0 0 8px; font-size: 0.9375rem; }

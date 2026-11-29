@@ -4,7 +4,7 @@ Requested October 25, 2026. This is an app-wide implementation backlog, starting
 with shared controls used in Market, Vault and item entry. The existing feature
 train and June UI review describe earlier work; this list tracks a new pass.
 
-Status: **65 verified complete; 2 in progress; 33 queued.**
+Status: **75 verified complete; 2 in progress; 23 queued.**
 Items are refinements to inspect and implement, not claims that every existing
 feature is absent. Verify the current behavior before changing each queued item.
 Local implementation and verification are authorized. Production deployment,
@@ -65,15 +65,15 @@ when the stated outcome is implemented and its relevant check passes.
 | # | Priority | Improvement and acceptance outcome | Status |
 |---|---|---|---|
 | 31 | P1 | Explain the sale-profit calculation with separate cost, fees, shipping charged and shipping paid. | Complete |
-| 32 | P1 | Flag received inventory whose purchase cost is still unallocated before profit is shown. | Queued |
-| 33 | P1 | Keep return corrections visibly linked to original sale amounts and remaining quantities. | Queued |
-| 34 | P2 | Use clear pending, received, sold and returned labels with the next valid action. | Queued |
-| 35 | P1 | Preview bundle/lot cost allocation and show that rounded line amounts reconcile to the total. | Queued |
-| 36 | P1 | Show a mismatch notice before comparing trade values from different conditions or languages. | Queued |
-| 37 | P2 | Surface missing or detached receipt references without losing the expense or inventory record. | Queued |
-| 38 | P1 | Explain an insufficient-quantity failure beside the affected item before a save is attempted. | Queued |
-| 39 | P2 | Make order status filters preserve selection and expose their active state clearly. | Queued |
-| 40 | P1 | Provide a focusable validation summary that links to invalid seller-record fields. | Queued |
+| 32 | P1 | Flag received inventory whose purchase cost is still unallocated before profit is shown. | Complete |
+| 33 | P1 | Keep return corrections visibly linked to original sale amounts and remaining quantities. | Complete |
+| 34 | P2 | Use clear pending, received, sold and returned labels with the next valid action. | Complete |
+| 35 | P1 | Preview bundle/lot cost allocation and show that rounded line amounts reconcile to the total. | Complete |
+| 36 | P1 | Show a mismatch notice before comparing trade values from different conditions or languages. | Complete |
+| 37 | P2 | Surface missing or detached receipt references without losing the expense or inventory record. | Complete |
+| 38 | P1 | Explain an insufficient-quantity failure beside the affected item before a save is attempted. | Complete |
+| 39 | P2 | Make order status filters preserve selection and expose their active state clearly. | Complete |
+| 40 | P1 | Provide a focusable validation summary that links to invalid seller-record fields. | Complete |
 
 ## Batch 5: Scout and useful local restock reports
 
@@ -132,7 +132,7 @@ when the stated outcome is implemented and its relevant check passes.
 | 76 | P1 | Make blocked cloud-saving status explain whether local work is still preserved. | Complete |
 | 77 | P1 | Preview the scope and recovery path for reversible bulk changes before applying them. | Complete |
 | 78 | P1 | Make account-deletion progress clearly explain pending, completed and retryable states. | Complete |
-| 79 | P2 | Give failed private attachments a retry action while preserving their parent record. | Queued |
+| 79 | P2 | Give failed private attachments a retry action while preserving their parent record. | Complete |
 | 80 | P1 | Show import schema/version compatibility and a dry-run summary before accepting a backup. | Complete |
 
 ## Batch 9: performance, mobile layout and accessibility
@@ -1119,3 +1119,37 @@ Each item was checked against `main` first. Tests: `scripts/test-tracker-improve
 - **#78 Already done:** `src/features/privacy/AccountDeletionPage.jsx` shows deleted (finished),
   started-but-not-finished (confirm again to finish), not confirmed (check status before trying
   again), blockers, and service unavailable.
+
+
+### November 29 (night): tracker batch 4, Sell (#32-#40, #79)
+
+Each item was checked against `main` first. Tests: `scripts/test-tracker-improvements.mjs` (CI "More node suites").
+Shared helpers are in `src/utils/sellNotices.mjs`.
+
+- **#32 Profit with missing costs.** Sales and Money > Reports say when profit may be too high:
+  how many purchase lots still need their cost split and how many items have no cost, with
+  "Review costs" (Reconciliation, or Inventory for sellers without the business tools).
+- **#33 Returns keep the original sale in view.** The return review and the correction review show
+  an "Original sale" box: quantity sold, units returned, units the buyer kept, what the buyer paid,
+  refunded so far (or with this return) and the refund left (`returnSaleContext` in
+  `src/features/manualLifecycles/returnLedger.js`).
+- **#34 Inventory states.** Items sent back to the seller show "Returned to seller", count as 0
+  available, and can't be sold; "Returned" is now a status you can pick. The item page shows one
+  label and one next step under the quantity ("Next: list it or record a sale.", "Nothing left to
+  sell...", and so on), and Record sale follows it.
+- **#35 Lot split adds up.** The "Apply this cost split?" check says the rounded costs add up to the
+  lot total, or by how much they don't.
+- **#36 Trade like for like.** The trade review reads the condition and language people already type
+  (NM, LP, PSA 10, Japanese...) and says when the two sides differ, before comparing the values.
+- **#37 Missing receipt files.** A receipt link on a Sell expense opens through the private check; a
+  file that can't be opened says it may have been removed, that the record itself is kept, and offers
+  Retry receipt.
+- **#38 Shipment and return quantities.** The shipment and return forms say beside Quantity how many
+  units are left on the sale, before Save.
+- **#39 Order filters.** Each order list keeps its search and filters when you switch sections and
+  back, the count line names the active filters ("Filtered by Target · Partially received"), and the
+  order you have open stays in the list even when a filter would hide it.
+- **#40 Validation summary.** Guided seller forms show "Fix this to continue:" with one button per
+  problem that moves to the field (and its step); focus moves to the summary after a blocked save.
+- **#79 Upload retry.** A failed private photo upload offers "Try again" with the same file; if the
+  photo uploaded but the preview link failed, Try again asks for the link only. The form is untouched.

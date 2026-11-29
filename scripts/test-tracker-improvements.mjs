@@ -23,6 +23,12 @@ import { detectTidepoolSafetyReviewReason, unsafeCommunityLink } from "../src/ut
 import { DONOR_NAME_NOTE, SPARK_CONTACT_CONSENT, SPONSOR_CONTACT_CONSENT, contactConsentMatches } from "../src/utils/contactConsent.mjs";
 import { COMMUNITY_TRUST_BADGES, trustBadgeReviewNote } from "../src/utils/communityProfile.js";
 import { sparkGiftProgress, sparkRequestProgress } from "../src/utils/sparkProgress.mjs";
+import { inventoryStatusStep, isReturnedToSeller, linkedQuantityProblem, lotSplitTotalLine, profitCostNotice, unitsLeftOnSale } from "../src/utils/sellNotices.mjs";
+import { inventoryStockLabel } from "../src/utils/inventoryBrowse.mjs";
+import { INVENTORY_STATUSES } from "../src/features/flipScout/constants.js";
+import { returnSaleContext } from "../src/features/manualLifecycles/returnLedger.js";
+import { tradeConditionKey, tradeLanguageKey, tradeMismatchNotice } from "../src/utils/tradeValueUtils.js";
+import { activeOrderFilterLabel, keepSelectedVisible } from "../src/features/purchaseReceiving/orderBrowser.js";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
@@ -791,5 +797,150 @@ describe("#67 Spark requests and gifts show where they stand and what to do next
     const spark = read("src/pages/Spark.jsx");
     assert.ok(spark.includes("data-spark-gift-progress=\"true\""));
     assert.ok(spark.includes("data-spark-request-progress=\"true\""));
+  });
+});
+
+describe("#32 profit says when costs are missing", () => {
+  it("names the lots that still need a split and the items with no cost", () => {
+    assert.equal(profitCostNotice({ lotsNeedingSplit: 0, itemsMissingCost: 0 }), "");
+    assert.equal(profitCostNotice({ lotsNeedingSplit: 1, itemsMissingCost: 0 }), "Profit may be too high: 1 purchase lot still needs its cost split. Profit only counts costs that are recorded.");
+    assert.equal(profitCostNotice({ lotsNeedingSplit: 2, itemsMissingCost: 3 }), "Profit may be too high: 2 purchase lots still need their cost split and 3 items have no cost. Profit only counts costs that are recorded.");
+  });
+  it("the notice sits under the profit tiles in Sales and Reports, with a way to fix it", () => {
+    const page = read("src/pages/EverydayWorkspaces.jsx");
+    assert.ok(page.includes("profitCostNotice({ lotsNeedingSplit: unallocatedLots.length, itemsMissingCost: missingInventoryCost.length })"));
+    assert.ok(page.includes("{completedSales.length ? profitNoticeBlock : null}"));
+    assert.ok(page.includes("{ label: \"Expenses\", value: money(allExpenses.reduce((sum, row) => sum + number(row.amount), 0)) }]} />{profitNoticeBlock}"));
+    assert.ok(page.includes("<QuietButton onClick={reviewCosts}>Review costs</QuietButton>"));
+  });
+});
+
+describe("#33 return reviews keep the original sale in view", () => {
+  const sale = { id: "s1", grossSalePrice: "100.00", shippingChargedToBuyer: "5", discounts: "", refunds: "", quantitySold: 3, returnApplications: [] };
+  it("shows quantity sold, what the buyer paid, and the refund left", () => {
+    assert.deepEqual({ ...returnSaleContext(sale) }, { quantitySold: 3, returnedUnits: 0, unitsKept: 3, paidMinor: 10500, refundedMinor: 0, refundLeftMinor: 10500, afterThis: false });
+    assert.deepEqual({ ...returnSaleContext(sale, { refundedMinor: 2000, returnedUnits: 1, afterThis: true }) }, { quantitySold: 3, returnedUnits: 1, unitsKept: 2, paidMinor: 10500, refundedMinor: 2000, refundLeftMinor: 8500, afterThis: true });
+  });
+  it("both the return review and the correction review show it", () => {
+    assert.ok(read("src/features/manualLifecycles/SaleReturnSettlement.jsx").includes("<ReturnSaleContext context={preview.saleContext} currency={preview.currency} />"));
+    assert.ok(read("src/features/manualLifecycles/SaleReturnCorrection.jsx").includes("<ReturnSaleContext context={preview.saleContext} currency={preview.currency} />"));
+    assert.match(read("src/features/manualLifecycles/returnSettlement.js"), /saleContext: returnSaleContext\(sale, \{ refundedMinor: exactSum\(\[priorMoney\.refundMinor, record\.refundMinor\]\)/);
+    assert.match(read("src/features/manualLifecycles/returnCorrections.js"), /saleContext: returnSaleContext\(sale, \{ refundedMinor: exactSum\(\[returnMoneyProjection\(sale\)\.refundMinor, refundDeltaMinor\]\)/);
+  });
+});
+
+describe("#34 inventory says pending, available, sold or returned, and what's next", () => {
+  it("an item sent back to the seller can't be sold, whatever quantity it lists", () => {
+    const returned = { status: "Returned", currentStatus: "Returned", quantity: 2 };
+    assert.equal(isReturnedToSeller(returned), true);
+    assert.deepEqual(inventoryStatusStep(returned, 2), { label: "Returned to seller", next: "Nothing to do. It went back to the seller, so it can't be sold.", canSell: false });
+    assert.equal(inventoryStockLabel([returned], () => 0), "Returned to seller");
+    assert.ok(INVENTORY_STATUSES.includes("Returned"));
+  });
+  it("every other state gets one label and one next step", () => {
+    assert.equal(inventoryStatusStep({ status: "In stock" }, 2).next, "Next: list it or record a sale.");
+    assert.equal(inventoryStatusStep({ status: "Listed" }, 1).next, "Next: record the sale when it sells.");
+    assert.equal(inventoryStatusStep({ status: "Partially sold" }, 1).next, "Next: record a sale for the 1 unit left.");
+    assert.equal(inventoryStatusStep({ status: "Pending" }, 1).label, "Pending");
+    assert.equal(inventoryStatusStep({ status: "Sold" }, 0).label, "Sold out");
+    assert.equal(inventoryStatusStep({ status: "In stock" }, null).label, "Quantity needs review");
+    assert.equal(inventoryStatusStep({ status: "Disposed" }, 1).canSell, false);
+  });
+  it("the item page uses the label, shows the next step, and turns Record sale off when it can't be sold", () => {
+    const page = read("src/pages/EverydayWorkspaces.jsx");
+    assert.ok(page.includes("if (isReturnedToSeller(record)) return 0;"));
+    assert.ok(page.includes("helper: inventoryStep.next"));
+    assert.ok(page.includes("<PrimaryButton disabled={!inventoryStep.canSell} onClick={() => onRecordSale(record)}>Record sale</PrimaryButton>"));
+  });
+});
+
+describe("#35 the lot split says the rounded costs add up", () => {
+  it("names the lot total, or the gap", () => {
+    const money = (value) => `$${Number(value).toFixed(2)}`;
+    assert.equal(lotSplitTotalLine({ totalCost: 10, allocatedCost: 10, reconciled: true }, money), "Each cost is rounded to the cent, and together they add up to $10.00, the lot total.");
+    assert.equal(lotSplitTotalLine({ totalCost: 10, allocatedCost: 9.99, reconciled: false }, money), "Together the new costs add up to $9.99, not the lot total of $10.00. Check the items' costs before applying.");
+    assert.ok(read("src/pages/EverydayWorkspaces.jsx").includes("lotSplitTotalLine(reconcileLotAllocations(lot.totalLotCost, allocated)"));
+  });
+});
+
+describe("#36 trades call out different conditions or languages", () => {
+  it("reads conditions and languages from the notes people already type", () => {
+    assert.equal(tradeConditionKey("NM binder copy"), "near mint");
+    assert.equal(tradeConditionKey("PSA 10"), "graded");
+    assert.equal(tradeConditionKey("Lightly played, small whitening"), "lightly played");
+    assert.equal(tradeLanguageKey("ja"), "Japanese");
+    assert.equal(tradeLanguageKey("Japanese promo"), "Japanese");
+  });
+  it("says what differs, and stays quiet when it can't tell", () => {
+    assert.match(tradeMismatchNotice({ outgoingCondition: "Near Mint", receivedCondition: "Lightly played" }), /^Not like for like: different condition \(near mint for what you gave, lightly played for what you got\)\./);
+    assert.match(tradeMismatchNotice({ receivedCondition: "NM Japanese" }, { condition: "Near Mint", language: "en" }), /different language \(English for what you gave, Japanese for what you got\)/);
+    assert.equal(tradeMismatchNotice({ outgoingCondition: "NM", receivedCondition: "near mint" }), "");
+    assert.equal(tradeMismatchNotice({ outgoingCondition: "binder copy", receivedCondition: "box wear" }), "");
+    assert.ok(read("src/App.jsx").includes("{tradeMismatch ? <p className=\"trade-mismatch-notice\" role=\"note\" data-trade-mismatch=\"true\">{tradeMismatch}</p> : null}"));
+  });
+});
+
+describe("#37 a missing receipt file says so and keeps the record", () => {
+  it("the Sell expense page opens receipt links through the private check", () => {
+    const page = read("src/pages/EverydayWorkspaces.jsx");
+    assert.ok(page.includes("{ label: \"Receipt\", value: <ExpenseReceipt reference={record.receiptReference} /> }"));
+    assert.ok(page.includes("return <PrivateReceiptLink href={value}>View receipt</PrivateReceiptLink>;"));
+  });
+  it("the failure message says the file may be gone and the record is kept", () => {
+    assert.match(read("src/services/privateReceiptAccess.js"), /It may have been removed, or this account can't see it\. The record itself is kept\./);
+  });
+});
+
+describe("#38 shipments and returns check the quantity before Save", () => {
+  it("counts units left on the sale and explains the limit", () => {
+    const sale = { id: "s1", quantitySold: 3 };
+    const rows = [{ id: "a", saleId: "s1", quantity: 2, status: "Shipped" }, { id: "b", saleId: "s1", quantity: 1, status: "Cancelled" }, { id: "c", saleId: "s2", quantity: 5 }];
+    assert.equal(unitsLeftOnSale({ sale, rows }), 1);
+    assert.equal(unitsLeftOnSale({ sale, rows, recordId: "a" }), 3);
+    assert.equal(linkedQuantityProblem({ quantity: 2, limit: 1, action: "ship" }), "Only 1 unit is left to ship on this sale. Lower the quantity to 1 or less.");
+    assert.equal(linkedQuantityProblem({ quantity: 1, limit: 0, action: "return" }), "No units are left to return on this sale.");
+    assert.equal(linkedQuantityProblem({ quantity: 1, limit: 1 }), "");
+  });
+  it("the problem shows beside Quantity in the form", () => {
+    assert.ok(read("src/features/manualLifecycles/ManualLifecycles.jsx").includes("error={key === \"quantity\" ? quantityProblem : undefined}"));
+  });
+});
+
+describe("#39 order filters stay put and say what they are", () => {
+  it("names the active filters and keeps the chosen order in the list", () => {
+    const options = { retailers: [{ value: "Target", label: "Target" }], statuses: [{ value: "PARTIALLY_RECEIVED", label: "Partially received" }] };
+    assert.equal(activeOrderFilterLabel({ retailer: "Target", status: "PARTIALLY_RECEIVED" }, options), "Target · Partially received");
+    assert.equal(activeOrderFilterLabel({}, options), "");
+    const rows = [{ id: "a" }, { id: "b" }];
+    assert.deepEqual(keepSelectedVisible([rows[1]], rows, "a"), [rows[0], rows[1]]);
+    assert.deepEqual(keepSelectedVisible([rows[1]], rows, "b"), [rows[1]]);
+  });
+  it("each list remembers its filters between sections", () => {
+    const browser = read("src/features/purchaseReceiving/PurchaseOrderBrowser.jsx");
+    assert.ok(browser.includes("useState(() => savedOrderFilters.get(label) || BLANK_ORDER_FILTERS)"));
+    assert.ok(browser.includes("records={keepSelectedVisible(visible, rows, selectedId)}"));
+  });
+});
+
+describe("#40 seller forms list what to fix, with links to the fields", () => {
+  it("the guided form shows a focusable summary whose lines move to the field", () => {
+    const form = read("src/components/operations/RecordExperience.jsx");
+    assert.ok(form.includes("<div className=\"ops-form-problems\" ref={problemsRef} tabIndex={-1} aria-labelledby={problemsId} data-form-problems=\"true\">"));
+    assert.ok(form.includes("onClick={() => goToProblem(problem)}"));
+    assert.ok(form.includes("focusProblems.current = true;"));
+  });
+  it("record forms report the required field and the sale quantity", () => {
+    const page = read("src/pages/EverydayWorkspaces.jsx");
+    assert.ok(page.includes("label: REQUIRED_FIELD_LABELS[type] || \"Required field\", message: \"This is required.\", step: 0"));
+    assert.ok(page.includes("...(quantityError ? [{ label: \"Quantity sold\", message: quantityError, step: 0 }] : [])"));
+  });
+});
+
+describe("#79 failed uploads offer Try again", () => {
+  it("an upload failure retries the same file; a preview-link failure asks for the link again", () => {
+    const app = read("src/App.jsx");
+    assert.ok(app.includes("onAction: () => handleImageUpload({ target: { files: [file] } }, setter, folder) });"));
+    assert.ok(app.includes("return showAppMessage(\"Image uploaded, but the private preview link could not be created.\", { actionLabel: \"Try again\", persist: true, onAction: retryPreview });"));
+    assert.ok(app.includes("setVaultToast(String(message || \"Something went wrong.\"), details);"));
   });
 });

@@ -4,6 +4,19 @@ import { DetailList, SelectField, TextField } from "../../components/operations/
 import { minorUnitsFromInput } from "./contracts.js";
 import { returnMoney } from "./returnPresentation.js";
 
+// #33 (Nov 29 2026): the original sale stays beside every refund and stock number.
+export function ReturnSaleContext({ context, currency }) {
+  if (!context) return null;
+  return <section className="manual-return-sale-context" aria-label="Original sale" data-return-sale-context="true"><h4>Original sale</h4><DetailList items={[
+    { label: "Quantity sold", value: context.quantitySold },
+    { label: context.afterThis ? "Units returned, with this" : "Units returned", value: context.returnedUnits },
+    { label: "Units the buyer kept", value: context.unitsKept },
+    { label: "Buyer paid", value: returnMoney(context.paidMinor, currency) },
+    { label: context.afterThis ? "Refunded, with this" : "Refunded so far", value: returnMoney(context.refundedMinor, currency) },
+    { label: "Refund left", value: returnMoney(context.refundLeftMinor, currency) },
+  ]} /></section>;
+}
+
 export function ReturnCorrectionHistory({ preview }) {
   if (!preview.corrections?.length) return null;
   return <details className="manual-return-history"><summary>Correction history · {preview.corrections.length}</summary>
@@ -84,6 +97,7 @@ export default function SaleReturnCorrection({ record, current, mode, service, i
       <div className="manual-lifecycle-actions"><PrimaryButton type="submit" disabled={busy}>{busy ? "Reviewing…" : "Review correction"}</PrimaryButton><QuietButton disabled={busy} onClick={onCancel}>Cancel correction</QuietButton></div>
     </form> : <>
       <h3 data-correction-focus="review" tabIndex={-1}>Review correction totals</h3>
+      <ReturnSaleContext context={preview.saleContext} currency={preview.currency} />
       <div className="manual-return-comparison">{[
         { title: "Before", values: preview.before },
         { title: "Change", values: { refundMinor: preview.deltas.refundMinor, restockedQuantity: preview.deltas.stockQuantity, cogsReversalMinor: preview.deltas.cogsReversalMinor } },

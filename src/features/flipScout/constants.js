@@ -83,7 +83,7 @@ export const COST_ALLOCATION_METHODS = [
   { value: "relative_value", label: "Relative estimated-value allocation" },
 ];
 
-export const INVENTORY_STATUSES = ["In stock", "Preparing", "Listed", "Partially sold", "Sold", "Personal collection", "Disposed"];
+export const INVENTORY_STATUSES = ["In stock", "Preparing", "Listed", "Partially sold", "Sold", "Personal collection", "Returned", "Disposed"];
 export const SALE_STATUSES = ["Draft", "Completed", "Refunded", "Cancelled"];
 
 export const EXPENSE_CATEGORIES = [

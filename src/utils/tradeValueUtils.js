@@ -224,3 +224,47 @@ export function buildTradeHistoryRecord(draft = {}, sourceItem = {}, options = {
     updatedAt: now,
   };
 }
+
+// #36 (Nov 29 2026): values for different conditions or languages don't compare evenly,
+// so the trade review says so before it compares them. Free-text notes are read for a
+// known condition or language; anything unrecognised is left alone.
+const TRADE_CONDITIONS = [
+  ["graded", /\b(?:psa|bgs|cgc|sgc|beckett)\s*\d+(?:\.\d)?\b|\bgraded\b/i],
+  ["sealed", /\bsealed\b/i],
+  ["damaged", /\b(?:damaged|dmg)\b/i],
+  ["heavily played", /\b(?:heavily played|hp)\b/i],
+  ["moderately played", /\b(?:moderately played|mp)\b/i],
+  ["lightly played", /\b(?:lightly played|lp)\b/i],
+  ["near mint", /\b(?:near mint|nm|mint)\b/i],
+];
+const TRADE_LANGUAGES = [
+  ["Japanese", /\b(?:japanese|jp|jpn)\b/i],
+  ["Korean", /\b(?:korean|kr)\b/i],
+  ["Chinese", /\b(?:chinese|simplified chinese|traditional chinese)\b/i],
+  ["German", /\bgerman\b/i],
+  ["French", /\bfrench\b/i],
+  ["Italian", /\bitalian\b/i],
+  ["Spanish", /\bspanish\b/i],
+  ["Portuguese", /\bportuguese\b/i],
+  ["English", /\benglish\b/i],
+];
+const LANGUAGE_CODES = { en: "English", ja: "Japanese", jp: "Japanese", ko: "Korean", kr: "Korean", zh: "Chinese", "zh-cn": "Chinese", "zh-tw": "Chinese", "zh-hans": "Chinese", "zh-hant": "Chinese", de: "German", fr: "French", it: "Italian", es: "Spanish", pt: "Portuguese" };
+const firstMatch = (list, text) => list.find(([, pattern]) => pattern.test(String(text || "")))?.[0] || "";
+
+export const tradeConditionKey = (text) => firstMatch(TRADE_CONDITIONS, text);
+export function tradeLanguageKey(text) {
+  const value = String(text || "").trim();
+  return LANGUAGE_CODES[value.toLowerCase()] || firstMatch(TRADE_LANGUAGES, value);
+}
+
+export function tradeMismatchNotice(draft = {}, sourceItem = {}) {
+  const source = sourceItem || {};
+  const outgoingCondition = tradeConditionKey(draft.outgoingCondition) || tradeConditionKey(source.condition || source.conditionName);
+  const receivedCondition = tradeConditionKey(draft.receivedCondition);
+  const outgoingLanguage = tradeLanguageKey(draft.outgoingCondition) || tradeLanguageKey(source.language || source.cardLanguage);
+  const receivedLanguage = tradeLanguageKey(draft.receivedCondition) || tradeLanguageKey(draft.receivedLanguage) || firstMatch(TRADE_LANGUAGES, draft.receivedName);
+  const parts = [];
+  if (outgoingCondition && receivedCondition && outgoingCondition !== receivedCondition) parts.push(`condition (${outgoingCondition} for what you gave, ${receivedCondition} for what you got)`);
+  if (outgoingLanguage && receivedLanguage && outgoingLanguage !== receivedLanguage) parts.push(`language (${outgoingLanguage} for what you gave, ${receivedLanguage} for what you got)`);
+  return parts.length ? `Not like for like: different ${parts.join(" and ")}. Prices for different conditions or languages don't compare evenly, so check each value is for that exact card.` : "";
+}

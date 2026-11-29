@@ -1,4 +1,4 @@
-import { Children, Fragment, useId, useState } from "react";
+import { Children, Fragment, useEffect, useId, useRef, useState } from "react";
 import ItemPhoto from "../ItemPhoto.jsx";
 import ProductInspectButton from "../ProductInspectButton.jsx";
 import { PageHeader, PrimaryButton, QuietButton, StatusBadge } from "./OperationsUI.jsx";
@@ -75,17 +75,36 @@ export function SelectField({ label, required, helper, error, value, onChange, o
   return <FormField id={props.id} label={label} required={required} helper={helper} error={error} className={className}>{(id, accessibility) => <select id={id} value={value ?? ""} onChange={(event) => onChange?.(event.target.value)} {...accessibility} {...props} aria-describedby={joinClassNames(accessibility["aria-describedby"], props["aria-describedby"]) || undefined}>{options.map((option) => { const normalized = typeof option === "string" ? { value: option, label: option } : option; return <option key={normalized.value} value={normalized.value} disabled={Boolean(normalized.disabled)}>{normalized.label}</option>; })}</select>}</FormField>;
 }
 
-export function GuidedFormPage({ title, description, steps = [], activeStep = 0, onStepChange, onBack, onCancel, onSubmit, canContinue = true, submitLabel = "Save", draftLabel = "Draft saved on this device", error = "", children }) {
+export function GuidedFormPage({ title, description, steps = [], activeStep = 0, onStepChange, onBack, onCancel, onSubmit, canContinue = true, submitLabel = "Save", draftLabel = "Draft saved on this device", error = "", problems = [], children }) {
   const isLast = activeStep >= steps.length - 1;
+  // #40 (Nov 29 2026): a summary of what needs fixing, each line a link to its field.
+  const formRef = useRef(null);
+  const problemsRef = useRef(null);
+  const focusProblems = useRef(false);
+  const problemsId = useId();
+  useEffect(() => {
+    if (!focusProblems.current) return;
+    focusProblems.current = false;
+    if (problems.length) problemsRef.current?.focus();
+  });
+  const goToProblem = (problem) => {
+    if (Number.isInteger(problem.step) && problem.step !== activeStep) onStepChange?.(problem.step);
+    requestAnimationFrame(() => {
+      const field = [...(formRef.current?.querySelectorAll(".ops-form-field") || [])].find((node) => node.querySelector("span")?.textContent.replace(/\s*\*\s*$/, "").trim() === problem.label);
+      (field?.querySelector("input, select, textarea") || field)?.focus();
+    });
+  };
+  const errorShown = error && !problems.some((problem) => problem.message === error);
   const [furthestStep, setFurthestStep] = useState(activeStep);
   if (activeStep > furthestStep) setFurthestStep(activeStep);
   return <main className="ops-guided-form" data-testid="guided-record-form">
     <QuietButton className="ops-detail-back" onClick={onBack || onCancel}><RecordDirectionIcon back />Back</QuietButton>
     <PageHeader eyebrow="Record form" title={title} description={description} actions={<StatusBadge tone="neutral">{draftLabel}</StatusBadge>} />
     {steps.length > 1 ? <ol className="ops-form-steps" aria-label={`${title} steps`} style={{ "--ops-step-count": steps.length }}>{steps.map((step, index) => <li key={step} className={index === activeStep ? "is-active" : index <= furthestStep ? "is-complete" : ""}><button type="button" disabled={index > furthestStep} onClick={() => index <= furthestStep && onStepChange?.(index)} aria-current={index === activeStep ? "step" : undefined}><span>{index + 1}</span>{step}</button></li>)}</ol> : null}
-    <form onSubmit={(event) => { event.preventDefault(); if (isLast) onSubmit?.(); else if (canContinue) onStepChange?.(activeStep + 1); }} noValidate>
+    <form ref={formRef} onSubmit={(event) => { event.preventDefault(); focusProblems.current = true; if (isLast) onSubmit?.(); else if (canContinue) onStepChange?.(activeStep + 1); }} noValidate>
       <section className="ops-form-surface">{children}</section>
-      {error ? <p className="ops-form-error" role="alert">{error}</p> : null}
+      {problems.length ? <div className="ops-form-problems" ref={problemsRef} tabIndex={-1} aria-labelledby={problemsId} data-form-problems="true"><strong id={problemsId}>{problems.length === 1 ? "Fix this to continue:" : `Fix these ${problems.length} things to continue:`}</strong><ul>{problems.map((problem) => <li key={`${problem.step ?? ""}-${problem.label}`}><button type="button" className="ops-form-problem-link" onClick={() => goToProblem(problem)}>{problem.label}: {problem.message}</button></li>)}</ul></div> : null}
+      {errorShown ? <p className="ops-form-error" role="alert">{error}</p> : null}
       <div className="ops-form-sticky"><QuietButton onClick={onCancel}>Cancel</QuietButton>{activeStep > 0 ? <QuietButton onClick={() => onStepChange?.(activeStep - 1)}>Previous</QuietButton> : null}<PrimaryButton type="submit" disabled={!canContinue}>{isLast ? submitLabel : "Continue"}</PrimaryButton></div>
     </form>
   </main>;

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PrimaryButton, QuietButton, SectionHeader, StatusBadge } from "../../components/operations/OperationsUI.jsx";
 import { DetailList } from "../../components/operations/RecordExperience.jsx";
-import SaleReturnCorrection, { ReturnCorrectionHistory } from "./SaleReturnCorrection.jsx";
+import SaleReturnCorrection, { ReturnCorrectionHistory, ReturnSaleContext } from "./SaleReturnCorrection.jsx";
 import { returnMoney } from "./returnPresentation.js";
 
 export default function SaleReturnSettlement({ record, service, isOwnerAuthorized, onApplied }) {
@@ -57,6 +57,7 @@ export default function SaleReturnSettlement({ record, service, isOwnerAuthorize
       {!preview ? <QuietButton data-return-focus="start" disabled={busy} onClick={review}>{busy ? "Reviewing…" : "Review stock & refund"}</QuietButton> : <>
         <h3 data-return-focus="review" tabIndex={-1}>{preview.alreadyApplied ? "Applied return totals" : "Review return totals"}</h3>
         <StatusBadge tone={preview.alreadyApplied ? "success" : preview.blockers?.length ? "warning" : "info"}>{preview.alreadyApplied ? "Applied once" : preview.blockers?.length ? "Needs attention" : "Ready for your review"}</StatusBadge>
+        <ReturnSaleContext context={preview.saleContext} currency={preview.currency} />
         <DetailList items={[
           { label: "Returned quantity", value: preview.quantity },
           { label: preview.alreadyApplied ? "Units restocked" : "Units to restock", value: preview.restockedQuantity },

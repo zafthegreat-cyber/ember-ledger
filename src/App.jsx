@@ -375,6 +375,7 @@ import {
   TRADE_RECEIVED_ITEM_TYPES,
   buildTradeComparison,
   buildTradeHistoryRecord,
+  tradeMismatchNotice,
   estimateTradeItemValue,
   normalizeTradeDraft,
   validateTradeDraft,
@@ -7428,8 +7429,8 @@ export default function App() {
       previousFocus?.focus?.();
     };
   }, [confirmationState, closeConfirmation]);
-  const showAppMessage = (message) => {
-    setVaultToast(String(message || "Something went wrong."));
+  const showAppMessage = (message, details) => {
+    setVaultToast(String(message || "Something went wrong."), details);
     return false;
   };
   const compactInventorySaveFailure = (failures = []) => {
@@ -24130,7 +24131,8 @@ function mapCatalog(row) {
       contentType: file.type,
     });
 
-    if (error) return showAppMessage("Could not upload image: " + error.message);
+    // #79 (Nov 29 2026): a failed upload offers Try again with the same file; the form is untouched.
+    if (error) return showAppMessage("Could not upload image: " + error.message, { actionLabel: "Try again", persist: true, onAction: () => handleImageUpload({ target: { files: [file] } }, setter, folder) });
 
     if (safeFolder === "scout-reports") {
       // Report proof persists object identity; each preview checks the account.
@@ -24144,7 +24146,13 @@ function mapCatalog(row) {
       .createSignedUrl(filePath, PRIVATE_UPLOAD_SIGNED_URL_SECONDS);
 
     if (signedUrlError || !data?.signedUrl) {
-      return showAppMessage("Image uploaded, but the private preview link could not be created. Please retry.");
+      // #79: the photo is uploaded, so Try again only asks for the preview link again.
+      const retryPreview = async () => {
+        const again = await supabase.storage.from(PRIVATE_UPLOAD_BUCKET).createSignedUrl(filePath, PRIVATE_UPLOAD_SIGNED_URL_SECONDS);
+        if (again.error || !again.data?.signedUrl) return showAppMessage("The private preview link still couldn't be created. Your photo is uploaded.", { actionLabel: "Try again", persist: true, onAction: retryPreview });
+        setter(again.data.signedUrl);
+      };
+      return showAppMessage("Image uploaded, but the private preview link could not be created.", { actionLabel: "Try again", persist: true, onAction: retryPreview });
     }
 
     setter(data.signedUrl);
@@ -41818,6 +41826,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     const validation = validateTradeDraft(tradeDraft, sourceItem);
     const receivedEstimate = tradeDraft.receivedValue === "" || tradeDraft.receivedValue === undefined ? tradeReceivedCatalogEstimate(tradeDraft) : null;
     const comparison = buildTradeComparison(tradeDraft, sourceItem || {}, { moneyFormatter: money, receivedEstimate, receivedMsrp: receivedEstimate?.msrp || null });
+    // #36 (Nov 29 2026): different conditions or languages are called out before the values are compared.
+    const tradeMismatch = tradeMismatchNotice(tradeDraft, sourceItem || {});
     const selectedOption = tradeSourceOptions.find((option) => String(option.id) === String(tradeDraft.sourceItemId));
     const recentTrades = workspaceTradeRecords.slice(0, 3);
     const sourceMasterCard = sourceItem ? buildMasterCardsFromItems(inventoryGroupEntries(sourceItem))[0] || null : null;
@@ -42132,6 +42142,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               ) : null}
             </div>
           ) : null}
+          {tradeMismatch ? <p className="trade-mismatch-notice" role="note" data-trade-mismatch="true">{tradeMismatch}</p> : null}
           <div className="trade-comparison-grid">
             <div>
               <span>What You Gave</span>

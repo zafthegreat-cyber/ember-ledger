@@ -72,6 +72,15 @@ export function returnMoneyProjection(sale) {
   return Object.freeze({ refundMinor: exactSum(events.map((event) => event.refundMinor)), cogsReversalMinor: exactSum(events.map((event) => event.cogsReversalMinor)), restockedQuantity: returnedQuantity(sale), applicationIds: applications.map((event) => event.id), correctionIds: returnCorrections(sale).map((event) => event.id) });
 }
 
+// #33 (Nov 29 2026): the original sale, shown beside every return review and correction.
+export function returnSaleContext(sale, { refundedMinor, returnedUnits, afterThis = false } = {}) {
+  const paidMinor = exactSum([saleAmountMinor(sale, "grossSalePrice"), saleAmountMinor(sale, "shippingChargedToBuyer"), -saleAmountMinor(sale, "discounts"), -saleAmountMinor(sale, "refunds")]);
+  const refunded = refundedMinor ?? returnMoneyProjection(sale).refundMinor;
+  const returned = returnedUnits ?? exactSum(returnApplications(sale).map((event) => Number(event.quantity) || 0));
+  const quantitySold = Number(sale?.quantitySold) || 0;
+  return Object.freeze({ quantitySold, returnedUnits: returned, unitsKept: Math.max(0, quantitySold - returned), paidMinor, refundedMinor: refunded, refundLeftMinor: Math.max(0, exactSum([paidMinor, -refunded])), afterThis });
+}
+
 export function inventoryUnitLedger(item, sales = []) {
   const costs = itemUnitCosts(item);
   const available = new Set(costs.map((_, index) => index));

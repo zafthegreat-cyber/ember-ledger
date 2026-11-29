@@ -1,7 +1,7 @@
 import { canonicalStringify } from "../backup/canonicalJson.js";
 import { effectiveManagedSaleCogsMinorUnits, inventoryReconciliationVersion } from "../purchaseReceiving/inventoryReconciliation/contracts.js";
 import { buildLifecycleRecord } from "./contracts.js";
-import { completedSale, effectiveReturnApplication, exactMinor, exactSum, hasAppliedReturns, inventoryUnitLedger, returnApplications, returnCorrections, returnMoneyProjection, saleAmountMinor, saleNetMinor } from "./returnLedger.js";
+import { completedSale, effectiveReturnApplication, exactMinor, exactSum, hasAppliedReturns, inventoryUnitLedger, returnApplications, returnCorrections, returnMoneyProjection, returnSaleContext, saleAmountMinor, saleNetMinor } from "./returnLedger.js";
 import { validateReturnCorrectionRecords } from "./returnCorrectionContracts.js";
 
 const fail = (message) => { throw new Error(message); };
@@ -49,7 +49,7 @@ export function previewSaleReturn(state, returnId) {
   const ledger = verifiedReturnLedger(item, state);
   if (existing) {
     const effective = effectiveReturnApplication(sale, existing);
-    return Object.freeze({ ...existing, ...effective, status: "APPLIED", canApply: false, alreadyApplied: true, application: existing, effective, corrections: returnCorrections(sale).filter((event) => event.applicationId === existing.id), returnId, saleId: sale.id, inventoryItemId: item.id, availableBefore: ledger.available.length, availableAfter: ledger.available.length, blockers: [], currency: item.currency || "USD" });
+    return Object.freeze({ ...existing, ...effective, status: "APPLIED", canApply: false, alreadyApplied: true, application: existing, effective, corrections: returnCorrections(sale).filter((event) => event.applicationId === existing.id), returnId, saleId: sale.id, inventoryItemId: item.id, availableBefore: ledger.available.length, availableAfter: ledger.available.length, saleContext: returnSaleContext(sale), blockers: [], currency: item.currency || "USD" });
   }
   if (record.disposition === "Quarantine") fail("Choose an inspected disposition before applying the return.");
   const related = ledger.events.filter((event) => event.saleId === sale.id);
@@ -67,7 +67,7 @@ export function previewSaleReturn(state, returnId) {
   const projectedCogsMinor = exactSum([saleCost(sale, state), -priorMoney.cogsReversalMinor, -exactSum(unitCostsMinor)]);
   exactSum([projectedNetMinor, -projectedCogsMinor]);
   const snapshot = { record, item, sales: ledger.ordered, reconciliation: (state.inventoryReconciliationEvents || []).filter((event) => event.inventoryItemId === item.id) };
-  return Object.freeze({ status: "READY", canApply: true, alreadyApplied: false, returnId, saleId: sale.id, inventoryItemId: item.id, expectedVersion: inventoryReconciliationVersion(snapshot), quantity: record.quantity, restockedQuantity, refundMinor: record.refundMinor, refundReference: record.refundReference, cogsReversalMinor: exactSum(unitCostsMinor), returnedUnitIndexes, unitIndexes, unitCostsMinor, availableBefore: ledger.available.length, availableAfter: ledger.available.length + restockedQuantity, afterSaleCount: ledger.ordered.length, sequence: ledger.events.length + 1, blockers: [], currency: item.currency || "USD", disposition: record.disposition, inspection: record.inspection });
+  return Object.freeze({ status: "READY", canApply: true, alreadyApplied: false, saleContext: returnSaleContext(sale, { refundedMinor: exactSum([priorMoney.refundMinor, record.refundMinor]), returnedUnits: exactSum([...related.map((event) => event.quantity), record.quantity]), afterThis: true }), returnId, saleId: sale.id, inventoryItemId: item.id, expectedVersion: inventoryReconciliationVersion(snapshot), quantity: record.quantity, restockedQuantity, refundMinor: record.refundMinor, refundReference: record.refundReference, cogsReversalMinor: exactSum(unitCostsMinor), returnedUnitIndexes, unitIndexes, unitCostsMinor, availableBefore: ledger.available.length, availableAfter: ledger.available.length + restockedQuantity, afterSaleCount: ledger.ordered.length, sequence: ledger.events.length + 1, blockers: [], currency: item.currency || "USD", disposition: record.disposition, inspection: record.inspection });
 }
 
 export function buildSaleReturnApplication(state, { returnId, expectedVersion, confirmed }, at) {

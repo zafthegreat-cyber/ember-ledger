@@ -6,6 +6,7 @@ import { createFlipScoutRepository } from "../flipScout/storageRepository.js";
 import { getSaleReportingProjection } from "../flipScout/selectors.js";
 import { binderPreview, eventCalendar, lifecycleOptions, lifecycleRows, LIFECYCLE_TYPES, matchCollectionTarget, minorUnitsFromInput, setCoverage } from "./contracts.js";
 import { createManualLifecycleService } from "./service.js";
+import { linkedQuantityProblem, unitsLeftOnSale } from "../../utils/sellNotices.mjs";
 import { OWNER_SESSION_STATES } from "../../services/ownerSession.js";
 import SaleReturnSettlement from "./SaleReturnSettlement.jsx";
 import ExportDisclosure from "../../components/ExportDisclosure.jsx";
@@ -88,6 +89,9 @@ function WorkflowForm({ type, record, state, service, onSaved, onCancel }) {
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const set = (key) => (value) => setValues((current) => ({ ...current, [key]: value }));
+  // #38 (Nov 29 2026): say beside Quantity how many units the sale has left, before Save.
+  const linkedSale = ["shipment", "saleReturn"].includes(type) && values.saleId ? (state.sales || []).find((row) => row.id === values.saleId) : null;
+  const quantityProblem = linkedSale && values.status !== "Cancelled" ? linkedQuantityProblem({ quantity: values.quantity, limit: unitsLeftOnSale({ sale: linkedSale, rows: lifecycleRows(state, type), recordId: record?.id }), action: type === "shipment" ? "ship" : "return" }) : "";
   const submit = async (event) => {
     event.preventDefault(); if (busy.current) return;
     busy.current = true; setSaving(true); setError("");
@@ -107,7 +111,7 @@ function WorkflowForm({ type, record, state, service, onSaved, onCancel }) {
       const referenceOptions = rows.map((row) => ({ value: row.id, label: `${titleFor(row)}${row.type ? "" : ` · ${row.id}`}` }));
       const shared = { label: fieldLabel(type, key), "aria-label": fieldLabel(type, key), value: values[key], onChange: set(key) };
       if (source || options.length) return <SelectField key={key} {...shared} options={source ? [{ value: "", label: key === "binderId" ? "No binder / unassigned" : "Choose a record (optional where applicable)" }, ...referenceOptions] : options} />;
-      return <TextField key={key} {...shared} type={NUMBER_FIELDS.has(key) || MONEY_FIELDS.has(key) ? "number" : DATE_FIELDS.has(key) ? "datetime-local" : key === "date" ? "date" : "text"} min={NUMBER_FIELDS.has(key) ? "1" : MONEY_FIELDS.has(key) ? "0" : undefined} step={MONEY_FIELDS.has(key) ? "0.01" : NUMBER_FIELDS.has(key) ? "1" : undefined} multiline={["variants", "terms", "notes", "inspection"].includes(key)} helper={key === "variants" ? "Example: 001 | standard, then 001 | reverse on a new line." : key === "unit" ? "For a quantity greater than one, choose its stable unit number." : undefined} />;
+      return <TextField key={key} {...shared} error={key === "quantity" ? quantityProblem : undefined} type={NUMBER_FIELDS.has(key) || MONEY_FIELDS.has(key) ? "number" : DATE_FIELDS.has(key) ? "datetime-local" : key === "date" ? "date" : "text"} min={NUMBER_FIELDS.has(key) ? "1" : MONEY_FIELDS.has(key) ? "0" : undefined} step={MONEY_FIELDS.has(key) ? "0.01" : NUMBER_FIELDS.has(key) ? "1" : undefined} multiline={["variants", "terms", "notes", "inspection"].includes(key)} helper={key === "variants" ? "Example: 001 | standard, then 001 | reverse on a new line." : key === "unit" ? "For a quantity greater than one, choose its stable unit number." : undefined} />;
     })}</div></fieldset>
     {error ? <p role="alert" className="manual-lifecycle-error">{error}</p> : null}
     <div className="manual-lifecycle-actions"><PrimaryButton type="submit" disabled={saving}>{saving ? "Saving…" : type === "wish" ? "Save" : "Save record"}</PrimaryButton><QuietButton disabled={saving} onClick={() => { if (!busy.current && (JSON.stringify(values) === JSON.stringify(initialValues(type, record)) || window.confirm("Discard this unsaved draft?"))) onCancel(); }}>Cancel</QuietButton></div>

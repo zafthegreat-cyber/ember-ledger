@@ -1,6 +1,6 @@
 import { canonicalStringify } from "../backup/canonicalJson.js";
 import { inventoryReconciliationVersion } from "../purchaseReceiving/inventoryReconciliation/contracts.js";
-import { applicationValues, completedSale, exactSum, returnApplications, returnCorrections, returnMoneyProjection, saleAmountMinor } from "./returnLedger.js";
+import { applicationValues, completedSale, exactSum, returnApplications, returnCorrections, returnMoneyProjection, returnSaleContext, saleAmountMinor } from "./returnLedger.js";
 import { correctionProposalFromEvent, normalizeReturnCorrectionProposal } from "./returnCorrectionContracts.js";
 import { returnApplicationFor, validateReturnState, verifiedReturnLedger } from "./returnSettlement.js";
 
@@ -26,7 +26,7 @@ export function previewReturnCorrection(state, returnId, input) {
   const shared = { returnId, saleId: sale.id, inventoryItemId: item.id, currency: application.currency, application, proposal, corrections };
   if (existing) {
     if (existing.returnId !== returnId || !equal(correctionProposalFromEvent(existing), proposal)) fail("This correction identity has already been used for a different proposal. Start a new review.");
-    return Object.freeze({ ...shared, status: "APPLIED", canApply: false, alreadyApplied: true, correction: existing, before: existing.before, after: existing.after, deltas: { refundMinor: existing.refundDeltaMinor, stockQuantity: existing.stockDelta, cogsReversalMinor: existing.cogsDeltaMinor }, refundDeltaMinor: existing.refundDeltaMinor, stockDelta: existing.stockDelta, cogsDeltaMinor: existing.cogsDeltaMinor, availableBefore: ledger.available.length, availableAfter: ledger.available.length });
+    return Object.freeze({ ...shared, status: "APPLIED", canApply: false, alreadyApplied: true, saleContext: returnSaleContext(sale), correction: existing, before: existing.before, after: existing.after, deltas: { refundMinor: existing.refundDeltaMinor, stockQuantity: existing.stockDelta, cogsReversalMinor: existing.cogsDeltaMinor }, refundDeltaMinor: existing.refundDeltaMinor, stockDelta: existing.stockDelta, cogsDeltaMinor: existing.cogsDeltaMinor, availableBefore: ledger.available.length, availableAfter: ledger.available.length });
   }
   if (proposal.restockedQuantity > application.quantity) fail("Corrected stock cannot exceed this original inspected return quantity.");
   const before = applicationValues(ledger.effectiveApplications.get(application.id));
@@ -46,7 +46,7 @@ export function previewReturnCorrection(state, returnId, input) {
   const paid = exactSum([saleAmountMinor(sale, "grossSalePrice"), saleAmountMinor(sale, "shippingChargedToBuyer"), -saleAmountMinor(sale, "discounts"), -saleAmountMinor(sale, "refunds")]);
   const pendingRefunds = rows.filter((row) => row.type === "saleReturn" && row.saleId === sale.id && !returnApplications(sale).some((event) => event.returnId === row.id)).map((row) => row.refundMinor);
   if (exactSum([returnMoneyProjection(sale).refundMinor, refundDeltaMinor, ...pendingRefunds]) > paid) fail("Corrected and pending refunds exceed the original recorded payment.");
-  const preview = { ...shared, status: "READY", canApply: true, alreadyApplied: false, before, after, deltas: { refundMinor: refundDeltaMinor, stockQuantity: stockDelta, cogsReversalMinor: cogsDeltaMinor }, refundDeltaMinor, stockDelta, cogsDeltaMinor, availableBefore: ledger.available.length, availableAfter: ledger.available.length + stockDelta, sequence: ledger.corrections.length + 1, afterSaleCount: ledger.ordered.length, afterApplicationCount: ledger.events.length, expectedVersion: inventoryReconciliationVersion({ application, item, sales: ledger.ordered, manualLifecycles: rows, reconciliation: state.inventoryReconciliationEvents || [], proposal }) };
+  const preview = { ...shared, status: "READY", canApply: true, alreadyApplied: false, saleContext: returnSaleContext(sale, { refundedMinor: exactSum([returnMoneyProjection(sale).refundMinor, refundDeltaMinor]), afterThis: true }), before, after, deltas: { refundMinor: refundDeltaMinor, stockQuantity: stockDelta, cogsReversalMinor: cogsDeltaMinor }, refundDeltaMinor, stockDelta, cogsDeltaMinor, availableBefore: ledger.available.length, availableAfter: ledger.available.length + stockDelta, sequence: ledger.corrections.length + 1, afterSaleCount: ledger.ordered.length, afterApplicationCount: ledger.events.length, expectedVersion: inventoryReconciliationVersion({ application, item, sales: ledger.ordered, manualLifecycles: rows, reconciliation: state.inventoryReconciliationEvents || [], proposal }) };
   // Replaying the proposed envelope validates exact unit ownership, money bounds,
   // and reporting before a caller is allowed to review or commit it.
   const latestAt = [...ledger.events, ...ledger.corrections].reduce((latest, event) => event.appliedAt > latest ? event.appliedAt : latest, application.appliedAt);

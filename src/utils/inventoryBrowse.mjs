@@ -1,6 +1,7 @@
 import { groupCollectionCopies } from './collectionCopyGroups.mjs';
 import { businessRecordMatchesQuery, filterBusinessInventory } from './businessInventorySearch.mjs';
 import { getRecordGame } from './collectibleGames.mjs';
+import { isReturnedToSeller } from './sellNotices.mjs';
 
 export const inventoryName = row => row.name || row.title || row.cardName || row.productName || 'Untitled item';
 export const inventoryType = row => row.productClassification || row.productType || 'Unspecified';
@@ -24,6 +25,7 @@ export function inventoryGroups(records, { available, cost }) {
 
 export function inventoryStockLabel(records, available) {
   const quantities = records.map(available);
+  if (records.length && records.every(isReturnedToSeller)) return 'Returned to seller';
   if (quantities.some(value => !Number.isFinite(value))) return 'Quantity needs review';
   if (quantities.every(value => value === 0)) return 'Sold out';
   const active = records.filter((_, index) => quantities[index] > 0);

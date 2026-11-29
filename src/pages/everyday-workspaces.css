@@ -457,3 +457,6 @@ html body .app.app-command-shell[data-theme] .business-inventory-view > .everyda
 .everyday-want-search__hint { margin: 0; color: var(--text-secondary); font-size: 15px; line-height: 1.5; }
 .everyday-want-search__error { margin: 0; color: var(--text-primary); font-size: 14px; line-height: 1.5; }
 .everyday-want-search .smart-catalog-search input { min-height: 48px; font-size: 16px; }
+/* #32 (Nov 29 2026): profit next to the costs it can't count yet. */
+.everyday-profit-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0; padding: 12px; border: 1px solid var(--status-warning, currentColor); border-radius: 12px; font-size: 0.875rem; }
+.everyday-profit-notice .ops-button { min-height: 44px; }
