@@ -54,7 +54,7 @@ function safeJsonParse(value, fallback) {
   }
 }
 
-function emberAssistPageKind(activeTab = "", extra = {}) {
+export function emberAssistPageKind(activeTab = "", extra = {}) {
   if (["dashboard", "home", "hearth"].includes(activeTab)) return "hearth";
   if (extra.scoutView === "alerts" || extra.scoutView === "predictions" || activeTab === "watch") return "dropRadar";
   if (activeTab === "scout") return "scout";

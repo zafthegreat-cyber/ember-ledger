@@ -2,24 +2,8 @@ import { PrivateStorageImage } from "./PrivateReceipt.jsx";
 import { useState } from "react";
 import SmartCatalogSearchBox from "./SmartCatalogSearchBox";
 import { isSupabaseConfigured, supabase } from "../supabaseClient";
-import { getProductImageFallback, getProductImageUrl } from "../utils/productDisplayUtils";
-
-function mapCatalogProduct(row = {}) {
-  return {
-    id: row.id,
-    name: row.name || row.product_name || row.card_name || "",
-    itemType: row.product_type || row.productType || "",
-    expansion: row.set_name || row.expansion || "",
-    setCode: row.set_code || row.setCode || "",
-    productLine: row.product_line || row.productLine || "",
-    packCount: row.pack_count || row.packCount || "",
-    marketPrice: row.market_price ?? row.marketPrice ?? "",
-    msrpPrice: row.msrp_price ?? row.msrpPrice ?? "",
-    imageUrl: getProductImageUrl(row),
-    upcs: [row.barcode || row.upc || ""].filter(Boolean),
-    rawCatalogProduct: row,
-  };
-}
+import { getProductImageFallback } from "../utils/productDisplayUtils";
+import { mapCatalogProduct } from "../utils/smartAddCatalogProduct";
 
 export default function SmartAddCatalog({ onUseProduct, localCatalogProducts = [] }) {
   const [query, setQuery] = useState("");

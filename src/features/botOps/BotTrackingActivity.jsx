@@ -2,13 +2,7 @@ import { useId, useMemo, useState } from "react";
 import { EmptyState, RecordCard, SecondaryButton, SectionHeader, StatusBadge } from "../../components/operations/OperationsUI.jsx";
 import { formatMoneyForDisplay } from "../intelligence/money.js";
 import { isArchived, providerLabel, retailerLabel } from "./tracking.js";
-
-const words = (value) => String(value || "Unknown").replaceAll("_", " ").toLowerCase().replace(/(^|\s)\S/g, (letter) => letter.toUpperCase());
-
-function dateLabel(value) {
-  if (!value || !Number.isFinite(Date.parse(value))) return "Not recorded";
-  return new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
-}
+import { dateLabel, words } from "./labels.js";
 
 export default function BotTrackingActivity({ snapshot, tracking }) {
   const id = useId();
