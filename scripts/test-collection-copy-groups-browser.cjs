@@ -162,10 +162,10 @@ function gallery() {
         await page.keyboard.press('Enter');
         const copies = page.getByRole('tabpanel', { name: 'Copies', exact: true }); await copies.waitFor();
         const copyText = await copies.innerText();
-        check(/PC\s*[·:]?\s*1/.test(copyText) && /Hold\s*[·:]?\s*1/.test(copyText), 'Copies shows PC 1 and Hold 1');
+        check(/Collection\s*[·:]?\s*1/.test(copyText) && /Hold\s*[·:]?\s*1/.test(copyText), 'Copies shows Collection 1 and Hold 1');
         check(copyText.includes('$32.50') && copyText.includes('$40.00'), 'Each original purchase cost stays separate');
         check(copyText.includes('Oct 1, 2026') && copyText.includes('Oct 18, 2026'), 'Each original purchase date stays separate');
-        const pcCopy = copies.getByRole('article', { name: 'PC · 1', exact: true });
+        const pcCopy = copies.getByRole('article', { name: 'Collection · 1', exact: true });
         const holdCopy = copies.getByRole('article', { name: 'Hold · 1', exact: true });
         check((await pcCopy.innerText()).includes('$32.50') && (await pcCopy.innerText()).includes('Oct 1, 2026'), 'PC copy retains its own cost and date together');
         check((await holdCopy.innerText()).includes('$40.00') && (await holdCopy.innerText()).includes('Oct 18, 2026'), 'Hold copy retains its own cost and date together');

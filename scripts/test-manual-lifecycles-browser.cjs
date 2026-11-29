@@ -54,9 +54,10 @@ async function main() {
       };
       // Binder/slot records were removed from Collection > Sets in 6b7c16a ("Browse set cards and sealed
       // products"); no route renders ManualLifecycles types binder/assignment any more, so that scenario is dropped.
-      await go("/collection/wishlist"); await panel().getByRole("button", { name: "Add Wants target", exact: true }).click();
-      for (const [label, value] of [["Title", "Wanted Aurora"], ["Set name", "Synthetic set"], ["Collector number", "001"]]) await form().getByLabel(label, { exact: true }).fill(value);
-      await form().getByRole("button", { name: "Save record", exact: true }).click(); await review().waitFor(); assert.match(await review().innerText(), /Matching owned records[\s\S]*Synthetic Aurora card/); await capture("wishlist-match");
+      // Nov 28 2026 (simpler app): Wants speak plainly ("Type in a card", "Card name", "Save", "In your collection").
+      await go("/collection/wishlist"); await panel().getByRole("button", { name: "Type in a card", exact: true }).click();
+      for (const [label, value] of [["Card name", "Wanted Aurora"], ["Set name", "Synthetic set"], ["Card number", "001"]]) await form().getByLabel(label, { exact: true }).fill(value);
+      await form().getByRole("button", { name: "Save", exact: true }).click(); await review().waitFor(); assert.match(await review().innerText(), /In your collection[\s\S]*Synthetic Aurora card/); await capture("wishlist-match");
       await go("/collection/grading"); await panel().getByRole("button", { name: "Add Grading submission", exact: true }).click(); await form().getByLabel("Owned item").selectOption("native-card"); await form().getByLabel("Grading company").fill("Synthetic grader"); await form().getByLabel("Submission reference").fill("SYN-NATIVE"); await form().getByRole("button", { name: "Save record", exact: true }).click(); await review().waitFor(); await capture("grading-record");
       await go("/find/auctions"); await panel().getByRole("button", { name: "Add Auction event", exact: true }).click();
       for (const [label, value] of [["Title", "Synthetic sale event"], ["Source", "Manual source"], ["Source terms", "Buyer premium 10%, pickup by appointment"], ["Starts", "2026-10-01T12:00"], ["Ends", "2026-10-01T14:00"], ["Pickup deadline", "2026-10-02T12:00"]]) await form().getByLabel(label, { exact: true }).fill(value);

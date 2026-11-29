@@ -35,7 +35,7 @@ const output = path.resolve("artifacts/qa/private-beta-candidate/performance/mod
         } else {
           const close = modal.locator(".modal-close-button");
           await close.focus(); release();
-          await expect(modal.getByRole("button", { name: /Add to my collection with/ })).toBeVisible();
+          await expect(modal.getByRole("button", { name: /Add to my collection with|Search for a card by name/ })).toBeVisible();
           await expect(close).toBeFocused();
           await page.keyboard.press("Escape"); await expect(add).toBeFocused();
         }

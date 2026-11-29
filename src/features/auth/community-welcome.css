@@ -14,3 +14,8 @@
 .community-welcome-actions > :is(a, button), .community-welcome-actions > .share-code3 { width: 100%; box-sizing: border-box; margin: 0; }
 .community-welcome-actions > .share-code3 > button { width: 100%; }
 .community-welcome-actions a, .community-welcome-actions button { min-height: 48px; font-size: .92rem; font-weight: 600; text-align: center; }
+/* Nov 28 2026 (simpler app): on Home the Follow Code 3 block is one folded line. */
+.community-welcome-fold { margin: 8px 16px 24px; border-block: 1px solid var(--border-subtle); }
+.community-welcome-fold > summary { display: flex; align-items: center; min-height: 48px; padding: 4px 0; color: var(--text-primary); font-size: 15px; font-weight: 600; cursor: pointer; }
+.community-welcome-fold[open] > summary { margin-bottom: 8px; }
+.community-welcome-fold > .community-welcome { margin-bottom: 16px; }

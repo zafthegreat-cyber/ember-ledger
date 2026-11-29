@@ -23,3 +23,5 @@
   .smart-catalog-suggestion-copy { font-size: 0.9rem; }
   .smart-catalog-suggestion-meta { flex-basis: 25%; font-size: 0.75rem; }
 }
+/* Nov 28 2026 (simpler app): a result with no picture shows two big letters, not tiny repeated text. */
+.smart-catalog-suggestion-thumb.branded-product-fallback strong { font-size: 1rem; line-height: 1; color: var(--text-secondary, #665b4e); }

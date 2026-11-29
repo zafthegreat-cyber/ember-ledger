@@ -77,7 +77,7 @@ function summarizeGroup(group) {
     const purpose = inferOwnedItemPurpose(record);
     purposes.set(purpose, (purposes.get(purpose) || 0) + collectionCopyQuantity(record));
   }
-  const shortLabels = { PERSONAL_COLLECTION: "PC", FOR_RESALE: "Resale", HOLD: "Hold", KIDS_COMMUNITY: "Kids & community", UNASSIGNED: "Unassigned" };
+  const shortLabels = { PERSONAL_COLLECTION: "Collection", FOR_RESALE: "Resale", HOLD: "Hold", KIDS_COMMUNITY: "Kids & community", UNASSIGNED: "Unassigned" };
   return {
     key: `collection-copy:${group.key}`,
     item: records[0], records, quantity: summary.quantity,

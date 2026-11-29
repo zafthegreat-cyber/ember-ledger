@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { exportFile, exportFileError, exportFileStatus } from "../native/nativeFiles.js";
-import { BottomSheet, FilterButton, QuietButton, SearchField } from "./operations/OperationsUI.jsx";
+import { BottomSheet, FilterButton, PrimaryButton, QuietButton, SearchField, SecondaryButton } from "./operations/OperationsUI.jsx";
 import { PortfolioChooser, PortfolioItemGrid, PortfolioMostValuable, PortfolioValueChart } from "./CollectionPortfolioViews.jsx";
 import { createPortfolioStore, getPortfolioItemKey, getPortfolioItemValuation, portfolioSeries, selectPortfolioItems, summarizePortfolio } from "../utils/collectionPortfolio.mjs";
 import { groupCollectionCopies } from "../utils/collectionCopyGroups.mjs";
@@ -25,7 +25,7 @@ function identity(prefix) { return `${prefix}-${globalThis.crypto?.randomUUID?.(
 
 export default function CollectionPortfolio({
   items = [], visibleItems = [], preferenceScope, query, onQueryChange, conditionFilter,
-  onOpenFilters, onClearFilters, onOpenItem, onOpenGroup, onAddItem, resolveItemImage, moreActions,
+  onOpenFilters, onClearFilters, onOpenItem, onOpenGroup, onAddItem, onScanCard, onSearchCard, resolveItemImage, moreActions,
   features = EMPTY_FEATURES, onLockedFeature, viewState, onViewStateChange, gameFilters, filterSummary = null, gameFiltered = false, externalFilterState = {}, onRestoreExternalFilters,
 }) {
   const [initial] = useState(() => { const store = createPortfolioStore({ storage: deviceStorage(), scope: preferenceScope }); return { store, result: store.load() }; });
@@ -197,6 +197,24 @@ export default function CollectionPortfolio({
     onClearFilters?.();
     searchRef.current?.querySelector("input")?.focus();
   }
+
+  // Nov 28 2026 (simpler app): an empty collection shows one welcome card with the two ways to
+  // add a first card, not every tool (search, filters, totals, export) with nothing to act on.
+  const firstRun = !items.length && !hasBrowseFilters && saved.ok;
+  if (firstRun) return <section className="collection-portfolio" aria-label="Collection portfolio">
+    <div ref={contentRef}>
+      {message ? <p className="collection-portfolio-message" role="status">{message}</p> : null}
+      <section className="collection-portfolio-welcome collection-portfolio-empty" aria-labelledby="collection-portfolio-welcome-title">
+        <h2 id="collection-portfolio-welcome-title">Start your collection</h2>
+        <p>{onScanCard ? "Add your first card. Point your camera at it, or search for it by name." : "Add your first card, sealed product or collectible."}</p>
+        <div className="collection-portfolio-welcome__actions">
+          {onScanCard ? <PrimaryButton onClick={onScanCard}>Scan a card</PrimaryButton> : null}
+          {onSearchCard ? (onScanCard ? <SecondaryButton onClick={onSearchCard}>Search for a card</SecondaryButton> : <PrimaryButton onClick={onSearchCard}>Search for a card</PrimaryButton>) : null}
+          {onScanCard || onSearchCard ? <QuietButton onClick={onAddItem}>Type it in instead</QuietButton> : <PrimaryButton onClick={onAddItem}>Add item</PrimaryButton>}
+        </div>
+      </section>
+    </div>
+  </section>;
 
   return <section className="collection-portfolio" data-density={extraPreferences.state.density} aria-label="Collection portfolio">
     {items.length ? <PhoneMotionControl compact /> : null}

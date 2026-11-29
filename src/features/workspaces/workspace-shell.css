@@ -60,13 +60,14 @@
 }
 
 .code3-workspace-switcher__menu > span {
+  /* Nov 28 2026: a normal-case label ("Go to"), not small spaced capitals. */
   padding: 7px 9px 5px;
-  color: var(--text-muted);
-  font-size: 11px;
-  font-family: var(--font-mono);
-  font-weight: 500;
-  letter-spacing: .04em;
-  text-transform: uppercase;
+  color: var(--text-secondary, var(--text-muted));
+  font-size: 13px;
+  font-family: var(--font-ui, inherit);
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
 }
 
 .code3-workspace-switcher__menu button {

@@ -2,7 +2,7 @@ import { reconcileLegacyQuoteEdit, mergeLegacySavedQuoteRecord } from "./utils/l
 import { readLegacyCatalogIdentity, buildLegacyCatalogIdentityUpdate } from "./utils/legacyCatalogIdentity.mjs";
 import ProductPhotoLookup from "./components/ProductPhotoLookup.jsx";
 import { gradingDetails, gradedCertificateError } from "./utils/gradedCopies.mjs";
-import { cardScanSavedDetails } from "./utils/cardScanDetails.mjs";
+import { cardScanPrinting, cardScanSavedDetails } from "./utils/cardScanDetails.mjs";
 import { CATALOG_SEARCH_LANGUAGE_AUTO, CATALOG_SEARCH_LANGUAGE_OPTIONS, cardLanguageBadge, cardLanguagePrice, cardLanguagePriceRule, catalogLanguageFor, catalogRowFitsSearchLanguage, catalogSearchLanguageChoice, catalogSearchLanguageLabel, languageForCatalogCard, normalizeCardLanguage, rowsForCardLanguage, titleWithCardLanguage } from "./utils/cardLanguage.mjs";
 import { readLegacyGradingMetadata, reconcileLegacyGradingEdit } from "./utils/legacyGradingMetadata.mjs";
 import PasswordInput from "./features/auth/PasswordInput.jsx";
@@ -7195,7 +7195,7 @@ export default function App() {
   // Sets, Wants; Restocks; Inventory, Sales) move to a tab row at the top of the page.
   const mobileAreaTabs = switcherWorkspaces
     .filter((workspace) => workspace.id !== WORKSPACE_IDS.BOT)
-    .map((workspace) => ({ key: `area-${workspace.id.toLowerCase()}`, workspaceId: workspace.id, label: workspace.label, icon: workspace.icon, action: () => navigateProductWorkspace(workspace.id) }));
+    .map((workspace) => ({ key: `area-${workspace.id.toLowerCase()}`, workspaceId: workspace.id, label: workspace.label, icon: workspace.icon, action: () => navigateProductWorkspaceEntry(workspace.id) }));
   const addInsertIndex = Math.min(2, Math.ceil(mobileAreaTabs.length / 2));
   const mobileBottomTabs = presentationWorkspaceId === WORKSPACE_IDS.BOT
     ? mobileWorkspaceItems
@@ -7207,8 +7207,11 @@ export default function App() {
     : presentationWorkspaceId === WORKSPACE_IDS.BOT
       ? (mobilePrimaryTabKeys.has(activeWorkspaceNavItem?.key) ? activeWorkspaceNavItem.key : "")
       : activeAreaTabKey;
-  // Pages inside the current area, shown as the tab row at the top on phones.
-  const mobileSectionTabs = presentationWorkspaceId === WORKSPACE_IDS.BOT ? [] : mobileWorkspaceItems;
+  // Pages inside the current area, shown as the tab row at the top on phones. Nov 28 2026: no
+  // "Home" pill where the area now opens on its main page (it read like the app's Home), and no
+  // row at all when only one page is left.
+  const mobileSectionPages = mobileWorkspaceItems.filter((item) => !(item.key === "collect-home" || (item.key === "find-home" && experiencePresentation.isCollector && !adminViewingAsAdmin)));
+  const mobileSectionTabs = presentationWorkspaceId === WORKSPACE_IDS.BOT || mobileSectionPages.length < 2 ? [] : mobileSectionPages;
   const activeMobileSectionKey = activeTab === "ownerCenter" ? "" : activeWorkspaceNavItem?.key || "";
   const desktopSidebarItems = workspaceNavItems.filter((item) => item.desktopEligible !== false);
   const desktopSecondaryItems = [
@@ -7459,6 +7462,70 @@ export default function App() {
       });
     }));
     setVaultToast(nextPurpose === OWNED_ITEM_PURPOSES.FOR_RESALE ? "Item moved to resale inventory. Cost history was preserved." : "Item moved to Collection. Acquisition costs were preserved.");
+  }
+  // Nov 28 2026 (simpler app): the card page's one-tap condition, printing, grade and language
+  // for a card saved from the Add sheet or the scanner. Only those fields change; the grade
+  // and any reviewed catalog identity are kept in their notes lines, as the full edit form does.
+  async function quickEditCollectionItem(item, patch = {}) {
+    if (blockGuestSave()) return null;
+    const current = items.find((record) => String(record.id) === String(item?.id));
+    if (!current) { showAppMessage("This item is no longer available. Reopen it before editing."); return null; }
+    if (!ensureWorkspaceEditor(current.workspaceId || current.workspace_id || activeWorkspace?.id)) return null;
+    const local = {};
+    const server = {};
+    if (Object.hasOwn(patch, "condition")) {
+      const condition = String(patch.condition || "").trim() || "Near Mint";
+      Object.assign(local, { condition, conditionName: condition });
+      server.condition_name = condition;
+    }
+    if (Object.hasOwn(patch, "variant")) {
+      const printing = cardScanPrinting({ variant: patch.variant });
+      Object.assign(local, { variant: printing, finish: printing, printing });
+      Object.assign(server, { finish: printing, printing });
+    }
+    if (Object.hasOwn(patch, "language")) {
+      local.language = patch.language || "English";
+      server.language = local.language;
+    }
+    let notes = current.actionNotes || current.action_notes || "";
+    if (Object.keys(readLegacyCatalogIdentity(notes)).length) {
+      const changedIdentity = {};
+      for (const key of ["language", "finish", "printing"]) if (Object.hasOwn(local, key)) changedIdentity[key] = String(local[key]);
+      if (Object.hasOwn(local, "variant")) changedIdentity.variant = String(local.variant);
+      const identityEdit = buildLegacyCatalogIdentityUpdate({ notes, identity: changedIdentity });
+      notes = identityEdit.actionNotes;
+      Object.assign(local, identityEdit.identity);
+    }
+    if (["graded", "gradingCompany", "grade", "certificationNumber"].some((key) => Object.hasOwn(patch, key))) {
+      const draft = patch.graded === false
+        ? { gradingCompany: "", grade: "", certificationNumber: "" }
+        : Object.fromEntries(["gradingCompany", "grade", "certificationNumber"].filter((key) => Object.hasOwn(patch, key)).map((key) => [key, String(patch[key] ?? "")]));
+      let gradingEdit;
+      try { gradingEdit = reconcileLegacyGradingEdit({ baseline: current, current, draft, notes, records: items }); }
+      catch (error) { showAppMessage(error.message); return null; }
+      notes = gradingEdit.actionNotes;
+      Object.assign(local, gradingEdit.localUpdate, { graded: patch.graded === false ? false : gradingEdit.localUpdate.graded ?? true });
+    }
+    if (notes !== (current.actionNotes || current.action_notes || "")) {
+      local.actionNotes = notes;
+      server.action_notes = notes;
+    }
+    if (!Object.keys(local).length) return current;
+    const updatedAt = new Date().toISOString();
+    if (BETA_LOCAL_MODE || !isSupabaseConfigured || !user?.id) {
+      const updated = { ...current, ...local, updatedAt };
+      setItems((latest) => latest.map((record) => (String(record.id) === String(current.id) ? { ...record, ...local, updatedAt } : record)));
+      return updated;
+    }
+    const { data, error } = await supabase.from("inventory_items").update(sanitizeInventorySupabaseRow({ ...server, updated_at: updatedAt })).eq("id", current.id).select().single();
+    if (error) {
+      console.error("Could not update inventory item", error);
+      showAppMessage("Could not save this change. Try again.");
+      return null;
+    }
+    const saved = mapItem(data);
+    setItems((latest) => latest.map((record) => (String(record.id) === String(current.id) ? mergeLegacySavedQuoteRecord({ atSave: current, current: record, saved }) : record)));
+    return saved;
   }
   const activeWorkspace = useMemo(
     () => {
@@ -7951,6 +8018,16 @@ export default function App() {
       || getWorkspaceDefinition(currentProductWorkspaceId);
     if (!workspace) return;
     navigateProductPath(workspace.homePath);
+  }
+  // Nov 28 2026 (simpler app): the bottom bar opens an area on the page people come for, not an
+  // in-between home page. Collect opens Collection; Find opens Restocks for collectors (Deals and
+  // Auctions are seller tools they do not see). The home pages and their routes are kept.
+  function navigateProductWorkspaceEntry(workspaceId) {
+    const workspace = availableProductWorkspaces.find((candidate) => candidate.id === workspaceId);
+    if (!workspace || workspace.id === WORKSPACE_IDS.BOT) return navigateProductWorkspace(workspaceId);
+    if (workspace.id === WORKSPACE_IDS.COLLECT) return navigateProductPath("/collection");
+    if (workspace.id === WORKSPACE_IDS.FIND && experiencePresentation.isCollector && !adminViewingAsAdmin) return navigateProductPath("/find/restocks");
+    return navigateProductPath(workspace.homePath);
   }
 
   function navigateMainTab(tab) {
@@ -44251,7 +44328,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
           <strong>{catalogTitle(product)}</strong>
           <small>{catalogProductTypeLabel(product)}{catalogExpansionName(product) ? ` | ${catalogExpansionName(product)}` : ""}</small>
           <small>{marketInfo.currentMarketValue ? `Market: ${money(marketInfo.currentMarketValue)}` : "Market data unavailable"}</small>
-          {product._matchReason ? <em>{product._matchReason}</em> : null}
+          {/* Nov 28 2026 (simpler app): search internals ("Alias/shorthand match") stay out of the list. */}
+          {product._matchReason && !/shorthand|partial catalog/i.test(product._matchReason) ? <em>{product._matchReason}</em> : null}
         </span>
       </button>
     );
@@ -50798,11 +50876,13 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
             />
           </LazyToolBoundary>
         )}
-        {!activeTabLocked && ["dashboard", "workspaceHome"].includes(activeTab) && <CommunityWelcome onFeedback={() => openPublicBetaFeedback({ page: "Welcome", mainReason: "General feedback" })} />}
+        {/* Nov 28 2026 (simpler app): the Follow Code 3 block is one folded line on Home (it is shown in full in Settings), not a five-button block on every home page. */}
+        {!activeTabLocked && activeTab === "dashboard" && <details className="community-welcome-fold"><summary>Follow Code 3 and share feedback</summary><CommunityWelcome onFeedback={() => openPublicBetaFeedback({ page: "Welcome", mainReason: "General feedback" })} /></details>}
         {!activeTabLocked && activeTab === "collectionWorkspace" && (
           <LazyToolBoundary label="Loading Collection...">
             <CollectionWorkspace
               catalogClient={isSupabaseConfigured ? supabase : null}
+              mapCatalogRow={mapCatalog}
               ownerSession={ownerSession}
               key={`${currentWorkspaceUserId}:${activeWorkspaceId}`}
               experiencePresentation={experiencePresentation}
@@ -50815,10 +50895,24 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               catalogProducts={catalogProducts}
               onViewChange={(view) => { prepareRouteNavigation(); setCollectionWorkspaceView(view); }}
               onAddItem={() => openProductAddFlow({ source: "collection-workspace", seed: { ownedItemPurpose: OWNED_ITEM_PURPOSES.PERSONAL_COLLECTION }, destinations: { vault: true } })}
+              onScanCard={() => openQuickAddAction("scanCards")}
               onEditLegacyItem={(item, identityPatch = {}) => {
                 const original = workspaceItems.find(record => String(record.id) === String(item.id));
                 if (!original || !ensureWorkspaceEditor(original.workspaceId || original.workspace_id || activeWorkspace?.id)) return false;
                 startEditingVaultItem(original);
+                // Nov 28 2026: open the page that shows the edit form (the overview page hid it
+                // under its dashboard, so this button looked like it did nothing) and bring the
+                // form into view once it has loaded.
+                setVaultSubTab("collection");
+                if (typeof window !== "undefined") {
+                  let tries = 0;
+                  const reveal = () => {
+                    const form = document.querySelector(".vault-edit-panel");
+                    if (form) { form.scrollIntoView({ block: "start" }); return; }
+                    if ((tries += 1) < 40) window.setTimeout(reveal, 100);
+                  };
+                  window.setTimeout(reveal, 100);
+                }
                 if (Object.keys(identityPatch).length) reviewedCatalogIdentityRef.current = { id: original.id, identity: identityPatch };
                 const approved = {};
                 for (const key of ["name", "catalogProductId", "language", "finish", "printing"]) if (identityPatch[key] != null) approved[key] = String(identityPatch[key]);
@@ -50829,6 +50923,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 if (Object.keys(approved).length) { setItemForm(current => ({ ...current, ...approved })); setVaultToast("Catalog identity prepared for review. Save the existing record when ready."); }
                 return true;
               }}
+              onQuickEditLegacyItem={quickEditCollectionItem}
               onChangePurpose={(item, nextPurpose) => updateOwnedItemPurpose(item, nextPurpose, "Purpose assigned in Collection")}
               onSellItem={(item) => updateOwnedItemPurpose(item, OWNED_ITEM_PURPOSES.FOR_RESALE, "Sell This Item from Collection")}
               onOpenLegacyCollection={() => { setVaultSubTab("collection"); setActiveTab("vault"); }}

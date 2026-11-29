@@ -1981,8 +1981,8 @@ async function main() {
       await quickAddModal.waitFor({ state: "visible", timeout: 5000 });
       // Collector Add sheet: the common actions first, the rest under More.
       await assertVisibleText("Report a restock");
-      await assertVisibleText("Add to my collection");
-      await assertVisibleText("Scan cards");
+      await assertVisibleText("Search for a card");
+      await assertVisibleText("Scan a card");
       await assertNotVisibleText("Request Missing Item");
       await quickAddModal.locator("summary", { hasText: /^More$/ }).click();
       await assertVisibleText("Request Missing Item");
