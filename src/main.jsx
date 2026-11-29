@@ -12,6 +12,10 @@ import SocialAuthBoundary from "./features/auth/SocialAuthBoundary.jsx";
 import "./native/native.css";
 import { initCrashReporting, reportHandledError, crashReportingAllowed } from "./features/monitoring/crashReporting.js";
 import { preloadDurableAppData } from "./features/persistence/legacyAppStorage.js";
+import { installReducedMotionScroll } from "./utils/reducedMotionScroll.mjs";
+
+// #87: smooth scrolling becomes an instant jump when the device asks for less motion.
+installReducedMotionScroll();
 
 const App = lazy(() => import("./App.jsx"));
 

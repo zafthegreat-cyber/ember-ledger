@@ -1,0 +1,401 @@
+// Tests for the improvement-tracker items finished on Nov 29 2026 and later
+// (docs/APP_IMPROVEMENTS_100_2026_10_25.md). One describe block per item number.
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+
+import { calmScrollOptions, installReducedMotionScroll, prefersReducedMotion } from "../src/utils/reducedMotionScroll.mjs";
+import { readDismissedSyncNotice, rememberDismissedSyncNotice, syncNoticeKey } from "../src/features/persistence/syncNoticeDismissal.mjs";
+import { describeRedactions, publicSafeText, redactPrivateDetails } from "../src/utils/privateDetailRedaction.mjs";
+import { publicTidepoolPostSummary } from "../src/utils/tidepoolCommunity.js";
+import { buildPublicCommunityProfile } from "../src/utils/communityProfile.js";
+import { deviceStorageStatus, estimateDeviceStorage, worseStorageStatus, storageQuotaStatus } from "../src/utils/storageQuota.js";
+import { applyBarcodeLookup, chooseBarcodeProduct, tallyBarcode, uniqueBarcodeCandidates } from "../src/utils/scannerExtras.mjs";
+import { catalogPrintingChoice, catalogVariantIdForPrinting, wantsSpanSeveralPrintings } from "../src/utils/cardPrintings.mjs";
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+
+function fakeWindow(reduce) {
+  const calls = [];
+  class Element {}
+  Element.prototype.scrollIntoView = function scrollIntoView(options) { calls.push(["scrollIntoView", options]); };
+  Element.prototype.scrollTo = function scrollTo(options) { calls.push(["element.scrollTo", options]); };
+  const win = {
+    Element,
+    state: { reduce },
+    matchMedia: (query) => ({ matches: query === "(prefers-reduced-motion: reduce)" && win.state.reduce }),
+    scrollTo(options) { calls.push(["scrollTo", options]); },
+    scrollBy(options) { calls.push(["scrollBy", options]); },
+  };
+  return { win, calls };
+}
+
+describe("#87 reduced motion: smooth scrolling", () => {
+  it("turns smooth into an instant jump only when the device asks for less motion", () => {
+    const { win } = fakeWindow(true);
+    assert.equal(prefersReducedMotion(win), true);
+    assert.deepEqual(calmScrollOptions({ behavior: "smooth", block: "start" }, win), { behavior: "auto", block: "start" });
+    assert.deepEqual(calmScrollOptions({ behavior: "instant" }, win), { behavior: "instant" });
+    assert.equal(calmScrollOptions(true, win), true, "the old boolean form of scrollIntoView is left alone");
+    win.state.reduce = false;
+    assert.deepEqual(calmScrollOptions({ behavior: "smooth" }, win), { behavior: "smooth" });
+  });
+
+  it("wraps window and element scroll calls once and reads the setting at call time", () => {
+    const { win, calls } = fakeWindow(true);
+    assert.equal(installReducedMotionScroll(win), true);
+    assert.equal(installReducedMotionScroll(win), false, "a second install does nothing");
+    const element = new win.Element();
+    element.scrollIntoView({ behavior: "smooth", block: "center" });
+    win.scrollTo({ top: 0, behavior: "smooth" });
+    win.scrollBy({ top: 10, behavior: "smooth" });
+    element.scrollTo({ top: 5, behavior: "smooth" });
+    win.state.reduce = false;
+    element.scrollIntoView({ behavior: "smooth" });
+    assert.deepEqual(calls, [
+      ["scrollIntoView", { behavior: "auto", block: "center" }],
+      ["scrollTo", { top: 0, behavior: "auto" }],
+      ["scrollBy", { top: 10, behavior: "auto" }],
+      ["element.scrollTo", { top: 5, behavior: "auto" }],
+      ["scrollIntoView", { behavior: "smooth" }],
+    ]);
+  });
+
+  it("is installed at start-up, and CSS still stops animations for the same setting", () => {
+    assert.match(read("src/main.jsx"), /installReducedMotionScroll\(\);/);
+    assert.match(read("src/styles/brand-refresh.css"), /prefers-reduced-motion:\s*reduce\)[^}]*animation:\s*none !important;\s*transition:\s*none !important/);
+  });
+});
+
+function memoryStorage() {
+  const map = new Map();
+  return { map, getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k) };
+}
+
+describe("#72 dismissed sync notice stays dismissed for the same unchanged conflict", () => {
+  it("keys by account, kind, revision and the sorted conflict list", () => {
+    const a = syncNoticeKey({ ownerId: "u1", kind: "CONFLICT", revision: 7, conflicts: ["b", "a"] });
+    assert.equal(a, syncNoticeKey({ ownerId: "u1", kind: "CONFLICT", revision: 7, conflicts: ["a", "b"] }), "order of conflicts does not matter");
+    assert.notEqual(a, syncNoticeKey({ ownerId: "u1", kind: "CONFLICT", revision: 8, conflicts: ["a", "b"] }), "a new revision shows it again");
+    assert.notEqual(a, syncNoticeKey({ ownerId: "u1", kind: "CONFLICT", revision: 7, conflicts: ["a"] }), "a different conflict shows it again");
+    assert.notEqual(a, syncNoticeKey({ ownerId: "u2", kind: "CONFLICT", revision: 7, conflicts: ["a", "b"] }), "another account shows it again");
+  });
+
+  it("remembers the dismissal per account in session storage and never throws", () => {
+    const store = memoryStorage();
+    const key = syncNoticeKey({ ownerId: "u1", kind: "CONFLICT", revision: 7, conflicts: ["a"] });
+    assert.equal(readDismissedSyncNotice("u1", store), null);
+    assert.equal(rememberDismissedSyncNotice("u1", key, store), true);
+    assert.equal(readDismissedSyncNotice("u1", store), key, "a reload in the same tab reads it back");
+    assert.equal(readDismissedSyncNotice("u2", store), null, "other accounts are not affected");
+    assert.deepEqual([...store.map.keys()], ["code3-sync-notice-dismissed:u1"], "only the notice key is written, no record data");
+    const broken = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } };
+    assert.equal(readDismissedSyncNotice("u1", broken), null);
+    assert.equal(rememberDismissedSyncNotice("u1", key, broken), false);
+    assert.equal(rememberDismissedSyncNotice("", key, store), false, "no account, nothing saved");
+  });
+
+  it("the notice reads and writes through the helper", () => {
+    const source = read("src/features/persistence/WorkspaceSyncNotice.jsx");
+    assert.match(source, /useState\(\(\) => readDismissedSyncNotice\(ownerId\)\)/);
+    assert.match(source, /rememberDismissedSyncNotice\(ownerId, noticeKey\)/);
+  });
+});
+
+describe("#91 deploy readiness checks the production API routes", () => {
+  it("CI and the deploy-readiness script both run the API route check", () => {
+    assert.match(read(".github/workflows/ci.yml"), /node --no-warnings scripts\/test-vercel-packaging\.mjs/);
+    const readiness = read("scripts/deploy-readiness.cjs");
+    const routeCheck = readiness.indexOf("test-vercel-packaging.mjs");
+    assert.ok(routeCheck > 0, "deploy readiness runs the route check");
+    assert.ok(routeCheck < readiness.indexOf('runNpm("build")'), "before the build, so a missing route stops the candidate early");
+  });
+});
+
+function sourceFiles(dir, out = []) {
+  const root = new URL(`../${dir}/`, import.meta.url);
+  for (const entry of readdirSync(root)) {
+    if (entry === "node_modules" || entry === "dist") continue;
+    const rel = `${dir}/${entry}`;
+    const stats = statSync(new URL(`../${rel}`, import.meta.url));
+    if (stats.isDirectory()) sourceFiles(rel, out);
+    else if (/\.(?:[cm]?js|ts)$/.test(entry)) out.push(rel);
+  }
+  return out;
+}
+
+describe("#92 configuration checks print names and status, never secret values", () => {
+  it("the launch-config check returns only booleans and the public origin", async () => {
+    const { validateLaunchConfig } = await import("../scripts/check-launch-config.mjs");
+    const anon = `x.${Buffer.from(JSON.stringify({ role: "anon", ref: "gxsfququorfczvhrkudl" })).toString("base64url")}.y`;
+    const result = validateLaunchConfig({ VITE_SUPABASE_URL: "https://gxsfququorfczvhrkudl.supabase.co", VITE_SUPABASE_ANON_KEY: anon });
+    assert.ok(!JSON.stringify(result).includes(anon), "the key itself is never echoed");
+    assert.throws(() => validateLaunchConfig({ VITE_SUPABASE_URL: "https://gxsfququorfczvhrkudl.supabase.co", VITE_SUPABASE_ANON_KEY: anon, VITE_STRIPE_SECRET_KEY: "sk_live_example_value" }),
+      (error) => /VITE_STRIPE_SECRET_KEY/.test(error.message) && !error.message.includes("sk_live_example_value"));
+  });
+
+  it("no script, server or build file interpolates a secret-looking environment value into output", () => {
+    const secretName = /(KEY|SECRET|TOKEN|PASSWORD|DB_URL|DATABASE_URL|DSN|WEBHOOK)/;
+    const files = [...sourceFiles("scripts"), ...sourceFiles("backend/src"), ...sourceFiles("api"), "vite.config.js"].filter((f) => !/scripts\/test-/.test(f));
+    const leaks = [];
+    for (const file of files) {
+      const text = read(file);
+      for (const match of text.matchAll(/\$\{\s*process\.env\.([A-Z0-9_]+)\s*\}/g)) if (secretName.test(match[1])) leaks.push(`${file}: ${match[0]}`);
+      for (const match of text.matchAll(/console\.(?:log|info|warn|error)\(\s*process\.env\.([A-Z0-9_]+)\s*\)/g)) if (secretName.test(match[1])) leaks.push(`${file}: ${match[0]}`);
+    }
+    assert.deepEqual(leaks, []);
+  });
+});
+
+describe("#62 community previews leave out private child, household and contact details", () => {
+  it("hides emails, phone numbers, street addresses and app usernames", () => {
+    const result = redactPrivateDetails("Text me at (757) 555-0142 or mom.trades@example.com, pick up at 1234 Oak Hill Dr Apt 5, snap: jake_2014");
+    assert.equal(result.text, "Text me at [phone removed] or [email removed], pick up at [address removed], snap [contact removed]");
+    assert.deepEqual(result.removed, ["email", "phone", "address", "contact"]);
+  });
+
+  it("hides a child's name, school and birth date but keeps ordinary words", () => {
+    assert.equal(publicSafeText("My son Jake goes to Lakeside Elementary and his birthday is March 4, 2016."),
+      "My son [name removed] goes to [school removed] and his birthday is [date removed].");
+    assert.equal(publicSafeText("my daughter and I opened packs"), "my daughter and I opened packs", "no name, nothing removed");
+    assert.equal(publicSafeText("Join the Discord server for the league"), "Join the Discord server for the league", "a platform name alone is fine");
+    assert.equal(publicSafeText("Charizard 4/102 and a 151 ETB at Target"), "Charizard 4/102 and a 151 ETB at Target", "card numbers and store names stay");
+  });
+
+  it("the public post summary uses the cleaned title and body and lists what it hid", () => {
+    const summary = publicTidepoolPostSummary({ postId: "p1", title: "Trade night, call 757-555-0142", body: "Bring binders. My daughter Emma will be there.", status: "Published" });
+    assert.equal(summary.title, "Trade night, call [phone removed]");
+    assert.equal(summary.bodyPreview, "Bring binders. My daughter [name removed] will be there.");
+    assert.deepEqual(summary.hiddenDetails.sort(), ["child-name", "phone"]);
+    assert.match(describeRedactions(summary.hiddenDetails), /^Others won't see a child's name and a phone number\./);
+    assert.equal(describeRedactions([]), "");
+  });
+
+  it("a public bio is cleaned, and the community screen and comments use the cleaned text", () => {
+    const profile = buildPublicCommunityProfile({ publicUsername: "trainer", publicBio: "Collector dad. Email ash@example.com" });
+    assert.equal(profile.publicBio, "Collector dad. Email [email removed]");
+    const screen = read("src/features/deferredViews/CommunityContent.jsx");
+    assert.match(screen, /<h3>\{publicSummary\.title \|\| postCategory\}<\/h3>/);
+    assert.match(screen, /publicSafeText\(comment\.body\)/);
+    assert.match(screen, /publicSafeText\(reply\.body\)/);
+    assert.match(screen, /publicSafeText\(\[post\.storeReference, post\.productReference\]/);
+  });
+});
+
+describe("#74 storage guidance before a large save fails", () => {
+  it("warns at 75% and 90% of the whole device allowance, with the backup path", () => {
+    const MB = 1024 * 1024;
+    assert.equal(deviceStorageStatus({ usage: 50 * MB, quota: 100 * MB }).level, "ok");
+    const warn = deviceStorageStatus({ usage: 80 * MB, quota: 100 * MB });
+    assert.equal(warn.level, "warn");
+    assert.match(warn.message, /Settings > Backup/);
+    const critical = deviceStorageStatus({ usage: 95 * MB, quota: 100 * MB });
+    assert.equal(critical.level, "critical");
+    assert.match(critical.message, /about 5\.0 MB left/);
+    assert.match(critical.message, /photos/);
+    assert.equal(deviceStorageStatus({}).level, "ok", "no estimate, no guess");
+    assert.equal(deviceStorageStatus({ usage: 5, quota: 0 }).level, "ok");
+  });
+
+  it("the quick 5 MB copy no longer hides a full device: the more urgent status wins", () => {
+    const quick = storageQuotaStatus({ length: 0, key: () => null, getItem: () => "" }, 5 * 1024 * 1024, { durableStore: true });
+    assert.equal(quick.level, "ok");
+    const device = deviceStorageStatus({ usage: 95, quota: 100 });
+    assert.equal(worseStorageStatus(quick, device), device);
+    assert.equal(worseStorageStatus(device, quick), device);
+    assert.equal(worseStorageStatus(null, null).level, "ok");
+  });
+
+  it("reads the browser estimate when there is one and never throws", async () => {
+    assert.deepEqual(await estimateDeviceStorage({ storage: { estimate: async () => ({ usage: 1, quota: 2, usageDetails: {} }) } }), { usage: 1, quota: 2 });
+    assert.equal(await estimateDeviceStorage({}), null);
+    assert.equal(await estimateDeviceStorage({ storage: { estimate: async () => { throw new Error("blocked"); } } }), null);
+  });
+
+  it("the price cache skips a refused write instead of throwing inside an effect", () => {
+    // The service imports extensionless app modules, so its source is checked here.
+    assert.match(read("src/services/priceCacheService.js"), /export function savePriceCache\(cache\) \{\s*try \{[\s\S]*?return true;\s*\} catch \{\s*return false;/);
+    assert.match(read("src/App.jsx"), /worseStorageStatus\(quickCopy, deviceStorageStatus\(estimate\)\)/);
+  });
+});
+
+describe("#29 a shared barcode or a card with several printings asks which one", () => {
+  const describeProduct = (product) => ({ itemName: product.name, marketValue: product.price || "", detail: product.setName || "" });
+  const etb = { id: "p1", name: "Elite Trainer Box", setName: "Surging Sparks", price: 49 };
+  const etbCenter = { id: "p2", name: "Elite Trainer Box (Pokemon Center)", setName: "Surging Sparks", price: 89 };
+
+  it("one match is found; none is missing; two or more wait for a pick and carry no product", () => {
+    const row = tallyBarcode([], { code: "0820650" })[0];
+    assert.equal(applyBarcodeLookup(row, [], describeProduct).status, "missing");
+    const found = applyBarcodeLookup(row, [etb, { ...etb }], describeProduct);
+    assert.equal(found.status, "found");
+    assert.equal(found.product.id, "p1");
+    const choose = applyBarcodeLookup(row, [etb, etbCenter], describeProduct);
+    assert.equal(choose.status, "choose");
+    assert.equal(choose.product, null);
+    assert.deepEqual(choose.choices.map((choice) => [choice.id, choice.itemName, choice.marketValue]), [["p1", "Elite Trainer Box", 49], ["p2", "Elite Trainer Box (Pokemon Center)", 89]]);
+    assert.deepEqual(uniqueBarcodeCandidates([etb, null, etb, etbCenter]).map((product) => product.id), ["p1", "p2"]);
+  });
+
+  it("picking a product settles only that row and keeps its count", () => {
+    let batch = tallyBarcode([], { code: "A" });
+    batch = tallyBarcode(batch, { code: "A" });
+    batch = tallyBarcode(batch, { code: "B" });
+    batch = batch.map((row) => (row.code === "A" ? applyBarcodeLookup(row, [etb, etbCenter], describeProduct) : applyBarcodeLookup(row, [etb], describeProduct)));
+    const picked = chooseBarcodeProduct(batch, "A", "p2");
+    const rowA = picked.find((row) => row.code === "A");
+    assert.equal(rowA.status, "found");
+    assert.equal(rowA.product.id, "p2");
+    assert.equal(rowA.count, 2);
+    assert.equal(picked.find((row) => row.code === "B").product.id, "p1");
+    assert.deepEqual(chooseBarcodeProduct(batch, "A", "nope"), batch, "an unknown pick changes nothing");
+  });
+
+  it("the batch saves only settled rows and the lookup keeps every match", () => {
+    const app = read("src/App.jsx");
+    assert.ok(app.includes('const ready = scanBatch.filter((row) => row.status === "found" && row.product);'));
+    assert.ok(app.includes("uniqueBarcodeCandidates((result.rows || []).map(mapCatalog).filter("));
+    assert.ok(!app.includes("findCatalogProductsByBarcode(catalogProducts, code)[0]"));
+    const batchUi = read("src/features/scanner/ScannerExtras.jsx");
+    assert.ok(batchUi.includes("Which product is this?"));
+    assert.match(batchUi, /won't be saved/);
+  });
+
+  it("a card with two or more printings asks; one printing (spelled two ways) does not", () => {
+    const two = catalogPrintingChoice({ isCard: true, variants: [{ id: "v1", variantName: "Normal" }, { id: "v2", variantName: "reverseHolofoil" }] });
+    assert.equal(two.ask, true);
+    assert.deepEqual(two.names, ["Normal", "Reverse Holo"]);
+    assert.equal(catalogPrintingChoice({ isCard: true, variants: [{ id: "a", variantName: "Holofoil" }], names: ["holofoil"] }).ask, false);
+    assert.equal(catalogPrintingChoice({ isCard: false, variants: [{ variantName: "Normal" }, { variantName: "Holo" }] }).ask, false, "sealed products are not asked");
+    assert.equal(catalogVariantIdForPrinting(two.ids, "Reverse Holo · Staff stamp"), "v2");
+    assert.equal(catalogVariantIdForPrinting(two.ids, "Galaxy holo"), "");
+  });
+
+  it("the add form cannot be saved until a printing is picked, and the pick is shown up front", () => {
+    const app = read("src/App.jsx");
+    assert.ok(app.includes('form.printingChoiceNeeded && printingMatters && !String(form.variant || "").trim()'));
+    assert.match(app, /id: "printing",\s*step: "item"/);
+    assert.ok(app.includes('variant: printing.ask ? "" : defaultVariant?.variantName'));
+    const add = read("src/features/deferredViews/MultiDestinationContent.jsx");
+    assert.match(add, /data-validation-field="printing"/);
+    assert.match(add, /addFlowIsCard && !quickSave && !printingAsked/);
+  });
+
+  it("Mark owned on a set row asks which printing when the wants name more than one", () => {
+    assert.equal(wantsSpanSeveralPrintings([{ variant: "Normal" }, { variant: "normal" }]), false);
+    assert.equal(wantsSpanSeveralPrintings([{ variant: "Normal" }, { variant: "Reverse Holofoil" }]), true);
+    assert.match(read("src/features/deferredViews/VaultWorkspaceContent.jsx"), /if \(wantsSpanSeveralPrintings\(row\.wishlistRecords\)\) \{\s*setSelectedVaultCardGroupKey\(row\.key\);/);
+  });
+});
+
+describe("#69 switching collection or account leaves no private drafts or selections behind", () => {
+  class SessionStore {
+    constructor(entries = {}) { this.map = new Map(Object.entries(entries)); }
+    get length() { return this.map.size; }
+    key(index) { return [...this.map.keys()][index] ?? null; }
+    getItem(key) { return this.map.has(key) ? this.map.get(key) : null; }
+    setItem(key, value) { this.map.set(key, String(value)); }
+    removeItem(key) { this.map.delete(key); }
+  }
+
+  it("the buy-offer draft is an account-owned tab draft, archived like the other workflow drafts", async () => {
+    const { BACKUP_SOURCE_REGISTRY } = await import("../src/features/backup/backupSourceRegistry.js");
+    const drafts = BACKUP_SOURCE_REGISTRY.find((source) => source.sourceId === "workflow-drafts");
+    assert.ok(drafts.storageKeys.includes("code3.buy-offer-draft.v1"));
+    assert.ok(read("src/features/flipScout/screens/BuyOfferScreen.jsx").includes('const DRAFT_KEY = "code3.buy-offer-draft.v1";'));
+    const { hasSessionDrafts } = await import("../src/features/persistence/workspaceSessionBinding.js");
+    assert.equal(hasSessionDrafts(new SessionStore({ "code3.buy-offer-draft.v1": "{\"version\":1,\"form\":{}}" })), true);
+    assert.equal(hasSessionDrafts(new SessionStore({ "sb-auth-token": "x" })), false);
+  });
+
+  it("switching, creating or joining a collection closes the last one's open records and drafts", () => {
+    const app = read("src/App.jsx");
+    const start = app.indexOf("function clearWorkspaceScopedSelections()");
+    const body = app.slice(start, app.indexOf("function changeActiveWorkspace", start));
+    for (const setter of ["setSelectedVaultDetailId(\"\")", "setSelectedForgeDetailId(\"\")", "setSelectedReceiptId(\"\")", "setSelectedListingId(\"\")", "setReceiptScanDraft(null)", "setBulkImportText(\"\")", "setVaultSearch(\"\")", "setInventorySearch(\"\")", "setScanBatch([])"]) {
+      assert.ok(body.includes(setter), `clears ${setter}`);
+    }
+    const switchBody = app.slice(app.indexOf("function changeActiveWorkspace"), app.indexOf("async function createWorkspace"));
+    assert.ok(switchBody.includes("if (String(workspaceId) !== String(activeWorkspaceId)) clearWorkspaceScopedSelections();"));
+    assert.equal(app.split("clearWorkspaceScopedSelections();").length - 1, 5, "explicit switch, two create paths and two invite paths");
+  });
+
+  it("signing out empties the device's recent-scans list before the reload", () => {
+    const app = read("src/App.jsx");
+    const body = app.slice(app.indexOf("async function signOut()"), app.indexOf("function clearWorkspaceScopedSelections"));
+    assert.ok(body.indexOf("writeRecentScans([]);") > body.indexOf("localStoreSaver.flush();"));
+    assert.ok(body.indexOf("writeRecentScans([]);") < body.indexOf('window.location.assign("/")'));
+  });
+});
+
+describe("#23 and #77 bulk changes show what changes and how to put it back before they apply", () => {
+  it("lists a few before-and-after lines and counts the rest", async () => {
+    const { boundedPreview, changeLine, previewLines } = await import("../src/utils/bulkChangePreview.mjs");
+    const rows = Array.from({ length: 7 }, (_, index) => ({ label: `Item ${index + 1}`, before: "$1.00", after: "$2.00" }));
+    assert.deepEqual(boundedPreview(rows), { shown: rows.slice(0, 5), more: 2, total: 7 });
+    assert.equal(changeLine(rows[0]), "Item 1: $1.00 → $2.00");
+    assert.equal(changeLine({ label: "Card", before: "", after: "Main" }), "Card: none → Main");
+    assert.equal(previewLines(rows).more, 2);
+  });
+
+  it("a lot cost split names only the items whose cost changes", async () => {
+    const { lotAllocationPreview } = await import("../src/utils/bulkChangePreview.mjs");
+    const items = [{ id: "a", name: "Box", allocatedItemCost: 40 }, { id: "b", name: "Tin", allocatedItemCost: 10 }, { id: "c", name: "Pack" }];
+    const allocated = [{ id: "a", allocatedItemCost: 45 }, { id: "b", allocatedItemCost: 10 }, { id: "c", allocatedItemCost: 5 }];
+    const rows = lotAllocationPreview({ items, allocated, money: (value) => `$${value.toFixed(2)}` });
+    assert.deepEqual(rows.map((row) => [row.label, row.before, row.after]), [["Box", "$40.00", "$45.00"], ["Pack", "not set", "$5.00"]]);
+  });
+
+  it("Apply Allocation asks first, with the change list and how to change it again", () => {
+    const page = read("src/pages/EverydayWorkspaces.jsx");
+    const body = page.slice(page.indexOf("const allocateLot = useCallback"), page.indexOf("const saveStorage = useCallback"));
+    assert.ok(body.indexOf("await confirm(") > 0 && body.indexOf("await confirm(") < body.indexOf("repository.runLocked"), "confirm comes before the write");
+    assert.ok(body.includes("if (!ok) return;"));
+    assert.ok(body.includes("recovery:"));
+    const dialog = read("src/components/ConfirmRecordAction.jsx");
+    assert.ok(dialog.includes("ops-dialog__changes") && dialog.includes("ops-dialog__recovery"));
+  });
+
+  it("portfolio save says which items join, leave, or move from another portfolio", async () => {
+    const { describePortfolioChanges, portfolioMembershipChanges } = await import("../src/utils/bulkChangePreview.mjs");
+    const items = [{ id: "1", name: "A" }, { id: "2", name: "B" }, { id: "3", name: "C" }, { id: "4", name: "D" }];
+    const changes = portfolioMembershipChanges({
+      items,
+      memberships: { 2: "trade", 3: "binder" },
+      portfolios: [{ id: "main", name: "Main" }, { id: "binder", name: "Binder" }, { id: "trade", name: "Trade pile" }],
+      portfolioId: "binder",
+      keys: ["1", "2"],
+    });
+    assert.deepEqual(changes.added.map((row) => row.label), ["A"]);
+    assert.deepEqual(changes.moved.map((row) => [row.label, row.before, row.after]), [["B", "Trade pile", "Binder"]]);
+    assert.deepEqual(changes.removed.map((row) => [row.label, row.after]), [["C", "Main"]]);
+    assert.equal(describePortfolioChanges(changes), "Saving will add 1 item, move 1 item here from other portfolios and return 1 item to Main. Item records are not changed; you can move them back here at any time.");
+    assert.equal(describePortfolioChanges({}), "");
+    const portfolio = read("src/components/CollectionPortfolio.jsx");
+    assert.ok(portfolio.includes("describePortfolioChanges(membershipChanges)"));
+    assert.ok(portfolio.includes("will be deleted and cannot be brought back."));
+  });
+
+  it("marking a purchase's items returned is reviewed first and can be undone exactly", async () => {
+    const { createManualLifecycleService } = await import("../src/features/manualLifecycles/service.js");
+    let state = { inventory: [
+      { id: "i1", purchaseId: "p1", name: "ETB A", currentStatus: "New", status: "In Stock" },
+      { id: "i2", purchaseId: "p1", name: "ETB B", currentStatus: "Listed" },
+      { id: "i3", purchaseId: "p1", name: "ETB C", currentStatus: "Sold" },
+    ], manualLifecycles: [{ id: "r1", type: "purchaseReturn", purchaseId: "p1", status: "Refunded" }] };
+    const repository = { load: () => state, getLastError: () => "", runLocked: (fn) => Promise.resolve(fn()), save: (next) => { state = next; return { state: next }; } };
+    const service = createManualLifecycleService(repository, { now: () => "2026-11-29T00:00:00.000Z" });
+    assert.equal((await service.markPurchaseReturned("r1")).changed, 2);
+    assert.equal(state.inventory[1].currentStatus, "Returned");
+    state = { ...state, inventory: state.inventory.map((item) => (item.id === "i2" ? { ...item, currentStatus: "Sold" } : item)) };
+    assert.equal((await service.undoPurchaseReturned("r1")).changed, 1, "an item changed since is left alone");
+    assert.deepEqual(state.inventory[0], { id: "i1", purchaseId: "p1", name: "ETB A", currentStatus: "New", status: "In Stock", updatedAt: "2026-11-29T00:00:00.000Z" });
+    assert.equal(state.inventory[1].currentStatus, "Sold");
+    assert.equal(state.inventory[2].currentStatus, "Sold");
+    assert.equal((await service.undoPurchaseReturned("r1")).changed, 0);
+    const screen = read("src/features/manualLifecycles/ManualLifecycles.jsx");
+    assert.ok(screen.includes("to mark returned</QuietButton>"));
+    assert.ok(screen.includes("You can undo this here right after."));
+    assert.ok(screen.includes("service.undoPurchaseReturned(record.id)"));
+  });
+});

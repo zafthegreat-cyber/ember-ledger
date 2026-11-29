@@ -1,5 +1,6 @@
 import { PrivateStorageImage } from "../../components/PrivateReceipt.jsx";
 import { tidepoolPendingReviewCopy } from "../../utils/tidepoolCommunity.js";
+import { publicSafeText } from "../../utils/privateDetailRedaction.mjs";
 import { blockUser, canBlockAuthor, useBlockedUsers, withoutBlockedAuthors } from "../../utils/blockedUsers.js";
 // Rendering is deferred; the owning App retains record state and action handlers.
 export default function CommunityContent({ scope }) {
@@ -491,14 +492,14 @@ export default function CommunityContent({ scope }) {
                     {post.sourceType !== "user" ? <span className={statusClass(sourceBadge)}>{sourceBadge}</span> : null}
                   </div>
                   <div className="tidepool-post-copy">
-                    <h3>{post.title || postCategory}</h3>
+                    <h3>{publicSummary.title || postCategory}</h3>
                     <p className="tidepool-post-meta">
                       <span>{locationLabel}</span>
                       <span>No private address shown</span>
                     </p>
                     <p>{preview}</p>
                     {post.storeReference || post.productReference ? (
-                      <p className="compact-subtitle">{[post.storeReference, post.productReference].filter(Boolean).join(" | ")}</p>
+                      <p className="compact-subtitle">{publicSafeText([post.storeReference, post.productReference].filter(Boolean).join(" | "))}</p>
                     ) : null}
                     {showStatusToViewer && postStatus === "Pending Review" ? (
                       <p className="compact-subtitle">{tidepoolPendingReviewCopy(post)}</p>
@@ -544,9 +545,9 @@ export default function CommunityContent({ scope }) {
                             const replies = withoutBlockedAuthors(tidepoolComments, blockedUsers).filter((reply) => reply.parentCommentId === comment.commentId && reply.status !== "removed");
                             return (
                               <div className="tidepool-comment" key={comment.commentId}>
-                                <p><strong>{publicUsernameLabelFromRecord(comment, "community")}</strong>: {comment.body}</p>
+                                <p><strong>{publicUsernameLabelFromRecord(comment, "community")}</strong>: {publicSafeText(comment.body)}</p>
                                 {replies.slice(0, 2).map((reply) => (
-                                  <p className="compact-subtitle tidepool-reply" key={reply.commentId}><strong>{publicUsernameLabelFromRecord(reply, "community")}</strong>: {reply.body}</p>
+                                  <p className="compact-subtitle tidepool-reply" key={reply.commentId}><strong>{publicUsernameLabelFromRecord(reply, "community")}</strong>: {publicSafeText(reply.body)}</p>
                                 ))}
                               </div>
                             );

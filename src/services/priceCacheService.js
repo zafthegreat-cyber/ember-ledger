@@ -16,12 +16,19 @@ export function loadPriceCache() {
   }
 }
 
+// #74: a full device used to throw here, inside an effect, and take the screen down. The price
+// cache is only a speed-up, so a refused write is skipped (the storage banner explains why).
 export function savePriceCache(cache) {
-  localStorage.setItem(MARKET_PRICE_CACHE_KEY, JSON.stringify({
-    prices: Array.isArray(cache.prices) ? cache.prices : [],
-    lastSync: cache.lastSync || new Date().toISOString(),
-    failedMatches: Array.isArray(cache.failedMatches) ? cache.failedMatches : [],
-  }));
+  try {
+    localStorage.setItem(MARKET_PRICE_CACHE_KEY, JSON.stringify({
+      prices: Array.isArray(cache.prices) ? cache.prices : [],
+      lastSync: cache.lastSync || new Date().toISOString(),
+      failedMatches: Array.isArray(cache.failedMatches) ? cache.failedMatches : [],
+    }));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function normalizeMarketPrice(price = {}) {

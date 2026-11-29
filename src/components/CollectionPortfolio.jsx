@@ -11,6 +11,7 @@ import CollectionBrowseTools from './CollectionBrowseTools.jsx';
 import PhoneMotionControl from './PhoneMotionControl.jsx';
 import { CollectionCopyCompare, CollectionExportReview } from './CollectionRecordTools.jsx';
 import { collectionPreferenceStore, filterOwnedCollection, collectionCurrencyTotals, collectionExportRows, collectionRowsCsv } from '../utils/collectionNext.mjs';
+import { boundedPreview, changeLine, describePortfolioChanges, portfolioMembershipChanges } from '../utils/bulkChangePreview.mjs';
 import './collection-next.css';
 
 const PERIODS = [["1d", "1D"], ["7d", "7D"], ["1m", "1M"], ["3m", "3M"], ["6m", "6M"], ["max", "MAX"]];
@@ -79,6 +80,12 @@ export default function CollectionPortfolio({
   const openGroup = (group, opener) => onOpenGroup ? onOpenGroup(group, opener) : onOpenItem?.(group.item);
   const series = portfolioSeries(state.snapshots, { portfolioId: selectedId, period });
   const rows = modal !== "chooser" ? EMPTY_LIST : [{ id: "all", name: "All portfolios", count: groupCollectionCopies(items).length }, ...state.portfolios.map((row) => ({ ...row, count: groupCollectionCopies(selectPortfolioItems(items, state, row.id)).length, canManage: true, canMove: row.id !== "main" }))];
+  // #23 (Nov 29 2026): before saving, say which items join, leave, or move here from another
+  // portfolio (an item belongs to one portfolio, so a pick can silently take it from another).
+  const membershipChanges = modal !== "form" || draft.id === "main" ? null : portfolioMembershipChanges({ items, memberships: state.memberships || {}, portfolios: state.portfolios, portfolioId: draft.id || "new-portfolio", keys: draft.keys, keyFor: getPortfolioItemKey, titleFor: title });
+  const membershipSentence = membershipChanges ? describePortfolioChanges(membershipChanges) : "";
+  const movedPreview = boundedPreview(membershipChanges?.moved || []);
+  const removeScope = modal !== "remove" || !draft.id ? null : { items: items.filter((item) => (state.memberships || {})[getPortfolioItemKey(item)] === draft.id).length, snapshots: (state.snapshots || []).filter((row) => row.portfolioId === draft.id).length };
   const modalNotice = formError || !saved.ok ? <div className="collection-portfolio-notice" role="alert"><p>{formError || saved.error}</p><button type="button" onClick={reloadSettings}>Reload portfolio settings</button></div> : null;
 
   useEffect(() => {
@@ -285,13 +292,14 @@ export default function CollectionPortfolio({
         <form className="collection-portfolio-form" onSubmit={submitPortfolio}>
           <label>Portfolio name<input required maxLength={60} value={draft.name} onChange={(event) => setDraft((value) => ({ ...value, name: event.target.value }))} /></label>
           {draft.id === "main" ? <p>Main contains items that have not been assigned to another portfolio. Create or manage another portfolio to move items.</p> : <fieldset aria-label="Portfolio items"><legend>Items in this portfolio</legend><p>Choose existing items to organize here. Their records, purpose and costs stay unchanged.</p><SearchField label="Find records for this portfolio" placeholder="Search item, purchase date or storage" value={membershipQuery} onChange={setMembershipQuery} /><p role="status">{membershipItems.length} of {items.length} records · {draft.keys.length} selected</p>{membershipItems.map((item, index) => { const key = getPortfolioItemKey(item); return <label key={key || `unsaved-${index}`} className="collection-portfolio-checkbox"><input type="checkbox" disabled={!key} checked={Boolean(key && draft.keys.includes(key))} onChange={(event) => { const checked = event.target.checked; setDraft((value) => ({ ...value, keys: checked ? [...value.keys, key] : value.keys.filter((entry) => entry !== key) })); }} /><span><strong>{title(item)}</strong><small>{copyRecognition(item,{hidden}).title}</small><small>{copyRecognition(item,{hidden}).detail} · Qty {item.quantity ?? 1}</small>{!key ? " — save this item before grouping" : ""}</span></label>; })}{!items.length ? <p>Add an item to your collection first, or save an empty portfolio.</p> : null}</fieldset>}
+          {membershipSentence ? <div className="collection-portfolio-change-preview" role="status"><p>{membershipSentence}</p>{movedPreview.total ? <ul aria-label="Items moving from another portfolio">{movedPreview.shown.map((row) => <li key={row.id}>{changeLine(row)}</li>)}{movedPreview.more ? <li>and {movedPreview.more} more</li> : null}</ul> : null}</div> : null}
           {modalNotice}
           <div className="collection-portfolio-form-actions"><button type="submit" disabled={!saved.writable}>Save portfolio</button><button type="button" onClick={() => showDialog("chooser")}>Back to portfolios</button></div>
           {draft.id && draft.id !== "main" ? <QuietButton className="ops-button--danger" onClick={() => showDialog("remove")}>Remove portfolio</QuietButton> : null}
           <small>Portfolio organization is saved on this device.</small>
         </form>
       </BottomSheet>
-      <BottomSheet open={modal === "remove"} title="Remove portfolio?" onClose={closeDialog}><div className="collection-portfolio-form"><p>Remove {draft.name} and its saved value snapshots from this device? Its items stay in your collection and return to Main. Original item records are not deleted.</p>{modalNotice}<div className="collection-portfolio-form-actions"><button type="button" onClick={() => showDialog("form")}>Keep portfolio</button><QuietButton className="ops-button--danger" disabled={!saved.writable} onClick={removePortfolio}>Remove portfolio</QuietButton></div></div></BottomSheet>
+      <BottomSheet open={modal === "remove"} title="Remove portfolio?" onClose={closeDialog}><div className="collection-portfolio-form"><p>Remove {draft.name} and its saved value snapshots from this device? Its items stay in your collection and return to Main. Original item records are not deleted.</p>{removeScope ? <p className="collection-portfolio-change-preview">{removeScope.items} item{removeScope.items === 1 ? "" : "s"} will return to Main; you can add them to another portfolio later. {removeScope.snapshots ? `${removeScope.snapshots} saved value snapshot${removeScope.snapshots === 1 ? "" : "s"} will be deleted and cannot be brought back.` : "There are no saved value snapshots to lose."}</p> : null}{modalNotice}<div className="collection-portfolio-form-actions"><button type="button" onClick={() => showDialog("form")}>Keep portfolio</button><QuietButton className="ops-button--danger" disabled={!saved.writable} onClick={removePortfolio}>Remove portfolio</QuietButton></div></div></BottomSheet>
     </div>
   </section>;
 }

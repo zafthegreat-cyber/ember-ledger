@@ -84,3 +84,37 @@ export function combinePrinting(finish, specialKey = "") {
   if (special.key.endsWith("-reverse") || special.key === "cosmos-holo" || special.key === "cracked-ice") return special.label.replace(/ \(.*\)$/, "");
   return base ? `${base} · ${special.label.replace(/ \(.*\)$/, "")}` : special.label.replace(/ \(.*\)$/, "");
 }
+
+/**
+ * #29 (Nov 29 2026): a catalog card that comes in two or more printings is not saved as
+ * whichever printing the catalog lists first. `variants` are the catalog's variant options
+ * ({ id, variantName }); `names` are any other printing names it lists. Returns whether to ask,
+ * the tidy printing names, and the catalog variant id for each tidy name.
+ */
+export function catalogPrintingChoice({ isCard = false, variants = [], names = [] } = {}) {
+  const ids = {};
+  const labels = [];
+  const add = (name, id = "") => {
+    const tidy = printingLabel(name);
+    if (!tidy) return;
+    if (!labels.some((label) => label.toLowerCase() === tidy.toLowerCase())) labels.push(tidy);
+    if (id && !ids[tidy]) ids[tidy] = String(id);
+  };
+  for (const variant of variants || []) add(variant?.variantName || variant?.variant_name || "", variant?.id || "");
+  for (const name of names || []) add(name);
+  return { ask: Boolean(isCard) && labels.length >= 2, names: labels, ids };
+}
+
+/** The catalog variant id for the printing a person picked, when the catalog has one. */
+export function catalogVariantIdForPrinting(ids = {}, variantText = "") {
+  const raw = text(variantText);
+  if (!raw || !ids) return "";
+  const finish = raw.split(" · ")[0];
+  return ids[printingLabel(finish)] || ids[printingLabel(raw)] || "";
+}
+
+/** #29: true when a card's wanted copies name more than one printing, so "Mark owned" must ask which. */
+export function wantsSpanSeveralPrintings(records = []) {
+  const printings = new Set((records || []).filter(Boolean).map((record) => printingLabel(record.variant || record.printing || record.finish || "").toLowerCase()));
+  return printings.size > 1;
+}

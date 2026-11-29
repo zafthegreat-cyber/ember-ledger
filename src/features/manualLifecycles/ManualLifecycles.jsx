@@ -9,6 +9,7 @@ import { createManualLifecycleService } from "./service.js";
 import { OWNER_SESSION_STATES } from "../../services/ownerSession.js";
 import SaleReturnSettlement from "./SaleReturnSettlement.jsx";
 import ExportDisclosure from "../../components/ExportDisclosure.jsx";
+import { previewLines, purchaseReturnPreview } from "../../utils/bulkChangePreview.mjs";
 import "./manual-lifecycles.css";
 
 const LABELS = {
@@ -128,14 +129,27 @@ function PurchaseReturnItems({ record, state, service, onApplied }) {
   const open = linked.filter((item) => !/sold|returned|disposed/i.test(String(item.currentStatus || item.status || "")));
   const ready = ["Refunded", "Closed"].includes(record.status);
   const [note, setNote] = useState("");
+  // #77 (Nov 29 2026): review which items change before marking them, and allow an undo after.
+  const [reviewing, setReviewing] = useState(false);
+  const [undoable, setUndoable] = useState(false);
+  const review = previewLines(purchaseReturnPreview(open, titleFor));
+  const apply = async () => { try { const result = await service.markPurchaseReturned(record.id); setReviewing(false); setUndoable(Boolean(result.changed)); setNote(result.changed ? `${result.changed} item${result.changed === 1 ? "" : "s"} marked Returned to seller.` : "Nothing to change."); onApplied?.({ state: result.state }); } catch (error) { setNote(error.message); } };
+  const undo = async () => { try { const result = await service.undoPurchaseReturned(record.id); setUndoable(false); setNote(result.changed ? `Undone: ${result.changed} item${result.changed === 1 ? "" : "s"} put back as before.` : "Nothing to undo; these items changed since."); onApplied?.({ state: result.state }); } catch (error) { setNote(error.message); } };
   return <section className="manual-lifecycle-return-items">
     <h3>Items from this purchase · {linked.length}</h3>
     {linked.length ? <ul>{linked.map((item) => <li key={item.id}>{titleFor(item)} · {item.currentStatus || item.status || "In stock"}</li>)}</ul> : <p className="manual-lifecycle-note">No inventory is linked to this purchase, so there is nothing to mark.</p>}
-    {open.length ? <>
-      <QuietButton disabled={!ready} onClick={async () => { try { const result = await service.markPurchaseReturned(record.id); setNote(result.changed ? `${result.changed} item${result.changed === 1 ? "" : "s"} marked Returned to seller.` : "Nothing to change."); onApplied?.({ state: result.state }); } catch (error) { setNote(error.message); } }}>Mark {open.length} item{open.length === 1 ? "" : "s"} returned</QuietButton>
+    {open.length && !reviewing ? <>
+      <QuietButton disabled={!ready} onClick={() => { setNote(""); setReviewing(true); }}>Review {open.length} item{open.length === 1 ? "" : "s"} to mark returned</QuietButton>
       <p className="manual-lifecycle-note">{ready ? "Sets each unsold item from this purchase to Returned to seller. Quantities and costs stay so your purchase history still adds up." : "Available once the return is Refunded or Closed."}</p>
     </> : null}
+    {open.length && reviewing ? <div className="manual-lifecycle-bulk-review" role="group" aria-label="Review items to mark returned">
+      <p>These {open.length} unsold item{open.length === 1 ? "" : "s"} will change status. Sold items are not touched.</p>
+      <ul>{review.lines.map((line, index) => <li key={index}>{line}</li>)}{review.more ? <li>and {review.more} more</li> : null}</ul>
+      <p className="manual-lifecycle-note">Quantities and costs stay. You can undo this here right after.</p>
+      <div className="manual-lifecycle-actions"><QuietButton disabled={!ready} onClick={apply}>Mark {open.length} item{open.length === 1 ? "" : "s"} returned</QuietButton><QuietButton onClick={() => setReviewing(false)}>Cancel</QuietButton></div>
+    </div> : null}
     {note ? <p className="manual-lifecycle-note" role="status">{note}</p> : null}
+    {undoable ? <QuietButton onClick={undo}>Undo</QuietButton> : null}
   </section>;
 }
 

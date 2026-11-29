@@ -101,6 +101,9 @@ body:has(.location-modal-backdrop) .ops-desktop-sidebar { pointer-events: none; 
 .ops-bottom-sheet > header > .ops-button--icon, .ops-dialog > header > .ops-button--icon { flex: 0 0 44px; min-width: 44px; min-height: 44px; height: 44px; }
 .ops-bottom-sheet h2, .ops-dialog h2 { margin: 0; color: var(--text-primary); font-size: 1.3125rem; }
 .ops-dialog > footer { display: flex; justify-content: end; gap: 8px; margin-top: 18px; }
+/* #23/#77: what a change to several records does, before it is applied. */
+.ops-dialog__changes { display: grid; gap: 4px; margin: 10px 0 0; padding-left: 20px; overflow-wrap: anywhere; }
+.ops-dialog__recovery { margin: 10px 0 0; color: var(--text-secondary); }
 .ops-toast { position: fixed; z-index: 1100; right: max(16px, env(safe-area-inset-right)); bottom: calc(90px + env(safe-area-inset-bottom)); max-width: min(360px, calc(100vw - 32px)); padding: 12px 14px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--surface-elevated); color: var(--text-primary); box-shadow: var(--shadow-3); }
 .ops-mobile-record-list { display: grid; gap: 12px; }
 .ops-table-wrap { display: none; overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-primary); }

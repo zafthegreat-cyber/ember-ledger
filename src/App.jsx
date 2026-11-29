@@ -17,7 +17,8 @@ import { DealCheck, RapidBarcodeBatch, RecentScans, ScannerModeToggles, ScanPric
 import { identifyWithAi } from "./services/aiScanService.js";
 import { matchCardPicture, readCardPictures, rememberCardPicture, writeCardPictures } from "./utils/cardPictureMemory.mjs";
 import { combineScanSignals, describeAgreement, shouldAskAi, usableAiAnswers } from "./utils/scanSignals.mjs";
-import { addRecentScan, findSetRowByName, listingVerdict, readRecentScans, scanSetProgress, tallyBarcode, tradeSideSummary, writeRecentScans } from "./utils/scannerExtras.mjs";
+import { catalogPrintingChoice, catalogVariantIdForPrinting } from "./utils/cardPrintings.mjs";
+import { addRecentScan, applyBarcodeLookup, chooseBarcodeProduct, findSetRowByName, listingVerdict, readRecentScans, scanSetProgress, tallyBarcode, tradeSideSummary, uniqueBarcodeCandidates, writeRecentScans } from "./utils/scannerExtras.mjs";
 const TradeSideScanner = lazy(() => import("./features/scanner/TradeSideScanner.jsx"));
 import ItemPhoto from "./components/ItemPhoto.jsx";
 import DeferredModalBoundary from "./features/deferredViews/DeferredModalBoundary";
@@ -175,7 +176,7 @@ import {
 } from "./utils/dropRadarUtils.mjs";
 import { announceNewNotifications, deviceNotificationSupport, requestDeviceNotifications } from "./utils/deviceNotifications.js";
 import { isKidSafeProfile, KID_SAFE_COPY } from "./utils/kidSafeView.js";
-import { storageQuotaStatus } from "./utils/storageQuota.js";
+import { deviceStorageStatus, estimateDeviceStorage, storageQuotaStatus, worseStorageStatus } from "./utils/storageQuota.js";
 import {
   cleanupBrowserBetaStorage,
   emptyTidepoolData,
@@ -554,6 +555,7 @@ import { AdminPlanPreviewControls, ExperiencePreferences } from "./components/Ex
 import { APP_SETUP_PAGE_GROUPS, appSetupOptionAllowed, applyAppSetupRecommendation, buildAppSetupRecommendations, buildRecommendedAppPreferences, dismissAppSetupRecommendation, normalizeAppPersonalizationPreferences, sanitizeAppSetupVisibleKeys } from "./utils/appPersonalizationUtils";
 import { PURCHASER_NAME_MAX_LENGTH, CATEGORIES, VAULT_STATUS_OPTIONS, VAULT_CONDITIONS, FORGE_PHYSICAL_LOCATION_OPTIONS, ITEM_COMPARE_TYPES, normalizeItemCompareType, normalizeVaultStatus, vaultStatusLabel, isWishlistLikeVaultItem, hasValue, money, normalizeSearchText, catalogClassificationText, isCatalogCodeCardLike, catalogSourceSuggestsSealed, catalogNameSuggestsSealedProduct, isInventorySealedProduct, isInventoryCardProduct, detectCollectorItemVisualType, collectorVisualTypeLabel, vaultItemDisplayImage, MASTER_CARD_VARIANT_LABELS, inferMasterCardVariantType, vaultItemTypeLabel, vaultItemSetLabel, vaultCardNumberLabel, vaultVariantLabel, vaultItemLocationLabel, firstKnownVaultNumber, vaultItemLastUpdatedLabel, catalogHasStrongCardIndicators, classifyCatalogItem, getCatalogDisplayKind, toNumber, getCatalogImage, getImageSourceLabel, shortDate, forgePhysicalLocationLabel, PERSON_TYPE_OPTIONS, INFO_TOOLTIP_COPY, friendlyInventoryLabel, itemPurchaserName, itemPurchaserKey, summarizeBreakdownRows, inventoryGroupEntries, inventoryEntryLabel, statusClass, sealedProductFrameMeta, collectorShowcaseInitials, isCatalogCardProduct, GRADE_ASSIST_LOCAL_STORAGE_KEY } from "./features/vault/vaultItemHelpers.jsx";
 import { editCatalogRow, markLocalCatalogSeedRows, replaceUneditedSeedCopies, shouldPersistLocalCatalogProduct } from "./utils/catalogSeedRows.mjs";
+import { describeRedactions } from "./utils/privateDetailRedaction.mjs";
 import { MarketPriceHistoryPanel, PremiumCardImage, MasterVariantRail, MasterCardFamilyNote, InfoTooltip, Field, PurchaserSelect, DetailItem, CollectorShowcaseCard, CollectorFlipDetailCard, LazyToolBoundary, ForgeItemDetail, VaultSetCardRow, VaultGroupedCardDetail, VaultItemDetail, CompactInventoryCard, VaultEditForm, InventoryForm, ListPanel, ReportList, ActionReport } from "./features/vault/VaultPanels.jsx";
 
 const HEARTH_FOUNDATION_TRUST_MESSAGE = "We help families collect fairly without exposing harmful restock patterns.";
@@ -1782,6 +1784,11 @@ const BLANK_MULTI_DESTINATION_FORM = {
   variant: "",
   catalogProductId: "",
   catalogVariantId: "",
+  // #29: set when the chosen catalog card comes in two or more printings; the add
+  // cannot be saved until the person picks which printing their copy is.
+  printingChoiceNeeded: false,
+  printingChoices: [],
+  printingVariantIds: {},
   upcSku: "",
   msrpPrice: "",
   marketPrice: "",
@@ -12869,6 +12876,18 @@ export default function App() {
       }));
     }
 
+    // #29: a card that comes in several printings needs the person's pick before it is saved
+    // as an owned copy, a sale item or a want (adding it to the Market catalog alone does not).
+    const printingMatters = !selectedDestinations.length || selectedDestinations.some((key) => key !== "tidetradr");
+    if (includesStep("item") && form.printingChoiceNeeded && printingMatters && !String(form.variant || "").trim()) {
+      push(multiDestinationValidationError({
+        id: "printing",
+        step: "item",
+        label: "Printing",
+        message: "Pick which printing your copy is. This card comes in more than one.",
+      }));
+    }
+
     if (includesStep("destination") && !selectedDestinations.length) {
       push(multiDestinationValidationError({
         id: "destination",
@@ -12996,6 +13015,7 @@ export default function App() {
     const defaultVariant = product
       ? (getCatalogVariantOptions(product).find((variant) => variant.isDefault) || getCatalogVariantOptions(product)[0] || null)
       : null;
+    const printing = product ? catalogPrintingChoiceForProduct(product) : { ask: false, names: [], ids: {} };
     const directKnown = product ? buildCatalogAutofillDetails(product) : {};
     const companionKnown = product ? findCatalogAutofillCompanion(product, directKnown) : {};
     const known = {
@@ -13029,7 +13049,11 @@ export default function App() {
       productType: known.productType || normalizedInventoryProductType(product || current),
       category: known.category || current.category,
       setName: known.setName || current.setName,
-      variant: defaultVariant?.variantName || current.variant,
+      variant: printing.ask ? "" : defaultVariant?.variantName || current.variant,
+      catalogVariantId: printing.ask ? "" : defaultVariant?.id || current.catalogVariantId || "",
+      printingChoiceNeeded: printing.ask,
+      printingChoices: printing.names,
+      printingVariantIds: printing.ids,
       upcSku: known.upc || known.sku || current.upcSku,
       msrpPrice: known.msrpPrice || current.msrpPrice,
       marketPrice: known.marketPrice || current.marketPrice,
@@ -13059,6 +13083,10 @@ export default function App() {
     setMultiDestinationForm((current) => ({
       ...current,
       catalogProductId: "",
+      catalogVariantId: "",
+      printingChoiceNeeded: false,
+      printingChoices: [],
+      printingVariantIds: {},
       tidetradr: {
         ...current.tidetradr,
         existingProductId: "",
@@ -17023,7 +17051,34 @@ export default function App() {
     // state still held the last person's purchasers, watchlists, comparisons and drafts. Save
     // anything pending for them, then reload so nothing of theirs stays in memory.
     localStoreSaver.flush();
+    // #69 (Nov 29 2026): the scanner's recent-scans list is kept per device, not per account,
+    // so it is emptied here; the next person on a shared device does not see what was scanned.
+    writeRecentScans([]);
     if (typeof window !== "undefined" && !BETA_LOCAL_MODE) window.location.assign("/");
+  }
+
+  // #69 (Nov 29 2026): switching to another collection (a child's, a family one, a business)
+  // closes what was open in the last one and clears its unsaved import text, receipt scan and
+  // list searches, so one person's records and drafts are not shown or saved in another's.
+  // Saved records are never touched. Opening a different account reloads the whole app.
+  function clearWorkspaceScopedSelections() {
+    setSelectedVaultDetailId("");
+    setSelectedForgeDetailId("");
+    setSelectedVaultSetId("");
+    setSelectedVaultCardGroupKey("");
+    setSelectedReceiptId("");
+    setSelectedListingId("");
+    setSelectedExpenseVendorKey("");
+    setSelectedMileageVehicleKey("");
+    setReceiptScanDraft(null);
+    setBulkImportText("");
+    setVaultSearch("");
+    setInventorySearch("");
+    setExpenseSearchQuery("");
+    setScanBatch([]);
+    setVaultPage(1);
+    setForgeInventoryPage(1);
+    setMarketWatchPage(1);
   }
 
   function changeActiveWorkspace(workspaceId) {
@@ -17033,12 +17088,10 @@ export default function App() {
       setWorkspaceMessage("Restore that collection before switching to it.");
       return;
     }
+    if (String(workspaceId) !== String(activeWorkspaceId)) clearWorkspaceScopedSelections();
     setActiveWorkspaceId(workspaceId);
     setWorkspaceInviteForm((current) => ({ ...current, workspaceId }));
     setWorkspaceMessage(`Switched to ${workspace?.name || "collection"}.`);
-    setVaultPage(1);
-    setForgeInventoryPage(1);
-    setMarketWatchPage(1);
   }
 
   async function createWorkspace(event) {
@@ -17108,6 +17161,7 @@ export default function App() {
       setWorkspaces((current) => [mappedWorkspace, ...current.filter((entry) => String(entry.id) !== String(mappedWorkspace.id))]);
       setWorkspaceMembers((current) => [mappedMember, ...current.filter((entry) => !(String(entry.workspaceId || entry.workspace_id) === String(mappedWorkspace.id) && String(entry.userId || entry.user_id) === String(user.id)))]);
       setWorkspaceForm({ name: "", type: "business" });
+      clearWorkspaceScopedSelections();
       setActiveWorkspaceId(mappedWorkspace.id);
       setWorkspaceInviteForm((current) => ({ ...current, workspaceId: mappedWorkspace.id }));
       setWorkspaceMessage(`${mappedWorkspace.name} created. Personal data was not moved or shared.`);
@@ -17118,6 +17172,7 @@ export default function App() {
     setWorkspaces((current) => [workspace, ...current]);
     setWorkspaceMembers((current) => [ownerMember, ...current]);
     setWorkspaceForm({ name: "", type: "business" });
+    clearWorkspaceScopedSelections();
     setActiveWorkspaceId(workspace.id);
     setWorkspaceInviteForm((current) => ({ ...current, workspaceId: workspace.id }));
     setWorkspaceMessage(`${workspace.name} created. Personal data was not moved or shared.`);
@@ -17532,6 +17587,7 @@ export default function App() {
         !(String(entry.workspaceId || entry.workspace_id) === String(invite.workspaceId) && String(entry.email || "").toLowerCase() === String(invite.email || "").toLowerCase())
       )];
     });
+    clearWorkspaceScopedSelections();
     setActiveWorkspaceId(invite.workspaceId);
     setWorkspaceMessage(`Invite accepted. You are now viewing ${workspaces.find((workspace) => workspace.id === invite.workspaceId)?.name || "that workspace"}.`);
   }
@@ -17560,6 +17616,7 @@ export default function App() {
     )));
 
     if (workspaceId) {
+      clearWorkspaceScopedSelections();
       setActiveWorkspaceId(workspaceId);
       setWorkspaceMembers((current) => {
         const activeMember = normalizeWorkspaceMember({
@@ -19113,32 +19170,42 @@ export default function App() {
   // instead of starting another (the old check read a stale batch). Products
   // already in memory are checked first, then the online catalog and the large
   // local seed run at the same time; the seed is only awaited when online found nothing.
+  // #29 (Nov 29 2026): the lookup returns every product that carries the code, so a
+  // shared barcode asks which one instead of saving the first match.
   function lookupBarcodeProduct(code) {
     const cache = scanBarcodeCacheRef.current;
     if (cache.has(code)) return cache.get(code);
     const lookup = (async () => {
       try {
-        const inMemory = findCatalogProductsByBarcode(catalogProducts, code)[0];
-        if (inMemory) return inMemory;
+        const inMemory = uniqueBarcodeCandidates(findCatalogProductsByBarcode(catalogProducts, code));
+        if (inMemory.length) return inMemory;
         const seedPromise = loadLocalCatalogSeed("barcode batch").catch(() => []);
         if (isSupabaseConfigured && supabase) {
           const normalized = normalizeBarcodeValue(code) || code;
           try {
             const result = await searchPokemonCatalogOnDemand({ supabase, query: normalized, barcode: normalized, mode: "barcode", page: 1, pageSize: 4, force: true });
-            const remote = (result.rows || []).map(mapCatalog).find((item) => catalogIdentifiersForProduct(item).includes(normalized));
-            if (remote) return remote;
+            const remote = uniqueBarcodeCandidates((result.rows || []).map(mapCatalog).filter((item) => catalogIdentifiersForProduct(item).includes(normalized)));
+            if (remote.length) return remote;
           } catch {
             // Fall through to the local seed.
           }
         }
         const seedProducts = await seedPromise;
-        return findCatalogProductsByBarcode(mergeCatalogProductLists(catalogProducts, seedProducts), code)[0] || null;
+        return uniqueBarcodeCandidates(findCatalogProductsByBarcode(mergeCatalogProductLists(catalogProducts, seedProducts), code));
       } catch {
-        return null;
+        return [];
       }
     })();
     cache.set(code, lookup);
     return lookup;
+  }
+
+  function describeBarcodeProduct(product) {
+    return {
+      itemName: catalogTitle(product),
+      marketValue: getTideTradrMarketInfo(product).currentMarketValue || product.marketPrice || "",
+      detail: [product.setName || product.set_name || "", product.language ? normalizeCardLanguage(product.language) : "", product.productType || product.product_type || ""].filter(Boolean).join(" · "),
+    };
   }
 
   async function handleRapidBarcode(code) {
@@ -19146,20 +19213,14 @@ export default function App() {
     if (!clean) return;
     setScanBatch((current) => tallyBarcode(current, { code: clean }));
     const alreadyLooked = scanBarcodeCacheRef.current.has(clean);
-    const product = await lookupBarcodeProduct(clean);
-    if (alreadyLooked) {
-      // Fill in rows that were cleared and scanned again; leave counts alone.
-      setScanBatch((current) => current.map((row) => (row.code === clean && !row.status
-        ? (product ? { ...row, status: "found", product, catalogItemId: product.id, itemName: catalogTitle(product), marketValue: getTideTradrMarketInfo(product).currentMarketValue || product.marketPrice || "" } : { ...row, status: "missing" })
-        : row)));
-      return;
-    }
-    setScanBatch((current) => current.map((row) => {
-      if (row.code !== clean) return row;
-      if (!product) return { ...row, status: "missing" };
-      const marketInfo = getTideTradrMarketInfo(product);
-      return { ...row, status: "found", product, catalogItemId: product.id, itemName: catalogTitle(product), marketValue: marketInfo.currentMarketValue || product.marketPrice || "" };
-    }));
+    const candidates = await lookupBarcodeProduct(clean);
+    // Only rows still waiting on a lookup take the result; a row the person already
+    // settled (or chose from several) keeps its product and count.
+    setScanBatch((current) => current.map((row) => (row.code === clean && (!row.status || (!alreadyLooked && row.status !== "found"))
+      ? applyBarcodeLookup(row, candidates, describeBarcodeProduct)
+      : row)));
+    if (alreadyLooked) return;
+    const product = candidates.length === 1 ? candidates[0] : null;
     if (product) rememberScan({ rawValue: clean, itemName: catalogTitle(product), matchedCatalogItemId: product.id, marketValue: getTideTradrMarketInfo(product).currentMarketValue || product.marketPrice || "", setName: product.setName || "" });
   }
 
@@ -22858,7 +22919,7 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
       }),
       barcode: multiDestinationForm.upcSku || "",
       catalogProductId: selectedCatalog?.id || "",
-      catalogVariantId: multiDestinationForm.catalogVariantId || "",
+      catalogVariantId: multiDestinationForm.catalogVariantId || catalogVariantIdForPrinting(multiDestinationForm.printingVariantIds, multiDestinationForm.variant) || "",
       catalogProductName: selectedCatalog?.name || "",
       externalProductId: selectedCatalogKnown.externalProductId || "",
       tcgplayerProductId: selectedCatalogKnown.tcgplayerProductId || selectedCatalogKnown.externalProductId || "",
@@ -34497,9 +34558,18 @@ function renderForgeBusinessLedgerPanel() {
   const [storageQuotaDismissed, setStorageQuotaDismissed] = useState("");
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
-    const handle = window.setTimeout(() => setStorageQuota(storageQuotaStatus()), 1500);
-    return () => window.clearTimeout(handle);
-  }, [items.length, workspaceSales.length, workspaceExpenses.length, scoutReportRows.length]);
+    // #74: also ask the browser how much of the whole site allowance (IndexedDB, photos) is used,
+    // and re-check after edits that grow a record without changing the count (photos, notes).
+    let cancelled = false;
+    const handle = window.setTimeout(() => {
+      const quickCopy = storageQuotaStatus();
+      setStorageQuota(quickCopy);
+      void estimateDeviceStorage().then((estimate) => {
+        if (!cancelled && estimate) setStorageQuota(worseStorageStatus(quickCopy, deviceStorageStatus(estimate)));
+      });
+    }, 1500);
+    return () => { cancelled = true; window.clearTimeout(handle); };
+  }, [items, workspaceSales.length, workspaceExpenses.length, scoutReportRows.length]);
   // Device alerts (#12): mirror new unread alert rows to the browser's
   // Notification API when the person has allowed it.
   const deviceNotificationFirstRun = useRef(true);
@@ -35711,6 +35781,19 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     return [...byId.values()].slice(0, limit);
   }
 
+  // #29: the printings a catalog card comes in (its variant options plus any version names).
+  function catalogPrintingChoiceForProduct(product = {}) {
+    const versionNames = [
+      ...(Array.isArray(product?.versions) ? product.versions : []),
+      ...(Array.isArray(product?.variants) ? product.variants : []),
+    ].map((version) => version?.variant || version?.variantName || version?.finish || version?.label || "");
+    return catalogPrintingChoice({
+      isCard: isCatalogCardProduct(product) && !isCatalogCodeCardProduct(product),
+      variants: getCatalogVariantOptions(product),
+      names: versionNames,
+    });
+  }
+
   function buildMultiDestinationSeedFromProduct(product = {}, overrides = {}) {
     const known = buildCatalogAutofillDetails(product);
     const title = known.itemName || catalogTitle(product);
@@ -35718,14 +35801,18 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     const expansionName = known.setName || catalogExpansionName(product);
     const upcSku = known.upc || known.sku || "";
     const defaultVariant = getCatalogVariantOptions(product).find((variant) => variant.isDefault) || getCatalogVariantOptions(product)[0] || null;
+    const printing = catalogPrintingChoiceForProduct(product);
     const base = {
       itemName: title,
       category: known.category || product.category || "Pokemon",
       productType,
       setName: expansionName,
-      variant: defaultVariant?.variantName || "",
+      variant: printing.ask ? "" : defaultVariant?.variantName || "",
       catalogProductId: product.id || "",
-      catalogVariantId: defaultVariant?.id || "",
+      catalogVariantId: printing.ask ? "" : defaultVariant?.id || "",
+      printingChoiceNeeded: printing.ask,
+      printingChoices: printing.names,
+      printingVariantIds: printing.ids,
       language: normalizeCardLanguage(product.language),
       upcSku,
       msrpPrice: known.msrpPrice || "",
@@ -40394,12 +40481,14 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               <article className="admin-trust-queue-card" key={`admin-tidepool-${post.postId}`}>
                 <div className="compact-card-header">
                   <div>
-                    <strong>{summary.title || summary.category}</strong>
+                    <strong>{post.title || summary.category}</strong>
                     <p>{summary.category} | {summary.author} | {post.createdAt ? shortDate(post.createdAt) : "No date"}</p>
                   </div>
                   <span className={`status-badge ${tidepoolStatusTone(status)}`}>{status}</span>
                 </div>
-                <p>{summary.bodyPreview || "No post body attached."}</p>
+                {/* #62: moderators read what was written; the line below says what public previews hide. */}
+                <p>{String(post.body || "").slice(0, 180) || "No post body attached."}</p>
+                {summary.hiddenDetails?.length ? <p className="compact-subtitle">{describeRedactions(summary.hiddenDetails)}</p> : null}
                 {post.storeReference || post.productReference ? (
                   <div className="detail-grid compact-detail-grid">
                     <DetailItem label="Store/location" value={post.storeReference || "None"} />
@@ -50042,6 +50131,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                   canUseBusiness={Boolean(activeForgeWorkspace)}
                   onAdjust={(code, count) => setScanBatch((current) => current.map((row) => (row.code === code ? { ...row, count } : row)))}
                   onRemove={(code) => setScanBatch((current) => current.filter((row) => row.code !== code))}
+                  onChoose={(code, productId) => setScanBatch((current) => chooseBarcodeProduct(current, code, productId))}
                   onClear={() => setScanBatch([])}
                   onSave={saveScanBatch}
                   saving={scanBatchSaving}

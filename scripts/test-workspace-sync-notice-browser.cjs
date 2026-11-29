@@ -106,7 +106,11 @@ createRoot(document.getElementById('root')).render(<Fixture />);
         window.qaCalls = { sync: 0, enabled: 0, load: 0, resolve: 0, review: 0, history: 0, recovery: 0, provider: 0, storage: 0, indexedDB: 0 };
         for (const name of ["setItem", "removeItem", "clear"]) {
           const originalMethod = Storage.prototype[name];
-          Storage.prototype[name] = function (...args) { window.qaCalls.storage++; return originalMethod.apply(this, args); };
+          Storage.prototype[name] = function (...args) {
+            // #72: the remembered dismissal (one per-account sessionStorage key) is not a record write.
+            if (!String(args[0] ?? "").startsWith("code3-sync-notice-dismissed:")) window.qaCalls.storage++;
+            return originalMethod.apply(this, args);
+          };
         }
         const open = IDBFactory.prototype.open;
         IDBFactory.prototype.open = function (...args) { window.qaCalls.indexedDB++; return open.apply(this, args); };

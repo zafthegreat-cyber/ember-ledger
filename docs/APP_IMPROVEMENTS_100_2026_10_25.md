@@ -4,7 +4,7 @@ Requested October 25, 2026. This is an app-wide implementation backlog, starting
 with shared controls used in Market, Vault and item entry. The existing feature
 train and June UI review describe earlier work; this list tracks a new pass.
 
-Status: **33 verified complete; 3 in progress; 64 queued.**
+Status: **43 verified complete; 2 in progress; 55 queued.**
 Items are refinements to inspect and implement, not claims that every existing
 feature is absent. Verify the current behavior before changing each queued item.
 Local implementation and verification are authorized. Production deployment,
@@ -51,13 +51,13 @@ when the stated outcome is implemented and its relevant check passes.
 |---|---|---|---|
 | 21 | P2 | Give empty folders a direct add-to-this-folder action with the destination already selected. | Queued |
 | 22 | P1 | Make possible duplicate copies reviewable by set, printing, language, condition and existing quantity. | Complete |
-| 23 | P1 | Preview affected copies and changed fields before applying collection bulk edits. | Queued |
+| 23 | P1 | Preview affected copies and changed fields before applying collection bulk edits. | Complete |
 | 24 | P2 | Offer row-specific CSV import corrections and an export of rejected rows. | Complete |
 | 25 | P1 | Show portfolio valuation coverage separately from total owned quantity so unpriced cards are visible. | Complete |
 | 26 | P1 | Keep owned, wanted and listed quantities distinct in collection totals. | Complete |
 | 27 | P2 | Explain which variants count toward a selected set-completion target. | Queued |
 | 28 | P2 | Make individual duplicate-copy notes and storage locations distinguishable in compact rows. | Complete |
-| 29 | P1 | Require a clear variant choice when one barcode or catalog entry maps to multiple owned-copy identities. | In progress |
+| 29 | P1 | Require a clear variant choice when one barcode or catalog entry maps to multiple owned-copy identities. | Complete |
 | 30 | P2 | Make collection exports use predictable dates, headers and explicit currency for spreadsheet use. | Queued |
 
 ## Batch 4: Forge and seller recordkeeping
@@ -110,14 +110,14 @@ when the stated outcome is implemented and its relevant check passes.
 | # | Priority | Improvement and acceptance outcome | Status |
 |---|---|---|---|
 | 61 | P1 | Explain which parent controls work now and which still require a future approval workflow. | Queued |
-| 62 | P1 | Make community previews omit private child, household and contact details. | Queued |
+| 62 | P1 | Make community previews omit private child, household and contact details. | Complete |
 | 63 | P1 | Keep role-preview controls visually distinct from actual access permissions and save actions. | Queued |
 | 64 | P1 | Preview moderation redactions before a community report is submitted. | Queued |
 | 65 | P2 | Make community-report reasons keyboard-accessible with an optional explanation field. | Queued |
 | 66 | P1 | Validate community external links and provide a clear destination label. | Queued |
 | 67 | P2 | Make donation/request progress show the current review state and next available action. | Queued |
 | 68 | P2 | Make sponsor and volunteer contact-sharing consent explicit at the relevant step. | Queued |
-| 69 | P1 | Clear private draft and selection state when switching between family/account contexts. | Queued |
+| 69 | P1 | Clear private draft and selection state when switching between family/account contexts. | Complete |
 | 70 | P2 | Explain trust badges using the actual verification scope and review date. | Queued |
 
 ## Batch 8: recovery, offline use and data confidence
@@ -125,12 +125,12 @@ when the stated outcome is implemented and its relevant check passes.
 | # | Priority | Improvement and acceptance outcome | Status |
 |---|---|---|---|
 | 71 | P1 | Show field-level differences and timestamps when reviewing a cloud-save conflict. | Complete |
-| 72 | P1 | Keep an acknowledged sync notice from immediately reappearing for the same unchanged conflict. | Queued |
+| 72 | P1 | Keep an acknowledged sync notice from immediately reappearing for the same unchanged conflict. | Complete |
 | 73 | P1 | Scope recoverable drafts to the account and workspace, with clear age and discard controls. | Queued |
-| 74 | P1 | Show actionable storage-quota guidance before another large local save fails. | Queued |
+| 74 | P1 | Show actionable storage-quota guidance before another large local save fails. | Complete |
 | 75 | P1 | Distinguish offline work that will retry from work requiring manual review. | Complete |
 | 76 | P1 | Make blocked cloud-saving status explain whether local work is still preserved. | Complete |
-| 77 | P1 | Preview the scope and recovery path for reversible bulk changes before applying them. | Queued |
+| 77 | P1 | Preview the scope and recovery path for reversible bulk changes before applying them. | Complete |
 | 78 | P1 | Make account-deletion progress clearly explain pending, completed and retryable states. | Queued |
 | 79 | P2 | Give failed private attachments a retry action while preserving their parent record. | Queued |
 | 80 | P1 | Show import schema/version compatibility and a dry-run summary before accepting a backup. | Complete |
@@ -145,7 +145,7 @@ when the stated outcome is implemented and its relevant check passes.
 | 84 | P2 | Bound search-index/cache growth and verify invalidation when the catalog changes. | Queued |
 | 85 | P2 | Reserve image dimensions and show stable placeholders to reduce result-card layout shifts. | Queued |
 | 86 | P1 | Provide readable labels and a table alternative for value and collection charts. | Complete |
-| 87 | P2 | Respect reduced-motion preferences for nonessential transitions and loading animation. | Queued |
+| 87 | P2 | Respect reduced-motion preferences for nonessential transitions and loading animation. | Complete |
 | 88 | P1 | Improve low-contrast secondary text and focus indicators in the shared theme. | Queued |
 | 89 | P1 | Keep primary form actions clear of the mobile keyboard and bottom navigation. | Queued |
 | 90 | P1 | Maintain usable reflow at 200% text size without clipped controls or lost actions. | Queued |
@@ -154,8 +154,8 @@ when the stated outcome is implemented and its relevant check passes.
 
 | # | Priority | Improvement and acceptance outcome | Status |
 |---|---|---|---|
-| 91 | P1 | Make deploy readiness verify that the selected source contains required production API routes. | Queued |
-| 92 | P1 | Keep build-time configuration checks restricted to names and safe status, never secret values. | Queued |
+| 91 | P1 | Make deploy readiness verify that the selected source contains required production API routes. | Complete |
+| 92 | P1 | Keep build-time configuration checks restricted to names and safe status, never secret values. | Complete |
 | 93 | P1 | Add a compact owner-only integration status that distinguishes configured, verified and failing providers. | Queued |
 | 94 | P2 | Show provider quota/retry guidance when available without background paid requests. | Queued |
 | 95 | P1 | Keep failed requests traceable with a safe request identifier and no private payload logging. | Queued |
@@ -1009,3 +1009,35 @@ and are in `docs/MUST_WEEK1_PC_CHECKLIST.md`.
   longer holds up the rows after it. Each row files by the same rules.
 - **Collect** reuses its groups when nothing is filtered out, instead of
   grouping every copy twice.
+
+### November 29 (night): tracker batch 1 (#23, #29, #62, #69, #72, #74, #77, #87, #91, #92)
+
+Each item was checked against `main` first. Tests: `scripts/test-tracker-improvements.mjs`
+(one block per item number, now in the CI node suites).
+
+- **#29 one barcode or card, several products.** The rapid barcode batch used to save the
+  first product that carried a code. A code shared by several products now waits for a pick
+  ("Which product is this?") and is not saved until then. In the add flow, a card that comes
+  in two or more printings asks which one up front and cannot be saved without it; the pick
+  also sets the matching catalog variant. "Mark owned" on a set row opens the card's
+  printings when the wants name more than one.
+- **#69 switching collection or account.** Switching, creating or joining a collection
+  closes the last one's open records and clears its import text, receipt scan, barcode batch
+  and list searches (saved records untouched). The buy-offer draft joins the other tab drafts
+  that are archived per account. Signing out empties the device's recent-scans list.
+- **#23 / #77 bulk changes.** One helper (`utils/bulkChangePreview.mjs`) words every preview.
+  Apply Allocation lists each item's cost before and after and how to change it again before
+  writing; the portfolio form says which items join, leave or move from another portfolio,
+  and Remove portfolio counts the items going back to Main and the snapshots that cannot be
+  brought back; "Mark items returned" is reviewed first and now has a real Undo.
+- **#62** community previews hide emails, phone numbers, street addresses, app usernames,
+  birth dates, school names and children's names (display only; moderators still see the text).
+  The Discord feed's edge function is not changed (Supabase deploy, owner's call).
+- **#74** storage warnings also use the browser's whole-site estimate (75% / 90%); the price
+  cache no longer throws inside an effect when a save is refused.
+- **#72** a dismissed sync notice stays dismissed for the same unchanged conflict in that tab.
+- **#87** smooth scrolling follows the reduced-motion setting (the CSS rule was already there).
+- **#91** `test-vercel-packaging.mjs` existed but nothing ran it; it now runs in CI and in
+  `deploy-readiness.cjs`. **#92** was already done; a regression test was added.
+- Not changed here: #16 (catalog search counts) waits on the "Add Disney Lorcana" search
+  rework; #82 and #99 belong to the "Make the app faster" work.

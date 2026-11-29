@@ -26,7 +26,37 @@ export function createManualLifecycleService(repository, { now = () => new Date(
           if (item.purchaseId !== record.purchaseId) return item;
           if (/sold|returned|disposed/i.test(String(item.currentStatus || item.status || ""))) return item;
           changed += 1;
-          return { ...item, status: "Returned", currentStatus: "Returned", disposition: "Returned to seller", returnedAt: stamp, returnRecordId: record.id, updatedAt: stamp };
+          // #77 (Nov 29 2026): keep what the item said before, so the change can be undone.
+          const before = { status: item.status ?? null, currentStatus: item.currentStatus ?? null, disposition: item.disposition ?? null };
+          return { ...item, status: "Returned", currentStatus: "Returned", disposition: "Returned to seller", returnedAt: stamp, returnRecordId: record.id, beforePurchaseReturn: before, updatedAt: stamp };
+        });
+        if (!changed) return { changed: 0, state: current };
+        const result = repository.save({ ...current, inventory });
+        if (result.error) throw new Error(result.error);
+        return { changed, state: result.state };
+      });
+    },
+    // #77: puts back the items one return marked, exactly as they were. Items changed since
+    // (sold, or marked returned again by hand) are left alone.
+    async undoPurchaseReturned(returnId) {
+      return repository.runLocked(() => {
+        const current = repository.load();
+        if (repository.getLastError()) throw new Error(repository.getLastError());
+        const stamp = now();
+        let changed = 0;
+        const restoreField = (target, key, value) => { if (value === null || value === undefined) delete target[key]; else target[key] = value; };
+        const inventory = current.inventory.map((item) => {
+          if (item.returnRecordId !== returnId || !item.beforePurchaseReturn || item.currentStatus !== "Returned") return item;
+          changed += 1;
+          const before = item.beforePurchaseReturn;
+          const next = { ...item, updatedAt: stamp };
+          delete next.beforePurchaseReturn;
+          delete next.returnedAt;
+          delete next.returnRecordId;
+          restoreField(next, "status", before.status);
+          restoreField(next, "currentStatus", before.currentStatus);
+          restoreField(next, "disposition", before.disposition);
+          return next;
         });
         if (!changed) return { changed: 0, state: current };
         const result = repository.save({ ...current, inventory });

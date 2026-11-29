@@ -1,4 +1,5 @@
 import { publicUsernameLabelFromRecord } from "./publicIdentity.js";
+import { redactPrivateDetails } from "./privateDetailRedaction.mjs";
 
 export const TIDEPOOL_POST_CATEGORIES = [
   "Community Update",
@@ -355,13 +356,17 @@ export function tidepoolPostNeedsModeration(post = {}) {
 
 export function publicTidepoolPostSummary(post = {}) {
   const status = normalizeTidepoolPostStatus(post);
+  // #62: previews hide contact details, addresses and children's names/schools; the saved post is unchanged.
+  const title = redactPrivateDetails(post.title || "");
+  const body = redactPrivateDetails(post.body || "");
   return {
     postId: post.postId || post.id || "",
     category: normalizeTidepoolPostCategory(post.category || post.postType),
     status,
     visibility: post.visibility || tidepoolStatusVisibility(status),
-    title: post.title || "",
-    bodyPreview: String(post.body || "").slice(0, 180),
+    title: title.text,
+    bodyPreview: body.text.slice(0, 180),
+    hiddenDetails: [...new Set([...title.removed, ...body.removed])],
     author: publicUsernameLabelFromRecord(post, "community"),
     flagCount: Number(post.flagCount || (Array.isArray(post.flags) ? post.flags.length : 0) || 0),
   };

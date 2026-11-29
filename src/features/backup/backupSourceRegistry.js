@@ -372,7 +372,7 @@ const registry = [
     sourceId: "workflow-drafts",
     displayName: "Unsaved workflow drafts",
     storageType: BACKUP_STORAGE_TYPES.SESSION_STORAGE,
-    storageKeys: ["private-business-hub.deal-analysis-draft.v1"],
+    storageKeys: ["private-business-hub.deal-analysis-draft.v1", "code3.buy-offer-draft.v1"],
     storagePrefixes: ["private-business-hub.form-draft."],
     schemaVersion: 1,
     supportedSchemaVersions: [1],

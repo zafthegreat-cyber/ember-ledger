@@ -44,3 +44,47 @@ export function storageQuotaStatus(storage = globalThis.localStorage, limit = LO
   }
   return { level: "ok", bytes, limit, percent: Math.round(ratio * 100), title: "", message: "" };
 }
+
+// #74 (Nov 29 2026): the durable IndexedDB copy has its own limit. Browsers report how much of
+// the site's whole allowance is used (navigator.storage.estimate: every store, photos included).
+// Warn at the same 75% / 90% marks so a person hears about it before a large save (photos, a big
+// import) fails, with the same backup path. Browsers that do not report it get no guess.
+const mb = (value) => `${(value / (1024 * 1024)).toFixed(value >= 100 * 1024 * 1024 ? 0 : 1)} MB`;
+
+export function deviceStorageStatus({ usage, quota } = {}) {
+  const used = Number(usage);
+  const total = Number(quota);
+  if (!Number.isFinite(used) || !Number.isFinite(total) || total <= 0 || used < 0) {
+    return { level: "ok", bytes: 0, limit: 0, percent: 0, title: "", message: "", source: "device" };
+  }
+  const ratio = used / total;
+  const percent = Math.min(100, Math.round(ratio * 100));
+  const left = Math.max(0, total - used);
+  if (ratio >= STORAGE_CRITICAL_RATIO) {
+    return { level: "critical", bytes: used, limit: total, percent, source: "device", title: "Device storage almost full", message: `This browser has about ${mb(left)} left for Code 3 TCG. The next big save, such as photos or a large import, may not fit. Download a backup now (Settings > Backup) and turn on cloud sync. Removing photos you no longer need frees the most space.` };
+  }
+  if (ratio >= STORAGE_WARN_RATIO) {
+    return { level: "warn", bytes: used, limit: total, percent, source: "device", title: "Device storage getting full", message: `Code 3 TCG is using ${mb(used)} of about ${mb(total)} this browser allows. Before adding many photos or a large import, download a backup (Settings > Backup) or turn on cloud sync.` };
+  }
+  return { level: "ok", bytes: used, limit: total, percent, title: "", message: "", source: "device" };
+}
+
+const LEVEL_RANK = { ok: 0, warn: 1, critical: 2 };
+
+/** The more urgent of two statuses (the quick 5 MB copy and the whole device allowance). */
+export function worseStorageStatus(first, second) {
+  const a = first || { level: "ok" };
+  const b = second || { level: "ok" };
+  return (LEVEL_RANK[b.level] || 0) > (LEVEL_RANK[a.level] || 0) ? b : a;
+}
+
+/** Reads the browser's estimate; resolves null when the browser does not offer one. */
+export async function estimateDeviceStorage(nav = globalThis.navigator) {
+  try {
+    if (typeof nav?.storage?.estimate !== "function") return null;
+    const { usage, quota } = await nav.storage.estimate();
+    return { usage, quota };
+  } catch {
+    return null;
+  }
+}

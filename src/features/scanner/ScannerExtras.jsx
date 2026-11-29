@@ -90,10 +90,12 @@ export function ScanPriceCheck({ review, product, listing, money, onAdd, onScanA
   );
 }
 
-export function RapidBarcodeBatch({ batch, money, destination, onDestination, canUseBusiness, onAdjust, onRemove, onClear, onSave, saving, onReview }) {
+export function RapidBarcodeBatch({ batch, money, destination, onDestination, canUseBusiness, onAdjust, onRemove, onChoose, onClear, onSave, saving, onReview }) {
   const items = batch.reduce((total, row) => total + row.count, 0);
   const value = batch.reduce((total, row) => total + (Number(row.marketValue) || 0) * row.count, 0);
   const unmatched = batch.filter((row) => row.status === "missing").length;
+  // #29: a barcode shared by several products waits for a pick and is not saved until then.
+  const choosing = batch.filter((row) => row.status === "choose").length;
   return (
     <section className="scanner-batch" aria-labelledby="scanner-batch-title">
       <div className="scanner-batch__head">
@@ -105,9 +107,19 @@ export function RapidBarcodeBatch({ batch, money, destination, onDestination, ca
           {batch.map((row) => (
             <li key={row.code} className={`scanner-batch__row is-${row.status || "looking"}`}>
               <div className="scanner-batch__copy">
-                <strong>{row.itemName || (row.status === "missing" ? "Not found" : "Looking it up…")}</strong>
-                <small>{row.code}{row.marketValue ? ` · ${money(row.marketValue)} each` : ""}</small>
+                <strong>{row.itemName || (row.status === "missing" ? "Not found" : row.status === "choose" ? "Which product is this?" : "Looking it up…")}</strong>
+                <small>{row.code}{row.marketValue ? ` · ${money(row.marketValue)} each` : ""}{row.status === "choose" ? ` · ${row.choices.length} products share this barcode` : ""}</small>
                 {row.status === "missing" ? <button type="button" className="ghost-button scanner-batch__review" onClick={() => onReview(row.code)}>Look it up by hand</button> : null}
+                {row.status === "choose" ? (
+                  <div className="scanner-batch__choices" role="group" aria-label={`Pick the product for barcode ${row.code}`}>
+                    {row.choices.map((choice) => (
+                      <button key={choice.id} type="button" className="secondary-button scanner-batch__choice" onClick={() => onChoose?.(row.code, choice.id)}>
+                        <span>{choice.itemName || "Unnamed product"}</span>
+                        {choice.detail || choice.marketValue ? <small>{[choice.detail, choice.marketValue ? money(choice.marketValue) : ""].filter(Boolean).join(" · ")}</small> : null}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
               </div>
               <div className="scanner-batch__count" role="group" aria-label={`Count for ${row.itemName || row.code}`}>
                 <button type="button" aria-label="One less" onClick={() => (row.count <= 1 ? onRemove(row.code) : onAdjust(row.code, row.count - 1))}>−</button>
@@ -128,6 +140,7 @@ export function RapidBarcodeBatch({ batch, money, destination, onDestination, ca
             </select>
           </label>
           {unmatched ? <p className="scanner-batch__note">{unmatched} barcode{unmatched === 1 ? " was" : "s were"} not found and won't be saved. Look {unmatched === 1 ? "it" : "them"} up by hand.</p> : null}
+          {choosing ? <p className="scanner-batch__note">{choosing} barcode{choosing === 1 ? " matches" : "s match"} more than one product. Pick the right one above; until then {choosing === 1 ? "it" : "they"} won't be saved.</p> : null}
           <div className="scanner-batch__actions">
             <button type="button" className="primary-button" disabled={saving || batch.every((row) => row.status !== "found")} onClick={onSave}>{saving ? "Saving…" : `Save ${batch.filter((row) => row.status === "found").reduce((total, row) => total + row.count, 0)} to ${destination === "forge" ? "inventory" : "collection"}`}</button>
             <button type="button" className="ghost-button" disabled={saving} onClick={onClear}>Clear batch</button>

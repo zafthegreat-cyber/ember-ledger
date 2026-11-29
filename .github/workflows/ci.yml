@@ -114,6 +114,7 @@ jobs:
           npm run test:native
           node --no-warnings scripts/test-code3-branding.mjs
           node --no-warnings scripts/test-code3-client-security.mjs
+          node --no-warnings scripts/test-vercel-packaging.mjs
           node scripts/test-scout-lint-regressions.cjs
       # Nov 29 2026 (cleanup): node tests that were written but never listed in CI or package.json.
       # They need no build, browser or database; together they take about 25 seconds.
@@ -176,6 +177,7 @@ jobs:
           scripts/test-stock-proof-references.mjs
           scripts/test-store-directory-persistence.mjs
           scripts/test-store-observation-presentation.mjs
+          scripts/test-tracker-improvements.mjs
           scripts/test-ui-100-home-alerts-scanner.mjs
           scripts/test-ui100-collection.mjs
           scripts/test-ui100-inventory.mjs

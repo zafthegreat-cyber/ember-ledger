@@ -44,6 +44,10 @@
 .scanner-batch__copy strong { overflow-wrap: anywhere; }
 .scanner-batch__copy small { color: var(--text-secondary); font-size: 13px; }
 .app .scanner-batch__review { justify-self: start; min-height: 36px; padding: 0; }
+.scanner-batch__row.is-choose { outline: 1px dashed var(--accent-teal, #B87333); align-items: flex-start; }
+.scanner-batch__choices { display: grid; gap: 6px; margin-top: 6px; }
+.app .scanner-batch__choice { display: grid; justify-items: start; gap: 2px; min-height: 44px; padding: 8px 12px; text-align: left; white-space: normal; }
+.scanner-batch__choice small { opacity: 0.8; }
 .scanner-batch__count { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
 .app .scanner-batch__count button, .scanner-batch__count button { width: 44px; height: 44px; border-radius: 999px; border: 1px solid var(--border-strong, #6b5a5e); background: transparent; color: var(--text-primary); font-size: 20px; cursor: pointer; }
 .scanner-batch__count span { min-width: 24px; text-align: center; font-weight: 700; }

@@ -110,9 +110,15 @@ export default function MultiDestinationContent({ scope }) {
   function renderMultiDestinationAddFlowContent() {
     const selectedCatalog = catalogProducts.find((product) => String(product.id) === String(multiDestinationForm.catalogProductId));
     const catalogFinishChoices = [...new Set([
-      ...(Array.isArray(selectedCatalog?.versions) ? selectedCatalog.versions : []),
-      ...(Array.isArray(selectedCatalog?.variants) ? selectedCatalog.variants : []),
-    ].map(version => version.variant || version.variantName || version.finish || version.label).filter(Boolean))];
+      ...(Array.isArray(multiDestinationForm.printingChoices) ? multiDestinationForm.printingChoices : []),
+      ...[
+        ...(Array.isArray(selectedCatalog?.versions) ? selectedCatalog.versions : []),
+        ...(Array.isArray(selectedCatalog?.variants) ? selectedCatalog.variants : []),
+      ].map(version => version.variant || version.variantName || version.finish || version.label),
+    ].filter(Boolean))];
+    // #29: a card with several known printings asks for the person's pick up front, outside
+    // the collapsed details, and the add cannot be saved until one is chosen.
+    const printingAsked = Boolean(multiDestinationForm.printingChoiceNeeded && multiDestinationForm.catalogProductId);
     const marketAddFlowActive = isMarketAddFlowSource(activeFlowModal?.source);
     const itemTypeText = [
       multiDestinationForm.productType,
@@ -616,6 +622,13 @@ export default function MultiDestinationContent({ scope }) {
               )}
             </div>
             {quickTypedHidden ? <button type="button" className="ghost-button quick-add-type-it-in" onClick={() => setQuickTypedOpen(true)}>Can't find it? Type it in</button> : null}
+            {addFlowIsCard && printingAsked ? (
+              <div className={`add-item-printing-choice${fieldError("printing") ? " has-error" : ""}`} data-validation-field="printing">
+                <p className="compact-subtitle">This card comes in {multiDestinationForm.printingChoices?.length || "several"} printings. Pick the one you have.</p>
+                <PrintingPicker value={multiDestinationForm.variant} catalogNames={catalogFinishChoices} onChange={(value) => updateMultiDestinationField("variant", value)} />
+                {fieldError("printing") ? <span className="field-error" role="alert">{fieldError("printing")}</span> : null}
+              </div>
+            ) : null}
             {quickSave && (selectedCatalog || quickTypedHidden) ? null : <details className="add-item-identification" key={selectedCatalog?.id || "manual"} open={!selectedCatalog || Boolean(fieldError("item-name"))}>
               <summary>{selectedCatalog ? "Edit item details" : "Item details"}</summary><div className="flow-form-grid">
             <Field label="Item name" fieldId="item-name" error={fieldError("item-name")}>
@@ -640,7 +653,7 @@ export default function MultiDestinationContent({ scope }) {
                 placeholder="Prismatic Evolutions, 151, Surging Sparks..."
               />
             </Field>
-            {addFlowIsCard && !quickSave ? (
+            {addFlowIsCard && !quickSave && !printingAsked ? (
               <PrintingPicker value={multiDestinationForm.variant} catalogNames={catalogFinishChoices} onChange={(value) => updateMultiDestinationField("variant", value)} />
             ) : null}
             {/* Nov 27 2026 (non-English cards): the copy's language. A Simplified Chinese copy has no

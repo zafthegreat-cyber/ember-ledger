@@ -70,6 +70,7 @@ import { recordNotePresentation } from "../utils/recordNotes.mjs";
 import { buildCatalogMatchDraft, catalogMatchIdentityPatch } from "../utils/collectionBrowse.mjs";
 import { applyReviewedCatalogMatch } from "../utils/catalogMatchSave.mjs";
 import { reviewedStorageState } from "../utils/inventoryStorageReview.mjs";
+import { lotAllocationPreview, previewLines } from "../utils/bulkChangePreview.mjs";
 import SaleFormFields from "../components/SaleFormFields.jsx";
 import InventoryBrowser from "../components/InventoryBrowser.jsx";
 import { filterSalesHistory, inventoryStockLabel, saleInventoryChoices } from "../utils/inventoryBrowse.mjs";
@@ -229,6 +230,22 @@ function useBusinessRepository() {
   const allocateLot = useCallback(async (lot, method) => {
     const lotItems = state.inventory.filter((item) => item.lotId === lot.id);
     const allocated = allocateLotCost({ totalCost: lot.totalLotCost, items: lotItems, method });
+    // #77 (Nov 29 2026): show each item's cost before and after, and how to change it again,
+    // before the split is written to every item in the lot.
+    const changes = lotAllocationPreview({ items: lotItems, allocated, money: (value) => currency.format(value), titleFor: recordTitle });
+    if (changes.length) {
+      const { lines, more } = previewLines(changes);
+      const ok = await confirm({
+        title: "Apply this cost split?",
+        message: `${changes.length} item${changes.length === 1 ? "" : "s"} in ${recordTitle(lot)} will get a new cost (${String(method || "manual").replaceAll("_", " ")}).`,
+        details: lines,
+        more,
+        recovery: "To change it later, apply a different method or edit an item's cost. Sales already recorded keep the cost they were saved with.",
+        tone: "primary",
+        confirmLabel: `Apply to ${changes.length} item${changes.length === 1 ? "" : "s"}`,
+      });
+      if (!ok) return;
+    }
     const byId = new Map(allocated.map((item) => [item.id, item]));
     const result = await repository.runLocked(() => {
       const current = repository.load();
@@ -236,7 +253,7 @@ function useBusinessRepository() {
     });
     setState(result.state);
     setError(result.error);
-  }, [repository, state]);
+  }, [repository, state, confirm]);
 
   const saveStorage = useCallback(async (changes) => {
     const result = await repository.runLocked(() => repository.save(reviewedStorageState(repository.load(), changes)));

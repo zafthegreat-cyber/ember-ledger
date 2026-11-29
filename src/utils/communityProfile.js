@@ -11,6 +11,7 @@ import {
   getScoutPoints,
 } from "./dropRadarUtils.mjs";
 import { hasConfirmedScoutReportStatus } from "./scoutReportVerification.mjs";
+import { publicSafeText } from "./privateDetailRedaction.mjs";
 
 export const SCOUT_REPUTATION_LEVELS = [
   {
@@ -249,7 +250,8 @@ export function buildPublicCommunityProfile(profile = {}, context = {}) {
   const badges = buildCommunityTrustBadges(profile, { ...context, summary, level: scoutLevel });
   const formattedUsername = formatPublicUsername(identity.username || recordUsername);
   const label = identity.publicUsernameLabel || publicUsernameLabelFromRecord(profile, "community");
-  const safeBio = String(profile.publicBio || profile.public_bio || profile.bio || "").slice(0, 160);
+  // #62: a public bio never shows a phone number, email, address or a child's name or school.
+  const safeBio = publicSafeText(String(profile.publicBio || profile.public_bio || profile.bio || "").slice(0, 160));
   return {
     username: identity.username || usernameFromRecord(profile),
     publicUsername: identity.publicUsername || identity.username || usernameFromRecord(profile),

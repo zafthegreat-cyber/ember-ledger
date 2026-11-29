@@ -1,5 +1,6 @@
 import { PrivateStorageImage } from "../../components/PrivateReceipt.jsx";
 import SetBinderView from "../../components/SetBinderView.jsx";
+import { wantsSpanSeveralPrintings } from "../../utils/cardPrintings.mjs";
 // App owns state, authority and handlers; only this existing renderer is deferred.
 export default function VaultWorkspaceContent({ scope }) {
   const {
@@ -1154,6 +1155,12 @@ export default function VaultWorkspaceContent({ scope }) {
                             row={row}
                             onOpen={() => setSelectedVaultCardGroupKey(row.key)}
                             onAddOwned={() => {
+                              // #29: wants for more than one printing open the card's printings so the
+                              // person marks the right one owned, instead of the first want listed.
+                              if (wantsSpanSeveralPrintings(row.wishlistRecords)) {
+                                setSelectedVaultCardGroupKey(row.key);
+                                return;
+                              }
                               const wishlistRecord = row.wishlistRecords?.[0];
                               if (wishlistRecord?.id) markWishlistItemOwned(wishlistRecord);
                               else openProductAddFlow({ product: row.primaryRecord, source: "vault-set-wishlist-owned", destinations: { vault: true }, seed: buildWishlistAddSeed({ ...row.primaryRecord, name: row.title, setName: selectedVaultSet.name, cardNumber: row.cardNumber }) });
