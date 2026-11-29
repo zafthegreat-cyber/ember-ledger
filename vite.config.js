@@ -23,7 +23,8 @@ const brandReplacements = {
     url: BRAND_CONFIG.publicAppUrl,
   }).replaceAll("<", "\\u003c"),
   __BRAND_ACCENT__: BRAND_CONFIG.primaryAccent,
-  __BRAND_LOGO__: BRAND_CONFIG.logoReference,
+  // The loading screen, offline page and offline shell show the emblem at 48 px: use the scaled copy.
+  __BRAND_LOGO__: BRAND_CONFIG.logoDisplayReference,
   __BRAND_FAVICON__: BRAND_CONFIG.faviconReference,
   __BRAND_APPLE_TOUCH_ICON__: BRAND_CONFIG.appleTouchIconReference,
   __BRAND_ICON_SIZES__: `${BRAND_CONFIG.iconSize}x${BRAND_CONFIG.iconSize}`,
@@ -92,17 +93,52 @@ function appVersionPlugin() {
   };
 }
 
+// Speed (Nov 29 2026): productInspectionFaces.json keeps the research behind each product photo
+// (where it came from, checksums of originals, review notes). The app reads none of these fields,
+// yet every start downloaded and parsed them. The shipped copy leaves them out; the file in
+// src/data and the scripts that check it are unchanged. Remove a name here before reading it in app code.
+const INSPECTION_RESEARCH_FIELDS = new Set([
+  "aliasEvidence", "barcodeSourcePages", "dimensionEvidence", "dimensionsEvidence", "dimensionsSource",
+  "galleryAspectEvidence", "identityEvidence", "optimization", "optimizedAt", "optimizedDimensions",
+  "orientationEvidence", "orientationReviewPending", "orientationSources", "originalDimensions",
+  "originalSha256", "packagingIdentifiers", "photoNotes", "qualityNotes", "qualityReview",
+  "sourceContentType", "sourceImage", "sourcePixelDimensions", "sourceRequestHeaders", "verificationNotes",
+]);
+function shippedInspectionFacesPlugin() {
+  const drop = (value) => Array.isArray(value) ? value.map(drop)
+    : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).filter(([key]) => !INSPECTION_RESEARCH_FIELDS.has(key)).map(([key, entry]) => [key, drop(entry)]))
+      : value;
+  return {
+    name: "code3-shipped-inspection-faces",
+    enforce: "pre",
+    transform: {
+      filter: { id: /productInspectionFaces\.json(?:\?.*)?$/ },
+      handler(code, id) {
+        if (!id.replace(/\\/g, "/").split("?")[0].endsWith("/src/data/productInspectionFaces.json")) return null;
+        return { code: JSON.stringify(drop(JSON.parse(code))), map: null };
+      },
+    },
+  };
+}
+
 function emberManualChunks(id) {
   const normalizedId = id.replace(/\\/g, "/");
 
   if (normalizedId.includes("node_modules")) {
-    if (normalizedId.includes("/react") || normalizedId.includes("/react-dom") || normalizedId.includes("/scheduler")) {
+    // Exact packages only: "/react" also matched @sentry/react, which pulled crash reporting
+    // (all of @sentry/*) into the chunk every start waits for. Sentry loads on its own now.
+    if (/\/node_modules\/(react|react-dom|scheduler)\//.test(normalizedId)) {
       return "react-vendor";
     }
+    if (normalizedId.includes("/@sentry/")) return "sentry-vendor";
     if (normalizedId.includes("/@supabase/")) return "supabase-vendor";
     if (normalizedId.includes("/@zxing/")) return "scanner-vendor";
     // Receipt PDFs only: keep pdf.js out of the shared vendor chunk so it loads on demand.
-    if (normalizedId.includes("/pdfjs-dist/")) return "pdf-vendor";
+    // Speed (Nov 29 2026): no named group for it. A named group also takes in what its modules
+    // import, and pdf.js's own lazy import pulled in the helper behind every lazy import, so every
+    // start downloaded pdf.js (148 KB compressed) for that helper. Left alone, pdf.js still gets
+    // its own chunk, loaded only when a receipt PDF is read.
+    if (normalizedId.includes("/pdfjs-dist/")) return undefined;
     // The restock map's sharp base map only (Nov 28 2026): MapLibre loads when that map opens, not with the app.
     if (normalizedId.includes("/maplibre-gl/")) return "map-vendor";
     return "vendor";
@@ -136,7 +172,7 @@ export default defineConfig({
     "import.meta.env.VITE_SENTRY_DSN": JSON.stringify(process.env.VITE_SENTRY_DSN || process.env.SENTRY_DSN || ""),
     __EMBER_TIDE_APP_VERSION__: JSON.stringify(appVersion),
   },
-  plugins: [react(), brandMetadataPlugin(), appVersionPlugin(), setCatalogPlugin()],
+  plugins: [shippedInspectionFacesPlugin(), react(), brandMetadataPlugin(), appVersionPlugin(), setCatalogPlugin()],
   server: {
     watch: {
       ignored: [

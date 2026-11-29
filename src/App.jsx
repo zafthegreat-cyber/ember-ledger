@@ -45618,7 +45618,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       <div className={`app app-signed-out app-${String(activeMainTab || activeTab || "home").toLowerCase()} app-theme-${resolvedAppTheme}`} data-theme={resolvedAppTheme}>
         <header className="header app-shell-header app-shell-header--full">
           <div className="auth-brand-lockup">
-            <img className="auth-brand-mark" src={BRAND_CONFIG.logoReference} alt="" aria-hidden="true" />
+            <img className="auth-brand-mark" src={BRAND_CONFIG.logoDisplayReference} alt="" aria-hidden="true" />
             <div className="auth-brand-wordmark" aria-hidden="true"><span>{BRAND_CONFIG.applicationDisplayName}</span></div>
             <h1
               className="sr-only"
@@ -45680,7 +45680,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               <>
                 <div className="auth-card-welcome">
                   <div className="auth-card-brand" aria-hidden="true">
-                    <img className="auth-card-brand-mark" src={BRAND_CONFIG.logoReference} alt="" />
+                    <img className="auth-card-brand-mark" src={BRAND_CONFIG.logoDisplayReference} alt="" />
                     <div className="auth-card-wordmark">{BRAND_CONFIG.applicationDisplayName}</div>
                   </div>
                   <h2>{authMode === "login" ? "Welcome back!" : "Create your account"}</h2>
@@ -47621,7 +47621,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       setActiveTab("dashboard");
     }}
   >
-    <span className="topbar-brand-mark ops-brand-mark" aria-hidden="true"><img src={BRAND_CONFIG.logoReference} alt="" /></span>
+    <span className="topbar-brand-mark ops-brand-mark" aria-hidden="true"><img src={BRAND_CONFIG.logoDisplayReference} alt="" /></span>
     <span className="sr-only">{BRAND_CONFIG.applicationDisplayName}</span>
     <span className="topbar-brand-copy">
       <strong>{BRAND_CONFIG.applicationDisplayName}</strong>

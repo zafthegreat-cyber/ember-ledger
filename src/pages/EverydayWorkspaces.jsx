@@ -514,7 +514,7 @@ export function CollectionWorkspace({ mapCatalogRow = sameCatalogRow, catalogCli
   }
   const allItems = useMemo(() => mergeRecords(state.inventory, items).map(normalizeOwnedItem), [items, state.inventory]);
   const visible = useMemo(() => allItems.filter((item) => (!query || businessRecordMatchesQuery(item, query)) && (!conditionFilter || item.condition === conditionFilter)), [allItems, conditionFilter, query]);
-  const collectionItems = visible.filter((item) => isCollectionCopy(item) && matchesRecordGame(item, collectionGame));
+  const collectionItems = useMemo(() => visible.filter((item) => isCollectionCopy(item) && matchesRecordGame(item, collectionGame)), [visible, collectionGame]);
   const collectionPortfolioItems = useMemo(() => allItems.filter(isCollectionCopy), [allItems]);
   const personalCollectionItems = useMemo(() => allItems.filter((item) => item.ownedItemPurpose === OWNED_ITEM_PURPOSES.PERSONAL_COLLECTION), [allItems]);
   const selectedProductGroup = useMemo(() => {
