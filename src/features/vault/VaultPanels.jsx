@@ -151,7 +151,7 @@ function PurchaserSelect({
   onCreatePurchaser,
   onManagePurchasers,
   help = "",
-  emptyCopy = "No purchasers yet. Add one to track who paid. People you add here are reusable across Vault, Business, receipts, mileage, sales, and Payout Assist.",
+  emptyCopy = "No purchasers yet. Add one to track who paid. Anyone you add can be picked again on sales, receipts and mileage.",
   addLabel = "Add person",
   manageLabel = "Manage People",
 }) {
@@ -2193,8 +2193,10 @@ function VaultEditForm({
     <section className="panel vault-edit-panel">
       <div className="compact-card-header">
         <div>
-          <h2>Edit Vault Item</h2>
-          <p>Vault is for personal collection and held items. Move to Business when it becomes selling inventory.</p>
+          {/* Nov 29 2026 (simpler app): plain words; the app's areas are Collect, Find and Sell. The status
+              names below stay as they are because saved records store them. */}
+          <h2>Edit item</h2>
+          <p>Cards and products you're keeping. Move one to selling when you plan to sell it.</p>
         </div>
       </div>
 
@@ -2207,7 +2209,7 @@ function VaultEditForm({
       >
         {renderSection("basic", "Basic Info", (
           <div className="form vault-form-grid">
-            <Field label="Vault Status">
+            <Field label="Status">
               <select value={form.vaultStatus || normalizeVaultStatus(form)} onChange={(event) => setVaultStatus(event.target.value)}>
                 {VAULT_STATUS_OPTIONS.map((status) => (
                   <option key={status.value} value={status.value}>{status.label}</option>
@@ -2328,7 +2330,7 @@ function VaultEditForm({
           </div>
         ))}
 
-        {renderSection("forge", "Selling / Business", (
+        {renderSection("forge", "Selling", (
           <div className="form vault-form-grid">
             <Field label="Planned Sale Price">
               <input type="number" step="0.01" value={form.salePrice || ""} onChange={(event) => setForm("salePrice", event.target.value)} />
@@ -2345,7 +2347,7 @@ function VaultEditForm({
             <Field label="Action Notes">
               <input value={form.actionNotes || ""} onChange={(event) => setForm("actionNotes", event.target.value)} />
             </Field>
-            <button type="button" className="secondary-button" disabled={!item} onClick={() => item && onMoveToForge(item)}>Move to Business</button>
+            <button type="button" className="secondary-button" disabled={!item} onClick={() => item && onMoveToForge(item)}>Move to selling</button>
           </div>
         ))}
 
