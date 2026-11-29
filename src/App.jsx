@@ -731,6 +731,19 @@ async function fetchCardsForCluesOnDemand(options = {}) {
   return catalogSearchModule.fetchCardsForClues(options);
 }
 
+async function fetchCardFactsOnDemand(options = {}) {
+  const catalogSearchModule = await loadPokemonCatalogSearchModule();
+  return catalogSearchModule.fetchCardFacts(options);
+}
+
+// Nov 29 2026 (speeds): Scan cards starts loading the camera and the text reader as it is
+// tapped. Before, each waited for the screen before it to load (three round trips before
+// the camera, a fourth before the reader started on its 4 MB of model files).
+function prefetchCardScanner() {
+  import("./components/CardCameraFrame.jsx").catch(() => {});
+  import("./utils/cardPhotoReader.mjs").then((module) => module.warmCardReader?.()).catch(() => {});
+}
+
 async function analyzeCatalogSearchOnDemand(query = "") {
   if (!catalogAliasModulePromise) {
     catalogAliasModulePromise = import("./data/catalogSearchAliases.mjs");
@@ -19247,9 +19260,11 @@ export default function App() {
     // card-number index (about 30 ms on the live catalog); the search below scans for the
     // number in any spelling and took 1.6 s, an error for anyone not signed in. The same
     // rows serve the name-and-number match here and the number-alone match further down.
+    // Nov 29 2026 (speeds): the rows only; the quick match below needs no card facts, and the
+    // number-alone match fetches them when it gets there (one round trip less for most cards).
     let numbered = null;
     if (number && isSupabaseConfigured && supabase) {
-      try { numbered = await fetchCardsByNumberOnDemand({ supabase, number, language }); } catch { numbered = null; }
+      try { numbered = await fetchCardsByNumberOnDemand({ supabase, number, language, withFacts: false }); } catch { numbered = null; }
     }
     if (name && number && getCatalogCollectorQuery(query)) {
       if (numbered?.rows?.length) {
@@ -19304,11 +19319,14 @@ export default function App() {
     const language = catalogLanguageFor(row?.language);
     if (!number || !language || !isSupabaseConfigured || !supabase) return none;
     try {
-      const [{ rows, facts }, { cardFactsFromDetails, pickCardByNumber }] = await Promise.all([
+      const [found, { cardFactsFromDetails, pickCardByNumber }] = await Promise.all([
         numbered || fetchCardsByNumberOnDemand({ supabase, number, language }),
         import("./utils/cardClueMatch.mjs"),
       ]);
+      const rows = found?.rows;
       if (!rows?.length) return none;
+      // Rows fetched without their facts (the quick lookup) get them now.
+      const facts = found.facts || await fetchCardFactsOnDemand({ supabase, ids: rows.map((card) => card.id) }).catch(() => []);
       const factsById = new Map((facts || []).map((detail) => [String(detail.catalog_product_id), cardFactsFromDetails(detail)]));
       const typedSet = String(row.setName || "").trim().toLowerCase();
       const cards = rows.map(mapCatalog).filter((card) => !typedSet || String(card.setName || card.expansion || "").toLowerCase().includes(typedSet));
@@ -22556,7 +22574,10 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
   function openQuickAddAction(action) {
     setQuickAddMenuOpen(false);
     if (action === "tcgCommand") return openFlowModal("tcgCommandCenter", { size: "large", source: "quick-add" });
-    if (action === "scanCards") return openQuickAddPathFlow("cardPageReview", {}, "quick-add-scan-cards");
+    if (action === "scanCards") {
+      prefetchCardScanner();
+      return openQuickAddPathFlow("cardPageReview", {}, "quick-add-scan-cards");
+    }
     if (action === "scanScreenshot") return openQuickAddPathFlow("scoutScreenshotReview", {}, "quick-add-scan-screenshot");
     if (action === "searchCard") {
       setActiveTab("market");

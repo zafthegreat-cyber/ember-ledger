@@ -101,6 +101,9 @@ export function warmCardReader({ workerUrl } = {}) {
       reader.warmed = true;
       reader.worker.postMessage({ type: "warm", gzip: MODEL_GZIP });
     }
+    // Nov 29 2026 (speeds): the name lists the first read uses are fetched now too, not in the middle of that read.
+    void loadCardNameIndex();
+    void loadDexNames();
     scheduleIdleClose(url);
   } catch { /* warming is only a head start */ }
 }
@@ -360,25 +363,31 @@ export async function prepareCardCrops(file, { framed = false, staged = false } 
   const height = image.height || image.naturalHeight;
   if (!width || !height || width * height > 40_000_000) throw fail("image_dimensions");
   // Find the card on a small thumbnail.
+  // Nov 29 2026 (speeds): a framed camera picture of normal shape is not looked at here, so it
+  // gets no thumbnail (one full-size draw and read-back less per card).
+  const tall = height > width * 2.6;
   const thumbWidth = 160, thumbHeight = Math.max(20, Math.round((height / width) * 160));
-  const thumb = crop(image, 0, 0, width, height, thumbWidth, false);
-  const context = thumb.getContext("2d", { willReadFrequently: true });
-  const pixels = context.getImageData(0, 0, thumb.width, thumb.height).data;
-  const grey = new Uint8Array(thumb.width * thumb.height);
-  for (let i = 0, p = 0; i < pixels.length; i += 4, p += 1) grey[p] = (pixels[i] * 299 + pixels[i + 1] * 587 + pixels[i + 2] * 114) / 1000;
+  let grey = null;
+  if (tall || !framed) {
+    const thumb = crop(image, 0, 0, width, height, thumbWidth, false);
+    const context = thumb.getContext("2d", { willReadFrequently: true });
+    const pixels = context.getImageData(0, 0, thumb.width, thumb.height).data;
+    grey = new Uint8Array(thumb.width * thumb.height);
+    for (let i = 0, p = 0; i < pixels.length; i += 4, p += 1) grey[p] = (pixels[i] * 299 + pixels[i + 1] * 587 + pixels[i + 2] * 114) / 1000;
+    thumb.width = 0;
+  }
   // A picture more than two and a half cards long is a jammed scan: only the part that
   // is still a picture is kept, and it is read as loose text both ways up.
-  const jam = height > width * 2.6 ? findUnsmearedSpan(grey, thumb.width, thumbHeight) : null;
-  const found = framed || jam ? null : findCardBounds(grey, thumb.width, thumbHeight);
+  const jam = tall ? findUnsmearedSpan(grey, thumbWidth, thumbHeight) : null;
+  const found = framed || jam ? null : findCardBounds(grey, thumbWidth, thumbHeight);
   // Nov 28 2026 (owner's photos: one card lying on a mat, often sideways and turned 2 to 21
   // degrees; 16 of 63 read nothing): the straight-on finder misses a turned card. The camera's
   // finder looks along turned lines too. The card it finds is cut out and turned straight, then
   // read as a card that fills the picture. Photos the straight-on finder handles are unchanged.
-  const lying = framed || jam || found ? null : findLyingCard(grey, thumb.width, thumbHeight);
+  const lying = framed || jam || found ? null : findLyingCard(grey, thumbWidth, thumbHeight);
   // A slightly tilted card has slanted edges; keep a small margin so the name is not cut off.
   const pad = 0.015;
   const box = jam ? { x: 0, y: jam.top, w: 1, h: jam.bottom - jam.top } : found ? { x: Math.max(0, found.x - pad), y: Math.max(0, found.y - pad), w: Math.min(1, found.w + pad * 2), h: Math.min(1, found.h + pad * 2) } : { x: 0, y: 0, w: 1, h: 1 };
-  thumb.width = 0;
   const source = lying ? straightenedCard(image, width, height, lying) : image;
   const card = lying ? { x: 0, y: 0, w: source.width, h: source.height } : { x: box.x * width, y: box.y * height, w: box.w * width, h: box.h * height };
   const [nameTop, nameBottom] = CARD_PHOTO_READER.nameBand;

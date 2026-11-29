@@ -1110,19 +1110,32 @@ export async function fetchCardsForClues({ supabase, names = [], species = "", s
   if (clauses.length) found.push(...await run((query) => query.or(clauses.join(",")).limit(limit)));
   const seenIds = new Set();
   const rows = found.filter((row) => row?.id && !seenIds.has(row.id) && seenIds.add(row.id));
-  const ids = [...seenIds];
-  const facts = [];
-  for (let at = 0; at < ids.length; at += 100) {
+  // A batch that fails leaves its cards without facts: the rows can still be told apart by pieces of the number.
+  const facts = await fetchCardFacts({ supabase, ids: [...seenIds], signal });
+  return { rows, facts };
+}
+
+/**
+ * What the catalog knows about these cards (release date, HP, attack names): tcg_card_details
+ * rows for cardFactsFromDetails, in batches of 100.
+ * Nov 29 2026 (speeds): the batches are asked at once instead of one after another. A batch
+ * that fails is left out; the others still count.
+ */
+export async function fetchCardFacts({ supabase, ids = [], signal } = {}) {
+  const wanted = [...new Set((Array.isArray(ids) ? ids : []).filter(Boolean).map(String))];
+  if (!supabase || !wanted.length) return [];
+  const batches = [];
+  for (let at = 0; at < wanted.length; at += 100) batches.push(wanted.slice(at, at + 100));
+  const answers = await Promise.all(batches.map(async (batch) => {
     let detailRequest = supabase
       .from("tcg_card_details")
       .select("catalog_product_id, published:raw_source->group->>publishedOn, released:raw_source->set->>releaseDate, facts:raw_source->product->extendedData")
-      .in("catalog_product_id", ids.slice(at, at + 100));
+      .in("catalog_product_id", batch);
     if (signal) detailRequest = detailRequest.abortSignal(signal);
     const { data: details, error: detailError } = await detailRequest;
-    if (detailError) break; // the rows can still be told apart by pieces of the number
-    facts.push(...(details || []));
-  }
-  return { rows, facts };
+    return detailError ? [] : details || [];
+  }));
+  return answers.flat();
 }
 
 /**
@@ -1130,8 +1143,11 @@ export async function fetchCardsForClues({ supabase, names = [], species = "", s
  * for a scan whose number was read but whose name was not (Nov 27 2026, see
  * pickCardByNumber in utils/cardClueMatch.mjs). A number belongs to very few cards.
  * Returns { rows, facts } like fetchCardsForClues.
+ * withFacts: false leaves the facts out (facts: null). Nov 29 2026 (speeds): a card whose
+ * name and number were both read is settled from the rows alone, so the scanner asks for the
+ * facts (fetchCardFacts) only when it needs them, one round trip less for most cards.
  */
-export async function fetchCardsByNumber({ supabase, number = "", limit = 60, language = "English", signal } = {}) {
+export async function fetchCardsByNumber({ supabase, number = "", limit = 60, language = "English", signal, withFacts = true } = {}) {
   const spellings = exactNumberSpellings(number);
   if (!supabase || !spellings.length) return { rows: [], facts: [] };
   // Exact spellings, not patterns: the catalog finds these by its card-number index.
@@ -1141,18 +1157,9 @@ export async function fetchCardsByNumber({ supabase, number = "", limit = 60, la
   const { data, error } = await request;
   if (error) throw error;
   const rows = Array.isArray(data) ? data : [];
-  const ids = [...new Set(rows.map((row) => row.id).filter(Boolean))];
-  const facts = [];
-  for (let at = 0; at < ids.length; at += 100) {
-    let detailRequest = supabase
-      .from("tcg_card_details")
-      .select("catalog_product_id, published:raw_source->group->>publishedOn, released:raw_source->set->>releaseDate, facts:raw_source->product->extendedData")
-      .in("catalog_product_id", ids.slice(at, at + 100));
-    if (signal) detailRequest = detailRequest.abortSignal(signal);
-    const { data: details, error: detailError } = await detailRequest;
-    if (detailError) break; // the name read from the card can still tell the rows apart
-    facts.push(...(details || []));
-  }
+  if (!withFacts) return { rows, facts: null };
+  // A batch that fails leaves its cards without facts: the name read from the card can still tell the rows apart.
+  const facts = await fetchCardFacts({ supabase, ids: rows.map((row) => row.id), signal });
   return { rows, facts };
 }
 

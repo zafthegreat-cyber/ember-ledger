@@ -7,10 +7,23 @@
 let reader = null;
 let queue = Promise.resolve();
 
+// Nov 29 2026 (speeds): the language file (about 2.9 MB) is asked for as loading starts, alongside
+// the engine, instead of after the engine has arrived. The text model's own request for the same
+// address then finds it in the browser's cache, or joins this download. The body is read and
+// dropped here (not kept), so the download completes into the cache.
+function prefetchLanguage(base, gzip) {
+  try {
+    fetch(new URL(`lang/eng.traineddata${gzip !== false ? ".gz" : ""}`, base).href)
+      .then((response) => (response.ok && response.body ? response.body.pipeTo(new WritableStream()) : undefined))
+      .catch(() => {});
+  } catch { /* only a head start */ }
+}
+
 function load(gzip) {
   if (!reader) {
     reader = (async () => {
       const base = new URL("./tesseract-7.0.0/", self.location.href);
+      prefetchLanguage(base, gzip);
       importScripts(new URL("tesseract.min.js", base).href);
       return self.Tesseract.createWorker("eng", 1, {
         workerPath: new URL("worker.min.js", base).href,

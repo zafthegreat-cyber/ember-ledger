@@ -66,7 +66,12 @@ export default function CollectionPortfolio({
   const portfolioGroups = useMemo(() => groupCollectionCopies(portfolioItems), [portfolioItems]);
   const hasBrowseFilters = Boolean(query || conditionFilter || gameFiltered || purpose !== "all" || Object.values(extraFilters).some(value=>value&&value!=="all"));
   const shown = useMemo(() => { const included = new Set(portfolioItems); return filterOwnedCollection(visibleItems.filter(item => included.has(item) && (purpose === "all" || inferOwnedItemPurpose(item) === purpose)),extraFilters); }, [portfolioItems, visibleItems, purpose, extraFilters]);
-  const shownGroups = useMemo(() => sortCollectionGroups(groupCollectionCopies(shown), sort), [shown, sort]);
+  // Speed (Nov 29 2026): with nothing filtered out, the shown copies are the portfolio's own in the
+  // same order, so the groups already made for it are used instead of grouping every copy again.
+  const shownGroups = useMemo(() => {
+    const same = shown.length === portfolioItems.length && shown.every((item, index) => item === portfolioItems[index]);
+    return sortCollectionGroups(same ? portfolioGroups : groupCollectionCopies(shown), sort);
+  }, [shown, portfolioItems, portfolioGroups, sort]);
   const shownSummary = useMemo(() => summarizePortfolio(shown), [shown]);
   const membershipItems = modal !== "form" ? EMPTY_LIST : items.filter(item => !membershipQuery.trim() || [title(item), copyRecognition(item, {hidden}).title, copyRecognition(item, {hidden}).detail, item.id].join(" ").toLowerCase().includes(membershipQuery.trim().toLowerCase()));
   const rankedGroups = useMemo(() => portfolioGroups.filter(group => group.valuation.value !== null).sort((left, right) =>

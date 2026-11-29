@@ -153,7 +153,7 @@ test("the catalog search looks in English, in the language asked for, and everyw
   await mkdir(out, { recursive: true });
   const bundlePath = resolve(out, "catalog-language-test.mjs");
   await build({ entryPoints: [resolve("src/services/pokemonCatalogSearch.js")], bundle: true, outfile: bundlePath, format: "esm", platform: "node", define: { "import.meta.env": "{}" } });
-  const { searchPokemonCatalog, fetchCardsByNumber, fetchCardsForClues, CATALOG_SEARCH_VIEW } = await import(pathToFileURL(bundlePath) + "?language");
+  const { searchPokemonCatalog, fetchCardsByNumber, fetchCardsForClues, fetchCardFacts, CATALOG_SEARCH_VIEW } = await import(pathToFileURL(bundlePath) + "?language");
   assert.equal(CATALOG_SEARCH_VIEW, "catalog_search_all_languages");
   const japaneseOnly = { id: "jp-1", name: "Pikachu - 025/165", card_number: "025/165", set_name: "SV2a: Pokemon Card 151", set_code: "SV2a", language: "Japanese", category: "Pokemon" };
   const english = { id: "en-1", name: "Pikachu", card_number: "025/165", set_name: "151", set_code: "MEW", language: "English", category: "Pokemon" };
@@ -243,6 +243,42 @@ test("the catalog search looks in English, in the language asked for, and everyw
   assert.deepEqual((await fetchCardsByNumber({ supabase, number: "025/165", language: "" })).rows.map((row) => row.id).sort(), ["en-1", "jp-1"], "every language when asked for none");
   const clues = await fetchCardsForClues({ supabase, names: ["Pikachu"], language: "Japanese" });
   assert.ok(clues.rows.every((row) => row.language === "Japanese"));
+
+  // Nov 29 2026 (speeds): the scanner's quick lookup asks for the rows only, one round trip less.
+  supabase = client([english, japaneseOnly]);
+  const rowsOnly = await fetchCardsByNumber({ supabase, number: "025/165", withFacts: false });
+  assert.deepEqual(rowsOnly.rows.map((row) => row.id), ["en-1"]);
+  assert.equal(rowsOnly.facts, null, "no card facts when they are not wanted");
+  assert.ok(!supabase.asked.some((request) => request.source === "tcg_card_details"), "and no request for them");
+  supabase = client([english, japaneseOnly]);
+  assert.deepEqual((await fetchCardsByNumber({ supabase, number: "025/165" })).facts, [], "facts are still fetched by default");
+  assert.ok(supabase.asked.some((request) => request.source === "tcg_card_details"));
+
+  // Card facts come in batches of 100, asked at once; a batch that fails is left out.
+  let inFlight = 0;
+  let most = 0;
+  const slow = {
+    from() {
+      const query = {
+        select() { return query; }, abortSignal() { return query; },
+        in(column, ids) { query.ids = ids; return query; },
+        then(done, fail) {
+          inFlight += 1;
+          most = Math.max(most, inFlight);
+          return new Promise((settle) => setTimeout(settle, 5)).then(() => {
+            inFlight -= 1;
+            return query.ids.includes("card-150") ? { data: null, error: { message: "timeout" } } : { data: query.ids.map((id) => ({ catalog_product_id: id })), error: null };
+          }).then(done, fail);
+        },
+      };
+      return query;
+    },
+  };
+  const ids = Array.from({ length: 250 }, (_, index) => `card-${index}`);
+  const facts = await fetchCardFacts({ supabase: slow, ids: [...ids, "card-0"] });
+  assert.equal(most, 3, "the three batches are asked at once, not one after another");
+  assert.equal(facts.length, 150, "the failed batch (100 to 199) is left out, the others count");
+  assert.deepEqual(await fetchCardFacts({ supabase: slow, ids: [] }), []);
 });
 
 test("live matching names the language and prices the copy by its language", async () => {

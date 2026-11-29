@@ -272,4 +272,21 @@ assert.match(app, /quantity: copies, ownedQuantity: copies/, "Save all saves eac
   has(lookup, "else if(kind==='card'&&result.gradedSlab)", "the one-card scanner ticks its slab box");
 }
 
+// Nov 29 2026 (speeds): Scan cards gets a head start. The camera code and the text reader start
+// loading as the button is tapped (not one screen after another), the reader's warm-up fetches the
+// name lists the first read uses, and the reader asks for its 2.9 MB language file alongside the engine.
+{
+  const flat = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\s+/g, " ");
+  const has = (source, piece, why) => assert.ok(source.includes(piece), `${why}: missing "${piece}"`);
+  const flatApp = flat("../src/App.jsx");
+  has(flatApp, 'if (action === "scanCards") { prefetchCardScanner(); return openQuickAddPathFlow("cardPageReview"', "the tap starts the camera and reader loading");
+  has(flatApp, 'import("./components/CardCameraFrame.jsx").catch(() => {});', "the camera code is fetched on the tap");
+  has(flatApp, 'import("./utils/cardPhotoReader.mjs").then((module) => module.warmCardReader?.()).catch(() => {});', "the reader warms up on the tap");
+  const reader = flat("../src/utils/cardPhotoReader.mjs");
+  has(reader, "void loadCardNameIndex(); void loadDexNames();", "the warm-up fetches the name lists");
+  const pool = flat("../src/workers/cardPhotoOcrPool.worker.js");
+  has(pool, "const base = new URL(\"./tesseract-7.0.0/\", self.location.href); prefetchLanguage(base, gzip); importScripts(", "the language file is asked for before the engine loads");
+  has(pool, "fetch(new URL(`lang/eng.traineddata${gzip !== false ? \".gz\" : \"\"}`, base).href)", "the same address the text model asks for");
+}
+
 console.log("Card scan rows checks passed.");
