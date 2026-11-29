@@ -1,7 +1,7 @@
-import { useId } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import ItemPhoto from "./ItemPhoto.jsx";
 import CatalogItemDisplay from "./CatalogItemDisplay.jsx";
-import { BottomSheet } from "./operations/OperationsUI.jsx";
+import { BottomSheet, QuietButton } from "./operations/OperationsUI.jsx";
 import "./collection-portfolio.css";
 import { getRecordGameLabel } from "../utils/collectibleGames.mjs";
 import { priceMetadataLabel } from "../utils/collectionBrowse.mjs";
@@ -116,20 +116,49 @@ function groupValue(group, { hidden, money }) {
   return group.valuation.partial ? `${value} known · ${group.valuation.unknownCount} not valued` : value;
 }
 
-export function PortfolioItemGrid({ items = EMPTY_ITEMS, groups, resolveItemImage, onOpen, onOpenGroup, hidden = false, valueForItem, valuationForItem, money, mode = "grid" }) {
+// Speed (Nov 29 2026): a large collection is drawn 48 tiles at a time. More are added as the
+// person scrolls near the end, or with "Show more". Drawing every tile of a 2,000-card
+// collection at once kept a phone busy for many seconds before Collect appeared.
+export const PORTFOLIO_GRID_STEP = 48;
+// How many tiles were drawn when a tile was opened, so Back returns to that same tile.
+const rememberedGridLimits = new Map();
+
+function useRevealLimit(total, memoryKey) {
+  const [limit, setLimit] = useState(() => Math.max(PORTFOLIO_GRID_STEP, rememberedGridLimits.get(memoryKey) || 0));
+  // Forgotten after the first paint (not while rendering, which React may repeat).
+  useEffect(() => { rememberedGridLimits.delete(memoryKey); }, [memoryKey]);
+  const moreRef = useRef(null);
+  const remaining = Math.max(0, total - limit);
+  useEffect(() => {
+    const node = moreRef.current;
+    if (!node || !remaining || typeof IntersectionObserver === "undefined") return undefined;
+    // A new observer per step reports at once, so a tall screen keeps filling until it is full.
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) setLimit((current) => current + PORTFOLIO_GRID_STEP);
+    }, { rootMargin: "0px 0px 600px 0px" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [limit, remaining]);
+  const remember = () => { rememberedGridLimits.set(memoryKey, limit); };
+  const more = remaining ? <div ref={moreRef} className="collection-portfolio-reveal-more"><QuietButton onClick={() => setLimit((current) => current + PORTFOLIO_GRID_STEP)}>Show {Math.min(PORTFOLIO_GRID_STEP, remaining)} more</QuietButton><small>Showing {limit} of {total}</small></div> : null;
+  return { limit, more, remember };
+}
+
+export function PortfolioItemGrid({ items = EMPTY_ITEMS, groups, resolveItemImage, onOpen, onOpenGroup, hidden = false, valueForItem, valuationForItem, money, mode = "grid", memoryKey = groups ? "collection-groups" : "collection-items" }) {
   const gridId = useId();
-  if (groups) return <ul className="collection-portfolio-grid" data-mode={mode === "list" ? "list" : "grid"} aria-label="Collection items">
-    {groups.map(group => <li key={group.key}><button type="button" className="collection-portfolio-item" data-collection-product-key={group.key} onClick={event => onOpenGroup?.(group, event.currentTarget)} aria-label={`Open ${itemTitle(group.item)}, quantity ${group.quantity}, ${group.purposeCounts.map(row => `${row.label}: ${row.quantity}`).join(", ")}`}>
+  const { limit, more, remember } = useRevealLimit(groups ? groups.length : items.length, memoryKey);
+  if (groups) return <><ul className="collection-portfolio-grid" data-mode={mode === "list" ? "list" : "grid"} aria-label="Collection items">
+    {groups.slice(0, limit).map(group => <li key={group.key}><button type="button" className="collection-portfolio-item" data-collection-product-key={group.key} onClick={event => { remember(); onOpenGroup?.(group, event.currentTarget); }} aria-label={`Open ${itemTitle(group.item)}, quantity ${group.quantity}, ${group.purposeCounts.map(row => `${row.label}: ${row.quantity}`).join(", ")}`}>
       <span className="collection-portfolio-item-media"><CatalogItemDisplay sizes={mode === "list" ? "96px" : "(max-width: 600px) 44vw, (max-width: 1000px) 28vw, 240px"} product={group.item} src={resolveItemImage?.(group.item) || ""} fallbackClassName="collection-portfolio-photo-fallback" /></span>
       <span className="collection-portfolio-item-copy"><strong className="collection-portfolio-item-name">{itemTitle(group.item)}</strong><span className="collection-portfolio-item-meta">{groupContext(group)}</span><span className="collection-portfolio-item-holdings"><span className="collection-portfolio-item-quantity">Qty {group.quantity}</span>{group.purposeCounts.map(row => <span className="collection-portfolio-purpose" key={row.purpose} title={row.label}>{row.shortLabel} · {row.quantity}</span>)}</span><span className="collection-portfolio-item-value">{!hidden && group.valuation.value !== null ? <small className="collection-product-value-label">Total saved value</small> : null}{groupValue(group, { hidden, money })}</span>{!hidden && priceMetadataLabel(group.records) ? <small className="collection-portfolio-price-context">{priceMetadataLabel(group.records)}</small> : null}</span>
     </button></li>)}
-  </ul>;
-  return <ul className="collection-portfolio-grid" data-mode={mode === "list" ? "list" : "grid"} aria-label="Collection items">
-    {items.map((item, index) => { const copy = collectionCopyDetails(item); const detailsId = `${gridId}-copy-${index}`; return <li key={item.id || `${itemTitle(item)}-${index}`}><button type="button" className="collection-portfolio-item" onClick={() => onOpen?.(item)} aria-label={`Open ${itemTitle(item)}`} aria-describedby={detailsId}>
+  </ul>{more}</>;
+  return <><ul className="collection-portfolio-grid" data-mode={mode === "list" ? "list" : "grid"} aria-label="Collection items">
+    {items.slice(0, limit).map((item, index) => { const copy = collectionCopyDetails(item); const detailsId = `${gridId}-copy-${index}`; return <li key={item.id || `${itemTitle(item)}-${index}`}><button type="button" className="collection-portfolio-item" onClick={() => { remember(); onOpen?.(item); }} aria-label={`Open ${itemTitle(item)}`} aria-describedby={detailsId}>
       <span className="collection-portfolio-item-media"><CatalogItemDisplay sizes={mode === "list" ? "96px" : "(max-width: 600px) 44vw, (max-width: 1000px) 28vw, 240px"} product={item} src={resolveItemImage?.(item) || ""} fallbackClassName="collection-portfolio-photo-fallback" /></span>
       <span className="collection-portfolio-item-copy"><strong className="collection-portfolio-item-name">{itemTitle(item)}</strong><span className="collection-portfolio-item-meta">{itemContext(item)}</span><span className="collection-portfolio-item-quantity">Qty {item.quantity ?? item.ownedQuantity ?? 1}</span><span id={detailsId} className="collection-portfolio-copy-details">{copy.identity ? <span>{copy.identity}</span> : null}<span>Storage: {copy.storage || "Not recorded"}</span><span className="collection-portfolio-copy-note" title={copy.notes || undefined}>Note: {copy.notes || "Not recorded"}</span></span><span className="collection-portfolio-item-value">{visibleValue(item, { hidden, valueForItem, valuationForItem, money })}</span></span>
     </button></li>; })}
-  </ul>;
+  </ul>{more}</>;
 }
 
 export function PortfolioMostValuable({ items = EMPTY_ITEMS, groups, resolveItemImage, onOpen, onOpenGroup, hidden = false, valueForItem, valuationForItem, money }) {

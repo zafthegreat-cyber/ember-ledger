@@ -207,3 +207,10 @@ html body .app.app-command-shell .settings-layout__email { color: var(--text-sec
   html body .app.app-command-shell .settings-layout__account-actions { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; }
   html body .app.app-command-shell .settings-layout__account-actions > * { flex: 1 1 140px; }
 }
+
+/* Nov 28 2026 (simpler app): the Appearance and Alert choices folds already name what is inside,
+ so the panel label inside them is not repeated. */
+.settings-preferences-card--appearance .settings-preference-panel > span:first-child,
+.settings-preferences-card--alerts .settings-preference-panel > span:first-child {
+  display: none;
+}

@@ -2,7 +2,7 @@ import { reconcileLegacyQuoteEdit, mergeLegacySavedQuoteRecord } from "./utils/l
 import { readLegacyCatalogIdentity, buildLegacyCatalogIdentityUpdate } from "./utils/legacyCatalogIdentity.mjs";
 import ProductPhotoLookup from "./components/ProductPhotoLookup.jsx";
 import { gradingDetails, gradedCertificateError } from "./utils/gradedCopies.mjs";
-import { cardScanSavedDetails } from "./utils/cardScanDetails.mjs";
+import { cardScanPrinting, cardScanSavedDetails } from "./utils/cardScanDetails.mjs";
 import { CATALOG_SEARCH_LANGUAGE_AUTO, CATALOG_SEARCH_LANGUAGE_OPTIONS, cardLanguageBadge, cardLanguagePrice, cardLanguagePriceRule, catalogLanguageFor, catalogRowFitsSearchLanguage, catalogSearchLanguageChoice, catalogSearchLanguageLabel, languageForCatalogCard, normalizeCardLanguage, rowsForCardLanguage, titleWithCardLanguage } from "./utils/cardLanguage.mjs";
 import { readLegacyGradingMetadata, reconcileLegacyGradingEdit } from "./utils/legacyGradingMetadata.mjs";
 import PasswordInput from "./features/auth/PasswordInput.jsx";
@@ -554,6 +554,7 @@ import { ExperiencePresentationContext } from "./utils/experiencePresentationCon
 import { AdminPlanPreviewControls, ExperiencePreferences } from "./components/ExperienceControls.jsx";
 import { APP_SETUP_PAGE_GROUPS, appSetupOptionAllowed, applyAppSetupRecommendation, buildAppSetupRecommendations, buildRecommendedAppPreferences, dismissAppSetupRecommendation, normalizeAppPersonalizationPreferences, sanitizeAppSetupVisibleKeys } from "./utils/appPersonalizationUtils";
 import { PURCHASER_NAME_MAX_LENGTH, CATEGORIES, VAULT_STATUS_OPTIONS, VAULT_CONDITIONS, FORGE_PHYSICAL_LOCATION_OPTIONS, ITEM_COMPARE_TYPES, normalizeItemCompareType, normalizeVaultStatus, vaultStatusLabel, isWishlistLikeVaultItem, hasValue, money, normalizeSearchText, catalogClassificationText, isCatalogCodeCardLike, catalogSourceSuggestsSealed, catalogNameSuggestsSealedProduct, isInventorySealedProduct, isInventoryCardProduct, detectCollectorItemVisualType, collectorVisualTypeLabel, vaultItemDisplayImage, MASTER_CARD_VARIANT_LABELS, inferMasterCardVariantType, vaultItemTypeLabel, vaultItemSetLabel, vaultCardNumberLabel, vaultVariantLabel, vaultItemLocationLabel, firstKnownVaultNumber, vaultItemLastUpdatedLabel, catalogHasStrongCardIndicators, classifyCatalogItem, getCatalogDisplayKind, toNumber, getCatalogImage, getImageSourceLabel, shortDate, forgePhysicalLocationLabel, PERSON_TYPE_OPTIONS, INFO_TOOLTIP_COPY, friendlyInventoryLabel, itemPurchaserName, itemPurchaserKey, summarizeBreakdownRows, inventoryGroupEntries, inventoryEntryLabel, statusClass, sealedProductFrameMeta, collectorShowcaseInitials, isCatalogCardProduct, GRADE_ASSIST_LOCAL_STORAGE_KEY } from "./features/vault/vaultItemHelpers.jsx";
+import { editCatalogRow, markLocalCatalogSeedRows, replaceUneditedSeedCopies, shouldPersistLocalCatalogProduct } from "./utils/catalogSeedRows.mjs";
 import { MarketPriceHistoryPanel, PremiumCardImage, MasterVariantRail, MasterCardFamilyNote, InfoTooltip, Field, PurchaserSelect, DetailItem, CollectorShowcaseCard, CollectorFlipDetailCard, LazyToolBoundary, ForgeItemDetail, VaultSetCardRow, VaultGroupedCardDetail, VaultItemDetail, CompactInventoryCard, VaultEditForm, InventoryForm, ListPanel, ReportList, ActionReport } from "./features/vault/VaultPanels.jsx";
 
 const HEARTH_FOUNDATION_TRUST_MESSAGE = "We help families collect fairly without exposing harmful restock patterns.";
@@ -608,7 +609,6 @@ const WorkspaceHomePage = lazy(() => import("./features/workspaces/WorkspaceHome
 const CollectionWorkspace = lazy(() => import("./pages/EverydayWorkspaces").then((module) => ({ default: module.CollectionWorkspace })));
 const BusinessWorkspace = lazy(() => import("./pages/EverydayWorkspaces").then((module) => ({ default: module.BusinessWorkspace })));
 
-const LOCAL_CATALOG_SEED_SOURCE = "local_catalog_seed";
 const EMPTY_CATALOG_IMPORT_STATUS = {
   source: "supabase",
   totalCards: 0,
@@ -802,14 +802,10 @@ async function loadScoutRestockIntelOnDemand() {
   return scoutRestockIntelBundlePromise;
 }
 
+// Built-in rows are tagged here (localCatalogSeed: true) and never saved to a
+// person's local data; see src/utils/catalogSeedRows.mjs.
 function normalizeLocalCatalogSeedProducts(products = []) {
-  return Array.isArray(products)
-    ? products.map((product) => ({
-      ...product,
-      sourceType: product.sourceType || LOCAL_CATALOG_SEED_SOURCE,
-      source: product.source || LOCAL_CATALOG_SEED_SOURCE,
-    }))
-    : [];
+  return markLocalCatalogSeedRows(products);
 }
 
 function catalogProductMergeKey(product = {}) {
@@ -3916,14 +3912,6 @@ function normalizeTidepoolCircleEntry(entry = {}) {
     verificationClaim: "not_verified",
     invitationStatus: "not_sent",
   };
-}
-
-function shouldPersistLocalCatalogProduct(product = {}) {
-  const sourceType = String(product.sourceType || product.source_type || product.source || "").toLowerCase();
-  if (!sourceType) return false;
-  if (sourceType === "supabase" || sourceType === LOCAL_CATALOG_SEED_SOURCE || sourceType === "local_catalog_seed") return false;
-  if (/tcgcsv|generated|recovery|official_release|pokemon_tcg_api/.test(sourceType)) return false;
-  return /manual|user|admin|custom|suggest|approved|phase2|smoke/.test(sourceType);
 }
 
 function getDefaultImageSource(item = {}) {
@@ -7195,20 +7183,26 @@ export default function App() {
   // Sets, Wants; Restocks; Inventory, Sales) move to a tab row at the top of the page.
   const mobileAreaTabs = switcherWorkspaces
     .filter((workspace) => workspace.id !== WORKSPACE_IDS.BOT)
-    .map((workspace) => ({ key: `area-${workspace.id.toLowerCase()}`, workspaceId: workspace.id, label: workspace.label, icon: workspace.icon, action: () => navigateProductWorkspace(workspace.id) }));
+    .map((workspace) => ({ key: `area-${workspace.id.toLowerCase()}`, workspaceId: workspace.id, label: workspace.label, icon: workspace.icon, action: () => navigateProductWorkspaceEntry(workspace.id) }));
   const addInsertIndex = Math.min(2, Math.ceil(mobileAreaTabs.length / 2));
   const mobileBottomTabs = presentationWorkspaceId === WORKSPACE_IDS.BOT
     ? mobileWorkspaceItems
     : [...mobileAreaTabs.slice(0, addInsertIndex), globalAddTab, ...mobileAreaTabs.slice(addInsertIndex)].slice(0, 5);
   const mobilePrimaryTabKeys = new Set(mobileBottomTabs.map((tab) => tab.key));
-  const activeAreaTabKey = mobileAreaTabs.find((tab) => tab.workspaceId === presentationWorkspaceId)?.key || "";
+  // Nov 28 2026 (simpler app): Home, Settings and pages outside the person's areas (such as a
+  // collector's Sell or trade page) belong to no area, so no area is lit and no area's page tabs show.
+  const routeAreaPresented = presentedProductWorkspaces.some((workspace) => workspace.id === shellRouteOwnership?.workspace);
+  const activeAreaTabKey = routeAreaPresented ? mobileAreaTabs.find((tab) => tab.workspaceId === presentationWorkspaceId)?.key || "" : "";
   const activeMobileTabKey = activeTab === "ownerCenter" || shellRouteOwnership?.classification === ROUTE_CLASSIFICATIONS.OWNER
     ? ""
     : presentationWorkspaceId === WORKSPACE_IDS.BOT
       ? (mobilePrimaryTabKeys.has(activeWorkspaceNavItem?.key) ? activeWorkspaceNavItem.key : "")
       : activeAreaTabKey;
-  // Pages inside the current area, shown as the tab row at the top on phones.
-  const mobileSectionTabs = presentationWorkspaceId === WORKSPACE_IDS.BOT ? [] : mobileWorkspaceItems;
+  // Pages inside the current area, shown as the tab row at the top on phones. Nov 28 2026: no
+  // "Home" pill where the area now opens on its main page (it read like the app's Home), and no
+  // row at all when only one page is left.
+  const mobileSectionPages = mobileWorkspaceItems.filter((item) => !(item.key === "collect-home" || (item.key === "find-home" && experiencePresentation.isCollector && !adminViewingAsAdmin)));
+  const mobileSectionTabs = presentationWorkspaceId === WORKSPACE_IDS.BOT || !routeAreaPresented || mobileSectionPages.length < 2 ? [] : mobileSectionPages;
   const activeMobileSectionKey = activeTab === "ownerCenter" ? "" : activeWorkspaceNavItem?.key || "";
   const desktopSidebarItems = workspaceNavItems.filter((item) => item.desktopEligible !== false);
   const desktopSecondaryItems = [
@@ -7459,6 +7453,70 @@ export default function App() {
       });
     }));
     setVaultToast(nextPurpose === OWNED_ITEM_PURPOSES.FOR_RESALE ? "Item moved to resale inventory. Cost history was preserved." : "Item moved to Collection. Acquisition costs were preserved.");
+  }
+  // Nov 28 2026 (simpler app): the card page's one-tap condition, printing, grade and language
+  // for a card saved from the Add sheet or the scanner. Only those fields change; the grade
+  // and any reviewed catalog identity are kept in their notes lines, as the full edit form does.
+  async function quickEditCollectionItem(item, patch = {}) {
+    if (blockGuestSave()) return null;
+    const current = items.find((record) => String(record.id) === String(item?.id));
+    if (!current) { showAppMessage("This item is no longer available. Reopen it before editing."); return null; }
+    if (!ensureWorkspaceEditor(current.workspaceId || current.workspace_id || activeWorkspace?.id)) return null;
+    const local = {};
+    const server = {};
+    if (Object.hasOwn(patch, "condition")) {
+      const condition = String(patch.condition || "").trim() || "Near Mint";
+      Object.assign(local, { condition, conditionName: condition });
+      server.condition_name = condition;
+    }
+    if (Object.hasOwn(patch, "variant")) {
+      const printing = cardScanPrinting({ variant: patch.variant });
+      Object.assign(local, { variant: printing, finish: printing, printing });
+      Object.assign(server, { finish: printing, printing });
+    }
+    if (Object.hasOwn(patch, "language")) {
+      local.language = patch.language || "English";
+      server.language = local.language;
+    }
+    let notes = current.actionNotes || current.action_notes || "";
+    if (Object.keys(readLegacyCatalogIdentity(notes)).length) {
+      const changedIdentity = {};
+      for (const key of ["language", "finish", "printing"]) if (Object.hasOwn(local, key)) changedIdentity[key] = String(local[key]);
+      if (Object.hasOwn(local, "variant")) changedIdentity.variant = String(local.variant);
+      const identityEdit = buildLegacyCatalogIdentityUpdate({ notes, identity: changedIdentity });
+      notes = identityEdit.actionNotes;
+      Object.assign(local, identityEdit.identity);
+    }
+    if (["graded", "gradingCompany", "grade", "certificationNumber"].some((key) => Object.hasOwn(patch, key))) {
+      const draft = patch.graded === false
+        ? { gradingCompany: "", grade: "", certificationNumber: "" }
+        : Object.fromEntries(["gradingCompany", "grade", "certificationNumber"].filter((key) => Object.hasOwn(patch, key)).map((key) => [key, String(patch[key] ?? "")]));
+      let gradingEdit;
+      try { gradingEdit = reconcileLegacyGradingEdit({ baseline: current, current, draft, notes, records: items }); }
+      catch (error) { showAppMessage(error.message); return null; }
+      notes = gradingEdit.actionNotes;
+      Object.assign(local, gradingEdit.localUpdate, { graded: patch.graded === false ? false : gradingEdit.localUpdate.graded ?? true });
+    }
+    if (notes !== (current.actionNotes || current.action_notes || "")) {
+      local.actionNotes = notes;
+      server.action_notes = notes;
+    }
+    if (!Object.keys(local).length) return current;
+    const updatedAt = new Date().toISOString();
+    if (BETA_LOCAL_MODE || !isSupabaseConfigured || !user?.id) {
+      const updated = { ...current, ...local, updatedAt };
+      setItems((latest) => latest.map((record) => (String(record.id) === String(current.id) ? { ...record, ...local, updatedAt } : record)));
+      return updated;
+    }
+    const { data, error } = await supabase.from("inventory_items").update(sanitizeInventorySupabaseRow({ ...server, updated_at: updatedAt })).eq("id", current.id).select().single();
+    if (error) {
+      console.error("Could not update inventory item", error);
+      showAppMessage("Could not save this change. Try again.");
+      return null;
+    }
+    const saved = mapItem(data);
+    setItems((latest) => latest.map((record) => (String(record.id) === String(current.id) ? mergeLegacySavedQuoteRecord({ atSave: current, current: record, saved }) : record)));
+    return saved;
   }
   const activeWorkspace = useMemo(
     () => {
@@ -7951,6 +8009,16 @@ export default function App() {
       || getWorkspaceDefinition(currentProductWorkspaceId);
     if (!workspace) return;
     navigateProductPath(workspace.homePath);
+  }
+  // Nov 28 2026 (simpler app): the bottom bar opens an area on the page people come for, not an
+  // in-between home page. Collect opens Collection; Find opens Restocks for collectors (Deals and
+  // Auctions are seller tools they do not see). The home pages and their routes are kept.
+  function navigateProductWorkspaceEntry(workspaceId) {
+    const workspace = availableProductWorkspaces.find((candidate) => candidate.id === workspaceId);
+    if (!workspace || workspace.id === WORKSPACE_IDS.BOT) return navigateProductWorkspace(workspaceId);
+    if (workspace.id === WORKSPACE_IDS.COLLECT) return navigateProductPath("/collection");
+    if (workspace.id === WORKSPACE_IDS.FIND && experiencePresentation.isCollector && !adminViewingAsAdmin) return navigateProductPath("/find/restocks");
+    return navigateProductPath(workspace.homePath);
   }
 
   function navigateMainTab(tab) {
@@ -15619,7 +15687,8 @@ export default function App() {
         localCatalogSeedProductsRef.current = seededProducts;
         setLocalCatalogSeedProducts(seededProducts);
         setLocalCatalogProductUpcs(Array.isArray(catalogData.POKEMON_PRODUCT_UPCS) ? catalogData.POKEMON_PRODUCT_UPCS : []);
-        setCatalogProducts((current) => mergeCatalogProductLists(current, seededProducts));
+        // Copies of built-in rows saved by older versions, with no edits of their own, give way to the tagged row.
+        setCatalogProducts((current) => mergeCatalogProductLists(replaceUneditedSeedCopies(current, seededProducts), seededProducts));
         localCatalogSeedStatusRef.current = "ready";
         setLocalCatalogSeedStatus("ready");
         return seededProducts;
@@ -16457,6 +16526,10 @@ export default function App() {
         return;
       }
       if (activeFlowModal) {
+        // Nov 28 2026: the modal keydown handler on document runs first and already
+        // asked "Discard changes?" (it calls preventDefault). Asking again here showed
+        // the prompt twice for one Escape.
+        if (event.defaultPrevented) return;
         onEffectCloseFlow();
         return;
       }
@@ -19347,7 +19420,8 @@ export default function App() {
         // "printing" (the column the server keeps) and grading in the notes line the app reads back.
         const details = cardScanSavedDetails(row, scanNotes);
         // Nov 27 2026: a French copy is filed under the English card with its own language, and
-        // shows the English card's price; a Korean copy shows no price (cardLanguagePriceRule).
+        // shows the English card's price; a Korean copy shows the Japanese card's (Nov 29 2026) and a
+        // Simplified Chinese copy shows none (cardLanguagePriceRule).
         const copyLanguage = languageForCatalogCard(row.language, product.language);
         const shared = {
           name: catalogTitle(product),
@@ -22774,7 +22848,7 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
     const selectedCatalog = catalogProducts.find((product) => String(product.id) === String(multiDestinationForm.catalogProductId));
     const selectedCatalogKnown = selectedCatalog ? buildCatalogAutofillDetails(selectedCatalog) : {};
     // Nov 27 2026: the copy's language, picked on the save screen or the catalog item's own.
-    // A Korean or Chinese copy keeps only a price typed for it (none comes from the catalog).
+    // A Simplified Chinese copy keeps only a price typed for it (none comes from the catalog).
     const copyLanguage = normalizeCardLanguage(multiDestinationForm.language || selectedCatalog?.language);
     const catalogPriceShown = cardLanguagePriceRule(copyLanguage).source !== "none";
     const successes = [];
@@ -23408,6 +23482,8 @@ function mapCatalog(row) {
 
   return {
     id: row.id,
+    // A built-in row stays built-in after search mapping, so it is never saved.
+    ...(row.localCatalogSeed === true ? { localCatalogSeed: true } : {}),
     catalogType,
     catalogDisplayKind,
     classificationConflict: catalogHasClassificationConflict(classificationProbe),
@@ -36024,7 +36100,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     }
 
     if (BETA_LOCAL_MODE || !isSupabaseConfigured || !supabase) {
-      setCatalogProducts((current) => current.map((item) => String(item.id) === String(product.id) ? { ...item, ...nextProduct } : item));
+      setCatalogProducts((current) => current.map((item) => String(item.id) === String(product.id) ? editCatalogRow(item, nextProduct) : item));
       setCatalogDetailExtras((current) => ({
         ...current,
         [product.id]: {
@@ -36055,7 +36131,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       admin_user_id: user?.id || null,
     });
 
-    setCatalogProducts((current) => current.map((item) => String(item.id) === String(product.id) ? { ...item, ...nextProduct } : item));
+    setCatalogProducts((current) => current.map((item) => String(item.id) === String(product.id) ? editCatalogRow(item, nextProduct) : item));
     setCatalogDetailExtras((current) => ({
       ...current,
       [product.id]: {
@@ -36686,7 +36762,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     setCatalogProducts((current) =>
       current.map((product) =>
         String(product.id) === String(productId)
-          ? { ...product, ...updates, imageLastUpdated: new Date().toISOString(), lastUpdated: new Date().toISOString() }
+          ? editCatalogRow(product, { ...updates, imageLastUpdated: new Date().toISOString(), lastUpdated: new Date().toISOString() })
           : product
       )
     );
@@ -38152,22 +38228,21 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
 
     if (suggestion.targetTable === "catalog_items" || suggestion.targetTable === "product_catalog") {
       if (suggestion.suggestionType === SUGGESTION_TYPES.ADD_MISSING_CATALOG_PRODUCT) {
-        const approvedProduct = {
-          ...submitted,
+        const approvedProduct = editCatalogRow(submitted, {
           id: submitted.id || makeId("catalog"),
           sourceType: "approved_user_suggestion",
           lastUpdated: now,
-        };
+        });
         setCatalogProducts((current) =>
           current.some((product) => String(product.id) === String(approvedProduct.id))
-            ? current.map((product) => (String(product.id) === String(approvedProduct.id) ? { ...product, ...approvedProduct } : product))
+            ? current.map((product) => (String(product.id) === String(approvedProduct.id) ? editCatalogRow(product, approvedProduct) : product))
             : [approvedProduct, ...current]
         );
       } else if (suggestion.targetRecordId) {
         setCatalogProducts((current) =>
           current.map((product) =>
             String(product.id) === String(suggestion.targetRecordId)
-              ? { ...product, ...submitted, lastUpdated: now }
+              ? editCatalogRow(product, { ...submitted, lastUpdated: now })
               : product
           )
         );
@@ -38193,15 +38268,14 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
             seen.add(key);
             return true;
           });
-          return {
-            ...product,
+          return editCatalogRow(product, {
             identifiers,
             upc: submitted.upc || product.upc,
             barcode: submitted.upc || product.barcode,
             msrpPrice: submitted.msrpPrice || product.msrpPrice,
             msrpSource: submitted.msrpPrice ? "approved_user_suggestion" : product.msrpSource,
             updatedAt: now,
-          };
+          });
         })
       );
     }
@@ -38228,7 +38302,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                   },
                 ]
               : product.variants || [];
-          return { ...product, variants, variantNames: variants.map((variant) => variant.variantName).filter(Boolean).join(", "), updatedAt: now };
+          return editCatalogRow(product, { variants, variantNames: variants.map((variant) => variant.variantName).filter(Boolean).join(", "), updatedAt: now });
         })
       );
     }
@@ -38237,8 +38311,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       setCatalogProducts((current) =>
         current.map((product) =>
           String(product.id) === String(suggestion.targetRecordId)
-            ? {
-                ...product,
+            ? editCatalogRow(product, {
                 marketPrice: Number(submitted.marketPrice || submitted.currentMarketPrice || product.marketPrice || 0),
                 lowPrice: Number(submitted.lowPrice || product.lowPrice || 0),
                 midPrice: Number(submitted.midPrice || submitted.marketPrice || product.midPrice || 0),
@@ -38246,7 +38319,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 marketSource: submitted.source || product.marketSource || "approved_user_suggestion",
                 marketStatus: "manual",
                 updatedAt: now,
-              }
+              })
             : product
         )
       );
@@ -44251,7 +44324,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
           <strong>{catalogTitle(product)}</strong>
           <small>{catalogProductTypeLabel(product)}{catalogExpansionName(product) ? ` | ${catalogExpansionName(product)}` : ""}</small>
           <small>{marketInfo.currentMarketValue ? `Market: ${money(marketInfo.currentMarketValue)}` : "Market data unavailable"}</small>
-          {product._matchReason ? <em>{product._matchReason}</em> : null}
+          {/* Nov 28 2026 (simpler app): search internals ("Alias/shorthand match") stay out of the list. */}
+          {product._matchReason && !/shorthand|partial catalog/i.test(product._matchReason) ? <em>{product._matchReason}</em> : null}
         </span>
       </button>
     );
@@ -45545,7 +45619,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       <div className={`app app-signed-out app-${String(activeMainTab || activeTab || "home").toLowerCase()} app-theme-${resolvedAppTheme}`} data-theme={resolvedAppTheme}>
         <header className="header app-shell-header app-shell-header--full">
           <div className="auth-brand-lockup">
-            <img className="auth-brand-mark" src={BRAND_CONFIG.logoReference} alt="" aria-hidden="true" />
+            <img className="auth-brand-mark" src={BRAND_CONFIG.logoDisplayReference} alt="" aria-hidden="true" />
             <div className="auth-brand-wordmark" aria-hidden="true"><span>{BRAND_CONFIG.applicationDisplayName}</span></div>
             <h1
               className="sr-only"
@@ -45567,7 +45641,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         <main className="main auth-main auth-login-redesign">
           {signedOutPublicContent || (
           <section className="signed-out-landing auth-login-story-panel" aria-label={`${BRAND_CONFIG.applicationDisplayName} sign in`}>
-            <RestockWelcome onCreateAccount={() => openAuthPanel("signup")} />
+            <RestockWelcome onCreateAccount={() => openAuthPanel("signup")} onLookAround={startGuestPreview} />
           </section>
           )}
           <section className="panel auth-panel signed-out-auth-card" id="account-access">
@@ -45607,7 +45681,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               <>
                 <div className="auth-card-welcome">
                   <div className="auth-card-brand" aria-hidden="true">
-                    <img className="auth-card-brand-mark" src={BRAND_CONFIG.logoReference} alt="" />
+                    <img className="auth-card-brand-mark" src={BRAND_CONFIG.logoDisplayReference} alt="" />
                     <div className="auth-card-wordmark">{BRAND_CONFIG.applicationDisplayName}</div>
                   </div>
                   <h2>{authMode === "login" ? "Welcome back!" : "Create your account"}</h2>
@@ -45648,8 +45722,12 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                           placeholder="public_username"
                         />
                       </Field>
-                      <p className="compact-subtitle auth-name-helper">{SIGNUP_NAME_HELPER}</p><SignupFieldPrivacy />
-                      {renderUsernameRulesCard({ compact: true })}
+                      {/* Nov 28 2026 (simpler app): the name and username notes are one folded line, so
+                          Email and Create account are not a screen away from the username box. */}
+                      <details className="auth-username-help"><summary>About your name and username</summary>
+                        <p className="compact-subtitle auth-name-helper">{SIGNUP_NAME_HELPER}</p><SignupFieldPrivacy />
+                        {renderUsernameRulesCard({ compact: true })}
+                      </details>
                     </div>
                   ) : null}
                   <Field label="Email (required)"><input type="email" value={authEmail} autoComplete="email" onChange={(e) => setAuthEmail(e.target.value)} /></Field>
@@ -46214,24 +46292,30 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     );
   }
 
-  function renderSettingsPreferencesCard() {
+  // Nov 28 2026 (simpler app): Settings shows this card as short separate folds (Appearance, Alert
+  // choices, Home area & stores, Your experience) instead of one 2,400 px panel. part "all" keeps the
+  // old whole card for anything else that calls it.
+  function renderSettingsPreferencesCard({ part = "all" } = {}) {
+    const single = part !== "all";
+    const show = (key) => !single || part === key;
     return (
-      <section className="drawer-info-card settings-preferences-card utility-card utility-card-wide">
-        <ExperiencePreferences experience={experiencePresentation} optionalTools={{ ...optionalExperienceTools, family: showFamilyExperience }} previewActive={experiencePresentation.isPreview} onPersonaChange={(persona) => updateAppSetupPersonalization((current) => ({ ...current, experiencePersona: persona }), "Your experience is updated. Existing records are kept.")} onOptionalToolChange={(key, enabled) => updateAppSetupPersonalization((current) => ({ ...current, optionalTools: { ...current.optionalTools, [key]: enabled }, optionalToolsCustomized: [...new Set([...(current.optionalToolsCustomized || []), key])] }), "Optional tools updated.")} />
-        <div className="compact-card-header">
+      <section className={`drawer-info-card settings-preferences-card utility-card utility-card-wide${single ? ` settings-preferences-card--${part}` : ""}`}>
+        {show("experience") ? <ExperiencePreferences experience={experiencePresentation} optionalTools={{ ...optionalExperienceTools, family: showFamilyExperience }} previewActive={experiencePresentation.isPreview} onPersonaChange={(persona) => updateAppSetupPersonalization((current) => ({ ...current, experiencePersona: persona }), "Your experience is updated. Existing records are kept.")} onOptionalToolChange={(key, enabled) => updateAppSetupPersonalization((current) => ({ ...current, optionalTools: { ...current.optionalTools, [key]: enabled }, optionalToolsCustomized: [...new Set([...(current.optionalToolsCustomized || []), key])] }), "Optional tools updated.")} /> : null}
+        {single ? null : <div className="compact-card-header">
           <div>
             <strong>Preferences</strong>
             <p className="compact-subtitle">Theme, notifications, home area, stores, and display controls stay grouped here.</p>
           </div>
           <span className="status-badge">{settingsAppPreferencePersistenceLabel}</span>
-        </div>
-        <div className="settings-preference-grid">
-          <article className="settings-preference-panel">
+        </div>}
+        {part === "experience" ? null : <div className="settings-preference-grid">
+          {show("appearance") ? <article className="settings-preference-panel">
             <span>Appearance</span>
             <strong>{resolvedAppTheme === "dark" ? "Dark appearance" : "Light appearance"}</strong>
             <p>Choose the appearance that feels right for you. Your preference is saved.</p>
             {renderThemeChoiceControl({ compact: true })}
-            <p className="compact-subtitle">Current density: {dashboardCardStyle}.</p>
+            {single ? renderTextSizeControl() : null}
+            <p className="compact-subtitle">{single ? "Card size" : `Current density: ${dashboardCardStyle}.`}</p>
             <div className="drawer-inline-actions">
               {DASHBOARD_CARD_STYLES.map((style) => (
                 <button key={style} type="button" className={dashboardCardStyle === style ? "drawer-link active" : "drawer-link"} onClick={() => updateDashboardCardStyle(style)}>
@@ -46239,7 +46323,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 </button>
               ))}
             </div>
-          </article>
+          </article> : null}
+          {show("places") ? <>
           <article className="settings-preference-panel">
             <span>Home area</span>
             <strong>{locationSettings.manualLocation || locationSettings.selectedSavedLocation || "Not set"}</strong>
@@ -46267,7 +46352,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               <button type="button" className="secondary-button" onClick={() => openSmartSetupFlow({ reset: false })}>Update setup</button>
             </div>
           </article>
-          <article className="settings-preference-panel">
+          </> : null}
+          {show("alerts") ? <article className="settings-preference-panel">
             <span>Notifications</span>
             <strong>In-app alerts</strong>
             <p>{nativeAlerts ? NATIVE_ALERT_DISCLOSURE : IN_APP_ALERT_DISCLOSURE}</p>
@@ -46279,8 +46365,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 </label>
               ))}
             </div>
-          </article>
-        </div>
+          </article> : null}
+        </div>}
       </section>
     );
   }
@@ -47499,7 +47585,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
 
   return (
     <ExperiencePresentationContext.Provider value={{ ...experiencePresentation, showFamilyTools: showFamilyExperience, showCommunityTools: showCommunityExperience }}>
-    <AppShell className={`app app-command-shell app-${String(activeMainTab || activeTab || "home").toLowerCase()} ${roleModeClass}${activeTab === "market" ? " app-market" : ""} app-adaptive-${adaptiveUiState.mode} app-header-${headerMode} app-theme-${resolvedAppTheme}${guestPreviewActive ? " guest-preview-mode" : ""}${adminViewingAsAdmin ? " admin-view-mode" : ""}${adminEditModeActive ? " admin-edit-mode" : ""}`} data-theme={resolvedAppTheme} data-role-mode={activeRoleMode}>
+    <AppShell className={`app app-command-shell app-${String(activeMainTab || activeTab || "home").toLowerCase()} ${roleModeClass}${activeTab === "market" ? " app-market" : ""} app-adaptive-${adaptiveUiState.mode} app-header-${headerMode} app-theme-${resolvedAppTheme}${guestPreviewActive ? " guest-preview-mode" : ""}${adminViewingAsAdmin ? " admin-view-mode" : ""}${adminEditModeActive ? " admin-edit-mode" : ""}`} data-theme={resolvedAppTheme} data-role-mode={activeRoleMode} data-catalog-seed={localCatalogSeedStatus}>
     <header className={`header app-shell-header app-shell-header--${headerMode}`}>
   <h1
     onClick={() => {
@@ -47536,7 +47622,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       setActiveTab("dashboard");
     }}
   >
-    <span className="topbar-brand-mark ops-brand-mark" aria-hidden="true"><img src={BRAND_CONFIG.logoReference} alt="" /></span>
+    <span className="topbar-brand-mark ops-brand-mark" aria-hidden="true"><img src={BRAND_CONFIG.logoDisplayReference} alt="" /></span>
     <span className="sr-only">{BRAND_CONFIG.applicationDisplayName}</span>
     <span className="topbar-brand-copy">
       <strong>{BRAND_CONFIG.applicationDisplayName}</strong>
@@ -50798,11 +50884,13 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
             />
           </LazyToolBoundary>
         )}
-        {!activeTabLocked && ["dashboard", "workspaceHome"].includes(activeTab) && <CommunityWelcome onFeedback={() => openPublicBetaFeedback({ page: "Welcome", mainReason: "General feedback" })} />}
+        {/* Nov 28 2026 (simpler app): the Follow Code 3 block is one folded line on Home (it is shown in full in Settings), not a five-button block on every home page. */}
+        {!activeTabLocked && activeTab === "dashboard" && <details className="community-welcome-fold"><summary>Follow Code 3 and share feedback</summary><CommunityWelcome onFeedback={() => openPublicBetaFeedback({ page: "Welcome", mainReason: "General feedback" })} /></details>}
         {!activeTabLocked && activeTab === "collectionWorkspace" && (
           <LazyToolBoundary label="Loading Collection...">
             <CollectionWorkspace
               catalogClient={isSupabaseConfigured ? supabase : null}
+              mapCatalogRow={mapCatalog}
               ownerSession={ownerSession}
               key={`${currentWorkspaceUserId}:${activeWorkspaceId}`}
               experiencePresentation={experiencePresentation}
@@ -50815,10 +50903,24 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               catalogProducts={catalogProducts}
               onViewChange={(view) => { prepareRouteNavigation(); setCollectionWorkspaceView(view); }}
               onAddItem={() => openProductAddFlow({ source: "collection-workspace", seed: { ownedItemPurpose: OWNED_ITEM_PURPOSES.PERSONAL_COLLECTION }, destinations: { vault: true } })}
+              onScanCard={() => openQuickAddAction("scanCards")}
               onEditLegacyItem={(item, identityPatch = {}) => {
                 const original = workspaceItems.find(record => String(record.id) === String(item.id));
                 if (!original || !ensureWorkspaceEditor(original.workspaceId || original.workspace_id || activeWorkspace?.id)) return false;
                 startEditingVaultItem(original);
+                // Nov 28 2026: open the page that shows the edit form (the overview page hid it
+                // under its dashboard, so this button looked like it did nothing) and bring the
+                // form into view once it has loaded.
+                setVaultSubTab("collection");
+                if (typeof window !== "undefined") {
+                  let tries = 0;
+                  const reveal = () => {
+                    const form = document.querySelector(".vault-edit-panel");
+                    if (form) { form.scrollIntoView({ block: "start" }); return; }
+                    if ((tries += 1) < 40) window.setTimeout(reveal, 100);
+                  };
+                  window.setTimeout(reveal, 100);
+                }
                 if (Object.keys(identityPatch).length) reviewedCatalogIdentityRef.current = { id: original.id, identity: identityPatch };
                 const approved = {};
                 for (const key of ["name", "catalogProductId", "language", "finish", "printing"]) if (identityPatch[key] != null) approved[key] = String(identityPatch[key]);
@@ -50829,6 +50931,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 if (Object.keys(approved).length) { setItemForm(current => ({ ...current, ...approved })); setVaultToast("Catalog identity prepared for review. Save the existing record when ready."); }
                 return true;
               }}
+              onQuickEditLegacyItem={quickEditCollectionItem}
               onChangePurpose={(item, nextPurpose) => updateOwnedItemPurpose(item, nextPurpose, "Purpose assigned in Collection")}
               onSellItem={(item) => updateOwnedItemPurpose(item, OWNED_ITEM_PURPOSES.FOR_RESALE, "Sell This Item from Collection")}
               onOpenLegacyCollection={() => { setVaultSubTab("collection"); setActiveTab("vault"); }}

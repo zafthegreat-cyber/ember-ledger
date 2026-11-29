@@ -7,6 +7,7 @@ import evidence from '../src/data/catalogBarcodeEvidence.mjs';
 import {normalizeBarcodeValue,isLikelyBarcodeValue,gtinKey,identifierEquivalents,identifiersMatch} from '../src/utils/barcodeIdentity.mjs';
 import {catalogBarcodeEvidenceForProduct,verifiedBarcodeEntriesForProduct,isRejectedImportedBarcode,reviewedProductBarcode} from '../src/utils/catalogBarcodeLookup.mjs';
 import {catalogIdentifiersForProduct,findCatalogProductsByBarcode,findCatalogProductByBarcode,buildManualFallbackItemSeed} from '../src/utils/inventoryImportUtils.js';
+import {markLocalCatalogSeedRows,replaceUneditedSeedCopies} from '../src/utils/catalogSeedRows.mjs';
 
 const catalogPath=new URL('../src/data/generated/sealedProducts.json',import.meta.url);
 const catalog=JSON.parse(fs.readFileSync(catalogPath));
@@ -233,7 +234,7 @@ test('actual lazy seed completion preserves the current live quote when a refres
  const seed=deepFreeze([{id:'same-product',name:'Original catalog identity',marketPrice:12.34,priceCheckedAt:'2025-01-01T00:00:00Z'},{id:'new-product',name:'New seed row',marketPrice:45.67}]);
  const latest=deepFreeze({id:'same-product',name:'Original catalog identity',marketPrice:987.65,priceCheckedAt:'2026-11-14T22:00:00Z',marketSource:'Current provider'});
  const before=JSON.stringify(seed),state={current:[{...latest,marketPrice:500}],statuses:[]};
- const scope={LOCAL_CATALOG_SEED_SOURCE:'local_catalog_seed',localCatalogSeedStatusRef:{current:'idle'},localCatalogSeedProductsRef:{current:[]},localCatalogSeedLoadRef:{current:null},
+ const scope={LOCAL_CATALOG_SEED_SOURCE:'local_catalog_seed',markLocalCatalogSeedRows,replaceUneditedSeedCopies,localCatalogSeedStatusRef:{current:'idle'},localCatalogSeedProductsRef:{current:[]},localCatalogSeedLoadRef:{current:null},
   loadSeedModule:()=>new Promise(resolve=>{resolveModule=resolve;}),setLocalCatalogSeedStatus:value=>state.statuses.push(value),setLocalCatalogSeedProducts:()=>{},setLocalCatalogProductUpcs:()=>{},setCatalogProducts:update=>{state.current=update(state.current);},console};
  const loader=appSlice('function loadLocalCatalogSeed(', '\n  // Loads store directories').replace('import("./data/pokemonProductCatalog")','loadSeedModule()');
  vm.runInNewContext(appSlice('function normalizeLocalCatalogSeedProducts(', '\nfunction useAutoHideHeader(')+'\n'+loader+'\nglobalThis.run=loadLocalCatalogSeed;',scope);

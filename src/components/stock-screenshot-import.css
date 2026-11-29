@@ -92,8 +92,10 @@ html body .flow-modal[data-flow="scoutSubmit"] .stock-screenshot-store-help { pa
 html body .flow-modal[data-flow="scoutSubmit"] .stock-screenshot-required { margin-inline-start: 6px; color: var(--text-secondary); font: 400 .75rem/1.5 var(--font-ui); }
 html body .flow-modal[data-flow="scoutSubmit"] .stock-screenshot-panel .stock-screenshot-field-error { color: var(--status-danger); font-weight: 550; }
 html body .flow-modal[data-flow="scoutSubmit"] .stock-screenshot-panel input[aria-invalid="true"] { border-color: var(--status-danger); }
-html body .flow-modal[data-flow="scoutSubmit"] .stock-report-start-options > button[aria-pressed="true"] { background: var(--action-primary) !important; color: var(--on-primary) !important; border-color: var(--action-primary) !important; }
-html body .flow-modal[data-flow="scoutSubmit"] .stock-report-start-options > button[aria-pressed="true"] strong { color: var(--on-primary) !important; }
+/* Nov 28 2026 (simpler app): the chosen way to report is a lit outline, so Continue is the one gold button. */
+html body .flow-modal[data-flow="scoutSubmit"] .stock-report-start-options > button[aria-pressed="true"] { background: var(--selection-background) !important; color: var(--text-primary) !important; border-color: var(--action-primary) !important; box-shadow: inset 0 0 0 1px var(--action-primary); }
+html body .flow-modal[data-flow="scoutSubmit"] .stock-report-start-options > button[aria-pressed="true"] strong { color: var(--text-primary) !important; }
+html body .flow-modal[data-flow="scoutSubmit"] .scout-report-store-card--tap { cursor: pointer; }
 @media(max-width:480px) {
   html body .flow-modal[data-flow="scoutSubmit"] .stock-screenshot-review-fields { grid-template-columns: minmax(0,1fr); gap: 14px; }
 }

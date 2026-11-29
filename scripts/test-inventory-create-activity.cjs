@@ -34,7 +34,7 @@ extract(importSafety); extract(app); extract(service);
 for (const rel of ['src/features/vault/vaultItemHelpers.jsx', 'src/features/vault/VaultPanels.jsx']) extract(fs.readFileSync(path.join(root, rel), 'utf8'));
 assert.ok(sessionEffect, 'Execute the actual App session lifetime effect');
 assert.deepEqual(callSites.sort(), ['addItem', 'saveInventoryRecords'], 'Only confirmed creation paths call the activity helper');
-const names = ['trackBetaActivity', 'trackCreatedInventoryActivity', 'saveInventoryRecords', 'addItem', 'submitMultiDestinationAdd', 'confirmInventoryImport', 'applyImportedQuantityIncrease', 'recordAppActivityEvent', 'mapAppActivityEvent', 'mapItem', 'inventoryRecordToSupabaseRow', 'sanitizeInventorySupabaseRow', 'uuidOrNull', 'normalizeInventoryDestination', 'itemDestinationScopes', 'normalizeDestinationScopes', 'normalizeVaultStatus', 'isBlankLike', 'withImportSavedDetails', 'readImportSavedDetails'];
+const names = ['trackBetaActivity', 'trackCreatedInventoryActivity', 'saveInventoryRecords', 'addItem', 'submitMultiDestinationAdd', 'confirmInventoryImport', 'applyImportedQuantityIncrease', 'recordAppActivityEvent', 'mapAppActivityEvent', 'mapItem', 'inventoryRecordToSupabaseRow', 'sanitizeInventorySupabaseRow', 'uuidOrNull', 'normalizeInventoryDestination', 'itemDestinationScopes', 'normalizeDestinationScopes', 'normalizeVaultStatus', 'isBlankLike', 'withImportSavedDetails', 'readImportSavedDetails', 'blankToNull'];
 const code = ['INVENTORY_ITEMS_SUPABASE_COLUMNS', 'INVENTORY_ITEMS_METADATA_FIELDS', 'DETAILS_PREFIX', 'DETAIL_FIELDS'].map(name => constants.get(name)).concat(names.map(name => {
   assert.ok(functions.has(name), name + ' must be a shipped function'); return functions.get(name);
 })).join('\n');
@@ -44,6 +44,15 @@ const nextTurn = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
 const event = () => ({ preventDefault() {}, nativeEvent: {} });
 const submitted = (destination, patch = {}) => ({ id: 'draft-' + destination, name: 'PRIVATE item title', destinationScope: [destination], quantity: 3, unitCost: 123, notes: 'PRIVATE owner notes', receiptImage: 'PRIVATE receipt', status: destination === 'vault' ? 'Personal Collection' : destination === 'wishlist' ? 'Wishlist' : 'In Stock', ...patch });
+
+// Nov 29 2026: sanitizeInventorySupabaseRow reads catalog, grading and storage notes through these shipped
+// modules (App.jsx imports them), so the sandbox gets the real ones.
+const legacyReaders = {};
+async function loadLegacyReaders() {
+  const load = rel => import(require('node:url').pathToFileURL(path.join(root, rel)).href);
+  const [catalog, grading, storage] = await Promise.all(['legacyCatalogIdentity', 'legacyGradingMetadata', 'legacyStorageMetadata'].map(name => load(`src/utils/${name}.mjs`)));
+  Object.assign(legacyReaders, { readLegacyCatalogIdentity: catalog.readLegacyCatalogIdentity, readLegacyGradingMetadata: grading.readLegacyGradingMetadata, readLegacyStorageLocation: storage.readLegacyStorageLocation });
+}
 
 function harness(options = {}) {
   const inserts = [], updates = [], activity = [], messages = [], diagnostic = [], completions = [];
@@ -72,7 +81,7 @@ function harness(options = {}) {
     },
   };
   const ctx = vm.createContext({
-    console: { error() {} }, Date, Set,
+    console: { error() {} }, Date, Set, ...legacyReaders,
     supabase: client, isSupabaseConfigured: true, BETA_LOCAL_MODE: false,
     user: { id: 'owner-a', email: 'PRIVATE@example.invalid' }, signedInWithSupabase: true, guestPreviewActive: false, dataAccessForEffects: true, authSessionVersion: 0,
     activeTab: 'inventory', activeWorkspace: { id: '11111111-1111-4111-8111-111111111111' }, activeForgeWorkspace: { id: '11111111-1111-4111-8111-111111111111' },
@@ -108,6 +117,7 @@ function harness(options = {}) {
 
 async function check(name, run) { await run(); results.push({ name, passed: true }); console.log('PASS ' + name); }
 (async () => {
+  await loadLegacyReaders();
   await check('mixed destination inserts emit only confirmed collection and resale creates, after persistence', async () => {
     const gate = deferred(); const h = harness({ inventoryResponse: async ({ ordinal, row }) => { if (ordinal === 1) await gate.promise; return ordinal === 3 ? { data: null, error: { message: 'Synthetic denied row' } } : { data: { id: 'Saved-' + ordinal, ...row }, error: null }; } });
     const pending = h.ctx.saveInventoryRecords([submitted('vault'), submitted('forge'), submitted('forge'), submitted('wishlist')]);

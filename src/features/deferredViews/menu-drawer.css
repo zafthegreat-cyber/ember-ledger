@@ -101,3 +101,9 @@ html body .app[data-theme] .code3-menu-drawer .menu-search-field button.menu-sea
 }
 
 .menu-pin-editor{padding-block:8px;border-bottom:1px solid var(--border-subtle)}.menu-pin-editor summary{min-height:44px;display:flex;align-items:center;cursor:pointer}.menu-pin-editor>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;max-height:300px;overflow:auto}.menu-pin-editor label{min-height:44px;display:flex;align-items:center;gap:8px;font-size:0.875rem}.menu-pin-editor p,.menu-preference-status{font-size:0.8125rem;color:var(--text-secondary)}.menu-recent-destinations h3{font-size:0.8125rem;color:var(--text-secondary);font-weight:500;margin-bottom:4px}.menu-recent-destinations>button{display:flex;align-items:center;justify-content:space-between;min-height:44px;border:0;background:transparent;color:var(--text-primary);width:100%;text-align:left}.menu-command-copy mark{background:var(--selection-background);color:var(--text-primary);font-weight:650;border-radius:2px;padding-inline:1px}.menu-search-keywords{font-size:0.75rem;overflow-wrap:anywhere}
+
+/* Nov 28 2026 (simpler app): the bottom bar Add is the one gold action, so the menu Quick add is a quiet
+ outline button, and "Browse all" is normal case like every other label. */
+.code3-menu-drawer button.menu-quick-add { border-color: var(--border-strong); background: var(--surface-secondary); color: var(--text-primary); }
+@media (hover: hover) { .code3-menu-drawer button.menu-quick-add:hover { border-color: var(--action-primary); background: var(--surface-secondary); } }
+.code3-menu-drawer .menu-browse-label, .code3-menu-drawer .menu-results-label { font-size: 0.875rem; letter-spacing: 0; text-transform: none; }

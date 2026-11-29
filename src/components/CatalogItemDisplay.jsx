@@ -27,10 +27,8 @@ function ItemDisplay({product,src,alt,sizes,fallbackClassName}) {
   const aspect=front && artwork.dimensions ? artwork.dimensions.width/artwork.dimensions.height : card ? 63/88 : ratio;
   useLayoutEffect(()=>{
     const element=host.current,node=surface.current;
-    if(!element||!node)return;
-    const fit=()=>{const width=Math.min(element.clientWidth,element.clientHeight*aspect);node.style.width=`${width}px`;node.style.height=`${width/aspect}px`;};
-    fit();const observer=typeof ResizeObserver==='undefined'?null:new ResizeObserver(fit);observer?.observe(element);
-    return()=>observer?.disconnect();
+    if(!element||!node)return undefined;
+    return observeTileSize(element,(width,height)=>{const fitted=Math.min(width,height*aspect);node.style.width=`${fitted}px`;node.style.height=`${fitted/aspect}px`;});
   },[aspect]);
   useEffect(()=>{
     let unsubscribe;
@@ -47,6 +45,19 @@ function ItemDisplay({product,src,alt,sizes,fallbackClassName}) {
     {front ? <FaceArtwork texture={front} title={alt || product.name || 'Item'} face="front" loading="lazy" onReady={ready=>{setArtReady(Boolean(ready));if(!ready)setFailed(true);}}/> : <ItemPhoto product={product} src={src} alt={alt} sizes={sizes} fallbackClassName={fallbackClassName} onLoad={event=>{const image=event.currentTarget;setArtReady(true);if(image.naturalHeight)setRatio(image.naturalWidth/image.naturalHeight);}}/>}
     {finish==='regular' ? null : <><span className="catalog-item-display__foil" aria-hidden="true"/><span className="catalog-item-display__glint" aria-hidden="true"/></>}
   </span></span>;
+}
+
+// Speed (Nov 29 2026): tiles are sized from one shared ResizeObserver, whose sizes arrive after
+// layout and before paint. Reading clientWidth in each tile's layout effect forced a full page
+// layout per tile: opening a 2,000-card Collection spent 3.8 s here on a desktop CPU.
+let tileResizeObserver=null;
+const tileResizeTargets=new WeakMap();
+function observeTileSize(element,onSize){
+  if(typeof ResizeObserver==='undefined'){onSize(element.clientWidth,element.clientHeight);return ()=>{};}
+  tileResizeObserver??=new ResizeObserver(entries=>{for(const entry of entries)tileResizeTargets.get(entry.target)?.(entry.contentRect.width,entry.contentRect.height);});
+  tileResizeTargets.set(element,onSize);
+  tileResizeObserver.observe(element);
+  return ()=>{tileResizeObserver?.unobserve(element);tileResizeTargets.delete(element);};
 }
 
 // The pointer moves the light directly; a phone tilt moves it the opposite way,

@@ -692,6 +692,65 @@ try {
     const scans = scansOfItems(plan);
     ok(scans.length > 0 && !scans.includes("Seq Scan") && JSON.stringify(plan).includes("BitmapOr"), `a name search of ${view} looks the ten fields up in indexes (${scans.join(", ")})`);
   }
+  // ---- The newest-first order index (20261129070000_catalog_search_order_index.sql): it holds English Pokémon
+  // only, so the start-up list reads its first entries, and a search across games or languages has no
+  // ordered index to walk (it combines the trigram indexes and sorts only the matching rows). ----
+  await db.query("create index if not exists master_catalog_items_verified_name_idx on public.master_catalog_items (last_verified_at desc nulls last, name)");
+  const orderIndex = await readFile(new URL("../supabase/migrations/20261129070000_catalog_search_order_index.sql", import.meta.url), "utf8");
+  const orderBefore = await counts();
+  await db.query(orderIndex);
+  await db.query(orderIndex);
+  equal(await counts(), orderBefore, "the order index changes no row, and running it again changes nothing");
+  const itemIndexes = (await all("select indexname from pg_indexes where schemaname = 'public' and tablename = 'master_catalog_items'")).map((row) => row.indexname);
+  ok(itemIndexes.includes("master_catalog_items_english_pokemon_verified_name_idx") && !itemIndexes.includes("master_catalog_items_verified_name_idx"),
+    "the English Pokémon order index replaces the one over every game");
+  await db.query("analyze public.master_catalog_items");
+  const planOf = async (sql) => {
+    await db.query("begin");
+    await db.query("set local enable_seqscan = off");
+    await db.query("set local enable_sort = off");
+    const plan = (await one(`explain (format json) ${sql}`))["QUERY PLAN"][0].Plan;
+    await db.query("rollback");
+    return plan;
+  };
+  const newestFirst = "order by last_verified_at desc nulls last, name asc nulls last";
+  for (const [label, sql] of [
+    ["the start-up list (catalog_search_lightweight)", `select id from public.catalog_search_lightweight ${newestFirst} limit 50`],
+    ["an English Pokémon list (catalog_search_all_languages)", `select id from public.catalog_search_all_languages where language = 'English' ${newestFirst} limit 30`],
+  ]) {
+    const plan = await planOf(sql);
+    ok(JSON.stringify(plan).includes("master_catalog_items_english_pokemon_verified_name_idx"), `${label} reads the English Pokémon order index`);
+  }
+  const nameSearch = (term) => `(${searchFields.map((field) => `${field} ilike '%${term}%'`).join(" or ")})`;
+  // Indexes in the list order (last_verified_at first): a search across games must not read any of them in order.
+  const orderIndexes = (await all("select indexname from pg_indexes where schemaname = 'public' and tablename = 'master_catalog_items' and indexdef like '%USING btree (last_verified_at%'")).map((row) => row.indexname);
+  const indexScansOfItems = (node, found = []) => {
+    if (node["Relation Name"] === "master_catalog_items" && node["Index Name"] && /^Index (Only )?Scan$/.test(node["Node Type"])) found.push(node["Index Name"]);
+    for (const child of node.Plans || []) indexScansOfItems(child, found);
+    return found;
+  };
+  for (const [label, where] of [
+    ["other games", "game <> 'pokemon'"],
+    ["all games", "true"],
+    ["one game", "game = 'magic'"],
+    ["Pokémon in every language", "game = 'pokemon'"],
+  ]) {
+    const plan = await planOf(`select id from public.catalog_search_all_games where ${where} and ${nameSearch("luffy")} ${newestFirst} limit 30`);
+    const walked = indexScansOfItems(plan).filter((name) => orderIndexes.includes(name));
+    ok(scansOfItems(plan).length > 0 && walked.length === 0, `a search of ${label} walks no order index (${scansOfItems(plan).join(", ")}${walked.length ? `; walked ${walked.join(", ")}` : ""})`);
+  }
+  // ---- A set's rows in product_catalog are found by index (20261129080000_catalog_group_lookup_index.sql):
+  // the apply functions look them up by source_group_id four times per set file. ----
+  const groupIndex = await readFile(new URL("../supabase/migrations/20261129080000_catalog_group_lookup_index.sql", import.meta.url), "utf8");
+  const groupBefore = await counts();
+  await db.query(groupIndex);
+  await db.query(groupIndex);
+  equal(await counts(), groupBefore, "the set lookup index changes no row, and running it again changes nothing");
+  await db.query("analyze public.product_catalog");
+  {
+    const plan = await planOf(`select id from public.product_catalog where market_source = 'TCGCSV' and source_group_id = ${FOUNDATIONS}`);
+    ok(JSON.stringify(plan).includes("product_catalog_source_group_id_idx"), "a set's product_catalog rows are found with the set lookup index");
+  }
   console.log(`catalog new sets: ${checks} checks passed`);
 } finally {
   await db.end().catch(() => {});

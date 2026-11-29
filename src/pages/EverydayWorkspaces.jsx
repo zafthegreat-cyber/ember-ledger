@@ -2,7 +2,7 @@ import SaleSavedReceipt from '../components/SaleSavedReceipt.jsx';
 import { createCollectionLifecycleActions } from '../features/manualLifecycles/collectionActions.js';
 import { OWNER_SESSION_STATES } from '../services/ownerSession.js';
 import useRecordConfirmation from '../components/useRecordConfirmation.jsx';
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import WorkspaceTabs, { WorkspaceTabPanel } from "../components/operations/WorkspaceTabs.jsx";
 import { businessRecordMatchesQuery } from "../utils/businessInventorySearch.mjs";
 import { presentAmount } from "../utils/recordPresentation.mjs";
@@ -51,7 +51,9 @@ import CollectionPortfolio from "../components/CollectionPortfolio.jsx";
 import CollectionProductDetail from "../components/CollectionProductDetail.jsx";
 import GradingFields from '../components/GradingFields.jsx';
 import GradedCopyEditor from '../components/GradedCopyEditor.jsx';
-import { gradedCopySeed, gradingDetails, isGradedCopy, applyGradedCopyEdit, gradedCertificateError } from '../utils/gradedCopies.mjs';
+import { gradedCopySeed, gradingDetails, gradingFieldPatch, isGradedCopy, applyGradedCopyEdit, gradedCertificateError } from '../utils/gradedCopies.mjs';
+import { copyPatchGrading, copyPatchTouchesGrading } from "../utils/copyQuickEdit.mjs";
+import { cardScanPrinting } from "../utils/cardScanDetails.mjs";
 import { groupCollectionCopies } from "../utils/collectionCopyGroups.mjs";
 import { getPortfolioItemKey } from "../utils/collectionPortfolio.mjs";
 import CollectionSets from "../components/CollectionSets.jsx";
@@ -452,7 +454,10 @@ function collectionNavigationPosition(opener) {
 
 function createAuthorizationLifetime(identity) { let active=false;return {identity,isAuthorized:()=>active,update:value=>{active=value;}}; }
 
-export function CollectionWorkspace({ catalogClient = null, items = [], catalogProducts = EMPTY_CATALOG, initialView = "collection", onViewChange, onChangePurpose, onSellItem, featureControls = EMPTY_FEATURE_CONTROLS, experiencePresentation, resolveItemImage = recordImage, portfolioScope = "", portfolioFeatures = EMPTY_FEATURE_CONTROLS, onLockedFeature, onEditLegacyItem, ownerSession }) {
+// Nov 28 2026 (simpler app): Wants searches the card catalog with the same box as the rest of the app.
+const SmartCatalogSearchBox = lazy(() => import("../components/SmartCatalogSearchBox"));
+const sameCatalogRow = (row) => row;
+export function CollectionWorkspace({ mapCatalogRow = sameCatalogRow, catalogClient = null, items = [], catalogProducts = EMPTY_CATALOG, initialView = "collection", onViewChange, onChangePurpose, onSellItem, featureControls = EMPTY_FEATURE_CONTROLS, experiencePresentation, resolveItemImage = recordImage, portfolioScope = "", portfolioFeatures = EMPTY_FEATURE_CONTROLS, onLockedFeature, onEditLegacyItem, onQuickEditLegacyItem, onAddItem, onScanCard, ownerSession }) {
   const presentation = experiencePresentation || resolveExperiencePresentation();
   const valueLabel = presentation.showBusinessTools || presentation.showAdminTools ? "Projected resale" : "Estimated value";
   const { state, error, saveRecord, removeRecord, confirmation, repository } = useBusinessRepository();
@@ -466,6 +471,23 @@ export function CollectionWorkspace({ catalogClient = null, items = [], catalogP
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [gradingEdit, setGradingEdit] = useState(null);
   const [productDetailTab, setProductDetailTab] = useState("overview");
+  // Nov 28 2026 (simpler app): Wants opens on the cards you want, with one gold "Add a want" that
+  // searches the card catalog; typing a card in by hand is the quiet second choice.
+  const [wantSearch, setWantSearch] = useState({ open: false, query: "", notice: "", busy: false });
+  const [wantTyping, setWantTyping] = useState(0);
+  const closeWantSearch = () => setWantSearch((current) => ({ ...current, open: false, notice: "" }));
+  const addWantFromSearch = async (suggestion) => {
+    const product = suggestion?.product;
+    if (!product || wantSearch.busy) return;
+    setWantSearch((current) => ({ ...current, busy: true, notice: "" }));
+    try {
+      const result = await lifecycleActions.addWants([product]);
+      const name = product.name || product.title || "This card";
+      setWantSearch({ open: false, query: "", busy: false, notice: result.added ? `${name} is on your wants.` : `${name} is already on your wants.` });
+    } catch (failure) {
+      setWantSearch((current) => ({ ...current, busy: false, notice: failure?.message || "That card could not be added. Try again." }));
+    }
+  };
   const collectionNavigationRef = useRef(null);
   const productOpenerRef = useRef(null);
   const copyOpenerRef = useRef(null);
@@ -492,7 +514,7 @@ export function CollectionWorkspace({ catalogClient = null, items = [], catalogP
   }
   const allItems = useMemo(() => mergeRecords(state.inventory, items).map(normalizeOwnedItem), [items, state.inventory]);
   const visible = useMemo(() => allItems.filter((item) => (!query || businessRecordMatchesQuery(item, query)) && (!conditionFilter || item.condition === conditionFilter)), [allItems, conditionFilter, query]);
-  const collectionItems = visible.filter((item) => isCollectionCopy(item) && matchesRecordGame(item, collectionGame));
+  const collectionItems = useMemo(() => visible.filter((item) => isCollectionCopy(item) && matchesRecordGame(item, collectionGame)), [visible, collectionGame]);
   const collectionPortfolioItems = useMemo(() => allItems.filter(isCollectionCopy), [allItems]);
   const personalCollectionItems = useMemo(() => allItems.filter((item) => item.ownedItemPurpose === OWNED_ITEM_PURPOSES.PERSONAL_COLLECTION), [allItems]);
   const selectedProductGroup = useMemo(() => {
@@ -502,7 +524,12 @@ export function CollectionWorkspace({ catalogClient = null, items = [], catalogP
       const key = getPortfolioItemKey(item);
       return key ? current.get(key) : item;
     }).filter(item => item && isCollectionCopy(item));
-    return groupCollectionCopies(copies).find(group => group.key === selectedProduct.key) || null;
+    const groups = groupCollectionCopies(copies);
+    // Nov 28 2026: condition, printing, grade and language are part of a group's key, so after a
+    // one-tap change the page follows the copy that was changed instead of closing.
+    return groups.find(group => group.key === selectedProduct.key)
+      || (selectedProduct.followKey ? groups.find(group => group.records.some(item => getPortfolioItemKey(item) === selectedProduct.followKey)) : null)
+      || null;
   }, [allItems, selectedProduct]);
   useEffect(() => {
     if (!collectionNavigationRef.current) return undefined;
@@ -620,6 +647,29 @@ export function CollectionWorkspace({ catalogClient = null, items = [], catalogP
     if (section === "grading" || (section === "purchase" && isGradedCopy(record))) { setGradingEdit(record); return; }
     setForm({ type: "collection", seed: record, initialStep: section === "purchase" ? 1 : section === "purpose" ? 2 : 0 });
   };
+  // Nov 28 2026 (simpler app): one-tap condition, printing, grade and language from the card
+  // page. A grade change goes through the graded-copy check (one certificate, one slab).
+  const quickEditCollectionRecord = async (record, patch = {}) => {
+    if (record.provenanceManaged === true) return null;
+    const followKey = getPortfolioItemKey(record);
+    if (followKey) setSelectedProduct((product) => (product && product.followKey !== followKey ? { ...product, followKey } : product));
+    if (record._recordOrigin === "legacy") return onQuickEditLegacyItem ? onQuickEditLegacyItem(record, patch) : null;
+    let current = record;
+    if (copyPatchTouchesGrading(patch)) {
+      let draft = { ...current };
+      for (const [key, value] of Object.entries(copyPatchGrading(patch))) draft = { ...draft, ...gradingFieldPatch(draft, key, value) };
+      const saved = await saveRecord("inventory", draft, "Grading changed", { gradingBaseline: current, gradingRecords: allItems });
+      if (!saved) return null;
+      current = { ...saved, _recordOrigin: "repository" };
+    }
+    const details = {};
+    if (Object.hasOwn(patch, "condition")) details.condition = patch.condition;
+    if (Object.hasOwn(patch, "variant")) details.variant = cardScanPrinting({ variant: patch.variant });
+    if (Object.hasOwn(patch, "language")) details.language = patch.language;
+    if (!Object.keys(details).length) return current;
+    const saved = await saveRecord("inventory", { ...current, ...details }, "Card details changed");
+    return saved ? { ...saved, _recordOrigin: "repository" } : null;
+  };
   const reviewCatalogMatch = (record, product) => {
     if (record.provenanceManaged === true) return;
     if (record._recordOrigin === "legacy") { onEditLegacyItem?.(record, catalogMatchIdentityPatch(product)); return; }
@@ -629,10 +679,14 @@ export function CollectionWorkspace({ catalogClient = null, items = [], catalogP
   if (gradingEdit) return <GradedCopyEditor key={gradingEdit.id} record={gradingEdit} onCancel={() => setGradingEdit(null)} onSave={async draft => { const saved = await saveRecord('inventory', draft, 'Graded copy updated', {gradingBaseline:gradingEdit,gradingRecords:allItems}); if(saved){ if(selected?.id===saved.id) setSelected({...saved,_recordOrigin:'repository'}); setGradingEdit(null); } return saved; }} />;
   if (form) return <RecordForm initialStep={form.initialStep || 0} key={`${form.type}-${form.seed?.id || form.draftScope || "new"}-${form.draftScope || ""}`} type={form.type} seed={form.seed} draftScope={form.draftScope} state={state} onSave={async (collection, record, message) => { const saved = await saveRecord(collection, record, message, { catalogMatchBaseline: form.catalogMatchBaseline, gradingRecords: allItems }); if (saved) setSelected(view === "sets" && setBrowserState.selectedId && !form.seed?.id ? null : { ...saved, _recordOrigin: "repository" }); return saved; }} onCancel={() => setForm(null)} />;
   if (selected) return <div className="manual-lifecycle-detail">{confirmation}<CollectionItemDetail resolveItemImage={resolveItemImage} item={selected} backLabel={selectedProduct ? "Back to copies" : view === "sets" ? "Back to set" : "Back to Collection"} valueLabel={valueLabel} showValues={!portfolioViewState.hidden} onBack={() => { if (view === "sets") setNavigationRef.current?.back({ setId: setBrowserState.selectedId }); else { if (selectedProduct) collectionNavigationRef.current = { kind: "copies-return" }; setSelected(null); } }} onPurpose={changePurpose} onEdit={selected._recordOrigin !== "legacy" || onEditLegacyItem ? editCollectionRecord : null} onDelete={async (item) => { if (await removeRecord("inventory", item)) { if (selectedProduct) collectionNavigationRef.current = { kind: "copies-return" }; setSelected(null); } }} />{selected._recordOrigin === "repository" ? <ManualLifecycles ownerSession={ownerSession} key={selected.id} types={featureControls.grading !== false ? ["assignment", "grading"] : ["assignment"]} title="Item organization" itemId={selected.id} /> : null}</div>;
-  if (selectedProductGroup) return <CollectionProductDetail allRecords={collectionPortfolioItems} onAddGradedCopy={product => setForm({type:"collection",draftScope:`graded-copy.${portfolioScope}.${product.id || product.catalogProductId || "card"}`,seed:gradedCopySeed(product)})} onEditRecord={editCollectionRecord} canEditRecord={record => record.provenanceManaged !== true && (record._recordOrigin !== "legacy" || Boolean(onEditLegacyItem))} group={selectedProductGroup} onBack={() => { collectionNavigationRef.current = { kind: "grid-return" }; setSelectedProduct(null); }} onOpenRecord={(item, opener) => { copyOpenerRef.current = collectionNavigationPosition(opener); collectionNavigationRef.current = { kind: "copy" }; setSelected(item); }} resolveItemImage={resolveItemImage} getAcquisitionCost={acquisitionCost} activeTab={productDetailTab} onTabChange={setProductDetailTab} hiddenValues={portfolioViewState.hidden} />;
+  if (selectedProductGroup) return <CollectionProductDetail allRecords={collectionPortfolioItems} onAddGradedCopy={product => setForm({type:"collection",draftScope:`graded-copy.${portfolioScope}.${product.id || product.catalogProductId || "card"}`,seed:gradedCopySeed(product)})} onEditRecord={editCollectionRecord} onQuickEdit={quickEditCollectionRecord} canEditRecord={record => record.provenanceManaged !== true && (record._recordOrigin !== "legacy" || Boolean(onEditLegacyItem))} group={selectedProductGroup} onBack={() => { collectionNavigationRef.current = { kind: "grid-return" }; setSelectedProduct(null); }} onOpenRecord={(item, opener) => { copyOpenerRef.current = collectionNavigationPosition(opener); collectionNavigationRef.current = { kind: "copy" }; setSelected(item); }} resolveItemImage={resolveItemImage} getAcquisitionCost={acquisitionCost} activeTab={productDetailTab} onTabChange={setProductDetailTab} hiddenValues={portfolioViewState.hidden} />;
   const cardsFor = (records) => records.map((item) => <RecordListCard key={item.id} resolveItemImage={resolveItemImage} record={item} eyebrow={[item.setName, item.productClassification].filter(Boolean).join(" · ") || "Owned item"} status={item.ownedItemPurpose === OWNED_ITEM_PURPOSES.UNASSIGNED ? "Needs purpose" : ""} statusTone="warning" facts={[{ label: item.condition ? "Condition" : "Quantity", value: item.condition || item.quantity || 1 }, { label: "Estimated value", value: portfolioViewState.hidden ? VALUE_HIDDEN : item.projectedResaleMid !== "" && item.projectedResaleMid != null ? money(item.projectedResaleMid) : "" }]} onOpen={setSelected} />);
+  // Nov 28 2026 (simpler app): an empty collection shows a welcome card with "Scan a card"; the
+  // header's Add item would be a second gold button, so it waits until the first item is saved.
+  const portfolioFiltered = Boolean(query || conditionFilter || collectionGame !== "all" || (portfolioViewState.purpose || "all") !== "all" || Object.values(portfolioViewState.extraFilters || {}).some(value => value && value !== "all"));
+  const collectionFirstRun = view === "collection" && !collectionPortfolioItems.length && !portfolioFiltered && Boolean(onScanCard || onAddItem);
   return <main className="everyday-workspace" data-testid="collection-workspace">
-    {view === "sets" && setBrowserState.selectedId ? <h1 className="sr-only">Set catalog</h1> : <PageHeader eyebrow="" title={view === "sets" ? "Card sets" : view === "collection" ? "Collection" : secondaryDestinations.find((item) => item.key === view)?.label || "Collection"} description="" actions={<PrimaryButton onClick={() => setForm({ type: "collection", seed: { ...((view === "sets" ? setBrowserState.game : collectionGame) !== "all" ? { tcgGame: view === "sets" ? setBrowserState.game : collectionGame } : {}) } })}>Add item</PrimaryButton>} />}
+    {view === "sets" && setBrowserState.selectedId ? <h1 className="sr-only">Set catalog</h1> : <PageHeader eyebrow="" title={view === "sets" ? "Card sets" : view === "collection" ? "Collection" : secondaryDestinations.find((item) => item.key === view)?.label || "Collection"} description="" actions={collectionFirstRun ? null : view === "wishlist" ? <PrimaryButton onClick={() => setWantSearch({ open: true, query: "", notice: "", busy: false })}>Add a want</PrimaryButton> : <PrimaryButton onClick={() => setForm({ type: "collection", seed: { ...((view === "sets" ? setBrowserState.game : collectionGame) !== "all" ? { tcgGame: view === "sets" ? setBrowserState.game : collectionGame } : {}) } })}>Add item</PrimaryButton>} />}
     {view !== "collection" && !(view === "sets" && setBrowserState.selectedId) ? <div className="everyday-secondary-navigation"><button type="button" onClick={() => changeView("collection")}>Back to Collection</button><WorkspaceMoreMenu items={collectionMoreItems} active={view} onChange={chooseCollectionUtility} /></div> : null}
     {error ? <p className="compatibility-note" role="alert">{error}</p> : null}
     {view === "collection" ? <CollectionPortfolio
@@ -652,6 +706,8 @@ export function CollectionWorkspace({ catalogClient = null, items = [], catalogP
       onOpenItem={setSelected}
       onOpenGroup={(group, opener) => { productOpenerRef.current = collectionNavigationPosition(opener); collectionNavigationRef.current = { kind: "product" }; setSelected(null); setSelectedProduct(group); setProductDetailTab("overview"); }}
       onAddItem={() => setForm({ type: "collection", seed: collectionGame !== "all" ? { tcgGame: collectionGame } : {} })}
+      onScanCard={onScanCard}
+      onSearchCard={onAddItem}
       resolveItemImage={resolveItemImage}
       moreActions={<WorkspaceMoreMenu items={collectionMoreItems} active={view} onChange={chooseCollectionUtility} />}
       gameFilters={<CollectionGameFilter value={collectionGame} onChange={setCollectionGame} />}
@@ -661,9 +717,20 @@ export function CollectionWorkspace({ catalogClient = null, items = [], catalogP
       onLockedFeature={onLockedFeature}
     /> : null}
     {view === "sets" ? <CollectionSets loadCatalog={loadGameSetCatalog} catalogGames={catalogGames} onPreviewMissingWishlist={lifecycleActions.previewWants} onAddMissingToWishlist={lifecycleActions.addWants} existingWishlistProducts={state.manualLifecycles.filter(record=>record.type==="wish")} preferenceScope={portfolioScope} onReviewCatalogMatch={reviewCatalogMatch} canMatchRecord={record => record.provenanceManaged !== true && (record._recordOrigin !== "legacy" || Boolean(onEditLegacyItem))} rows={setRows} viewState={setBrowserState} onViewStateChange={setSetBrowserState} onOpenSet={(row) => { setOpenerRef.current = row.id; setNavigationRef.current?.open({ setId: row.id }); }} onBack={() => setNavigationRef.current?.back()} onOpenItem={(item) => setNavigationRef.current?.open({ setId: setBrowserState.selectedId, itemId: String(item.id), origin: item._recordOrigin })} onAddItem={(row) => setForm({ type: "collection", seed: { setName: row.name, tcgGame: row.gameId === "unspecified" && row.gameName !== "Game not recorded" ? row.gameName : row.gameId } })} onAddCatalogItem={(row, product) => setForm({ type: "collection", draftScope: `set-catalog.${portfolioScope}.${row.key}.${setCatalogKey(product)}.${cardVersionOf(product) || "unrecorded"}.${product.graded === true ? "graded" : "raw"}`, seed: product.graded === true ? gradedCopySeed({...product,setName:row.name,tcgGame:row.gameId},{catalogProduct:true}) : createSetCatalogItemSeed(row, product) })} onAddManualItem={() => setForm({ type: "collection", seed: setBrowserState.game !== "all" ? { tcgGame: setBrowserState.game } : {} })} resolveItemImage={resolveItemImage} showValues={portfolioFeatures.value === true && !portfolioViewState.hidden} binderTools={<ManualLifecycles ownerSession={ownerSession} key="sets" types={["binder", "assignment", "setPlan"]} title="Binder organization & set coverage" />} /> : null}
-    {view === "wishlist" ? <section><SectionHeader title="On hold" description="Cards and products you own and set aside with the purpose “Hold”." />{heldItems.length ? <div className="everyday-record-list">{cardsFor(heldItems)}</div> : <EmptyState title="Nothing on hold">Open an item in your collection and set its purpose to “Hold” to keep it here. Cards you want but don’t own go in Wanted items below.</EmptyState>}</section> : null}
     {view === "grading" ? <section><SectionHeader title="Grading" description="Recorded grading candidates and graded items only." />{grading.length ? <div className="everyday-record-list">{cardsFor(grading)}</div> : <EmptyState title="No grading records">Add grading company, grade, or a graded classification to an item.</EmptyState>}</section> : null}
-    {view === "wishlist" ? <ManualLifecycles ownerSession={ownerSession} key="wishlist" types={["wish"]} title="Wanted items & exact matches" /> : null}
+    {view === "wishlist" ? <>
+      {wantSearch.notice && !wantSearch.open ? <p className="everyday-wants-notice" role="status">{wantSearch.notice}</p> : null}
+      <ManualLifecycles ownerSession={ownerSession} key={`wishlist-${wantTyping}`} startTyping={wantTyping > 0} types={["wish"]} title="Cards you want" />
+      <section className="everyday-on-hold"><SectionHeader title="On hold" description="Cards you own and set aside with the purpose “Hold”." />{heldItems.length ? <div className="everyday-record-list">{cardsFor(heldItems)}</div> : <p className="everyday-on-hold__empty">Nothing on hold. Open a card in your collection and set its purpose to “Hold” to keep it here.</p>}</section>
+      <BottomSheet open={wantSearch.open} title="Add a want" onClose={closeWantSearch} className="everyday-want-search">
+        <p className="everyday-want-search__hint">Search for the card you're looking for, then tap it.</p>
+        <Suspense fallback={<p role="status">Loading search…</p>}>
+          <SmartCatalogSearchBox value={wantSearch.query} onChange={(query) => setWantSearch((current) => ({ ...current, query, notice: "" }))} onSelectSuggestion={addWantFromSearch} supabase={catalogClient} isSupabaseConfigured={Boolean(catalogClient)} mapRow={mapCatalogRow} localCatalogProducts={catalogProducts} inlineResults keepOpen autoFocus inputLabel="Card name" placeholder="Card name, set or number" maxSuggestions={8} emptyMessage="No matches yet. Try fewer words or the card number." />
+        </Suspense>
+        {wantSearch.notice ? <p className="everyday-want-search__error" role="alert">{wantSearch.notice}</p> : null}
+        <QuietButton onClick={() => { closeWantSearch(); setWantTyping((count) => count + 1); }}>Type it in instead</QuietButton>
+      </BottomSheet>
+    </> : null}
     {view === "grading" && featureControls.grading !== false ? <ManualLifecycles ownerSession={ownerSession} key="grading" types={["grading"]} title="Grading journey" /> : null}
     {view === "unassigned" ? <section><SectionHeader title="Unassigned review" description="Give each existing physical record a purpose without duplicating it." />{unassigned.length ? <div className="everyday-record-list">{cardsFor(unassigned)}</div> : <EmptyState title="Every item has a purpose">There are no unassigned records to review.</EmptyState>}</section> : null}
     <BottomSheet open={filtersOpen} title="Filter collection" onClose={() => setFiltersOpen(false)}><SelectField label="Condition" value={conditionFilter} onChange={setConditionFilter} options={[{ value: "", label: "All conditions" }, ...[...new Set(allItems.map((item) => item.condition).filter(Boolean))]]} /><QuietButton onClick={() => { setConditionFilter(""); setFiltersOpen(false); }}>Clear Filter</QuietButton></BottomSheet>
@@ -822,9 +889,10 @@ export function BusinessWorkspace({ items = [], purchases = [], sales = [], expe
         ? showOperationalTools ? "From a good find to a completed sale. Your records, in one place." : "Keep track of the items you sell and your completed sales."
         : view === "inventory"
           ? "Stock, costs, and where to find it."
-          : view === "sales" ? "Completed sales and drafts; drafts never remove inventory. Confirmed reconciliations adjust reporting without changing original Sale records." : ""}
+          : view === "sales" ? "Your completed sales and unfinished drafts. A draft doesn't change your stock." : ""}
       actions={view === "inventory"
-        ? <PrimaryButton onClick={() => setForm({ type: "inventory", seed: {} })}>Add inventory</PrimaryButton>
+        // Nov 28 2026 (simpler app): an empty inventory shows its own Add inventory, so the header waits.
+        ? allInventory.length ? <PrimaryButton onClick={() => setForm({ type: "inventory", seed: {} })}>Add inventory</PrimaryButton> : null
         : view === "sales" ? <PrimaryButton onClick={() => setForm({ type: "sale", seed: {} })}>Record sale</PrimaryButton> : null}
     />
     {view === "overview" ? <><nav className="business-destination-grid" aria-label={showOperationalTools ? "Business destinations" : "Selling destinations"}>{primaryDestinations.map((item, index) => <button key={item.key} type="button" onClick={() => changeView(item.key)}><span className="business-destination-icon" aria-hidden="true"><AppNavIcon kind={({ purchases: "clipboard", inventory: "inventory", sales: "sell", money: "business", compliance: "admin" })[item.key]} /></span><span className="business-destination-copy"><strong>{item.label}</strong><span>{item.detail}</span></span><span className="business-destination-arrow" aria-hidden="true">↗</span>{showOperationalTools && index < 3 ? <small className="business-destination-step"><span className="business-destination-index" aria-hidden="true">0{index + 1}</span>{["Receive & record", "Prepare & organize", "Sell & track"][index]}</small> : null}</button>)}</nav>{savedRecordDestinations.length ? <div className="everyday-secondary-navigation"><WorkspaceMoreMenu label="More saved records" items={savedRecordDestinations} active={view} onChange={changeView} /></div> : null}{businessAttention.length ? <section className="business-attention-section"><SectionHeader title="Needs Attention" /><div className="business-attention-list">{businessAttention.map((item) => <button key={item.label} type="button" onClick={() => { if (item.moneyView) setMoneyView(item.moneyView); changeView(item.view); }}><span>{item.label}</span><strong>{item.count}</strong><span aria-hidden="true">›</span></button>)}</div></section> : null}</> : <button type="button" className="everyday-back-button" onClick={() => changeView("overview")}>Back to {workspaceTitle}</button>}
@@ -832,9 +900,10 @@ export function BusinessWorkspace({ items = [], purchases = [], sales = [], expe
     {view === "purchases" ? <><section className="everyday-action-section"><SectionHeader title="Purchases" description="Acquisitions, lots, and cost allocation." actions={<PrimaryButton onClick={() => setForm({ type: "purchase", seed: {} })}>Record Purchase</PrimaryButton>} /></section>{unallocatedLots.length ? <section className="everyday-attention"><SectionHeader title="Needs attention" description={`${unallocatedLots.length} purchase lot${unallocatedLots.length === 1 ? " has" : "s have"} unreconciled cost.`} actions={<PrimaryButton onClick={() => openDetail("lot", unallocatedLots[0].lot)}>Review Allocation</PrimaryButton>} /></section> : null}<MetricRow items={[{ label: "Purchases", value: allPurchases.length }, { label: "Capital recorded", value: money(purchaseCost), numeric: true }, { label: "Purchase lots", value: state.lots.length }, { label: "Unallocated lots", value: unallocatedLots.length, tone: unallocatedLots.length ? "warning" : "neutral" }]} /><section><SectionHeader title="Recent purchases" description="Open a purchase to process its lots and related inventory." />{allPurchases.length ? recordCards("purchase", allPurchases, (row) => [{ label: "Cost", value: money(row.totalPurchaseCost) }, { label: "Date", value: dateLabel(row.purchaseDate) }, { label: "Source", value: row.source || "Not recorded" }]) : <EmptyState title="No purchases recorded" action={<PrimaryButton onClick={() => setForm({ type: "purchase", seed: {} })}>Record Purchase</PrimaryButton>}>Record a real acquisition when inventory is purchased.</EmptyState>}</section><section><SectionHeader title="Lot processing" description="Split purchases and reconcile cost without changing the original purchase." actions={<QuietButton onClick={() => setForm({ type: "lot", seed: {} })}>Create Lot</QuietButton>} />{state.lots.length ? recordCards("lot", state.lots, (row) => { const result = reconcileLotAllocations(row.totalLotCost, state.inventory.filter((item) => item.lotId === row.id)); return [{ label: "Lot cost", value: money(result.totalCost) }, { label: "Allocated", value: money(result.allocatedCost) }, { label: "Unallocated", value: money(result.unallocatedCost) }]; }) : <EmptyState title="No purchase lots">Create a lot only when a purchase must be split into multiple inventory records.</EmptyState>}</section></> : null}
     {view === "inventory" ? <InventoryBrowser viewState={inventoryBrowseState} onViewStateChange={setInventoryBrowseState} onUpdateStorage={updateStorage} canUpdateStorage={row=>row.provenanceManaged!==true&&(row._recordOrigin!=="legacy"||Boolean(onUpdateLegacyInventoryStorage))} records={allInventory} available={browseAvailable} cost={browseCost} onOpen={row => openDetail("inventory", row)} onAdd={() => setForm({ type: "inventory", seed: {} })} resolveItemImage={resolveItemImage} totals={<details className="business-inventory-totals"><summary><span>All inventory totals</span><span>{allInventory.length} purchase records</span></summary><div role="group" aria-label="All inventory totals"><p className="business-inventory-filter-help">Availability uses the quantity remaining after recorded sales and inspected returns. Filters do not change these totals.</p><MetricRow items={[{ label: "Purchase records", value: allInventory.length }, { label: "Units on hand", value: unitsOnHand.missing ? unitsOnHand.total + ' (+' + unitsOnHand.missing + ' without a saved quantity)' : unitsOnHand.total }, { label: "Recorded cost", value: money(inventoryCost), numeric: true }, { label: "Projected resale", value: projectedResale.hasEstimates ? money(projectedResale.total) : "Not enough data", helper: projectedResaleTotalNote(projectedResale), numeric: true }]} /></div></details>} /> : null}
     {view === "sales" ? <>{saleReceipt?<SaleSavedReceipt sale={saleReceipt} item={allInventory.find(item=>item.id===saleReceipt.inventoryItemId)} remaining={(()=>{const row=allInventory.find(item=>item.id===saleReceipt.inventoryItemId);return row?browseAvailable(row):null;})()} onOpen={sale=>{openDetail('sale',sale);setSaleReceipt(null);}} onDismiss={()=>setSaleReceipt(null)}/>:null}
-      <MetricRow items={[{ label: "Completed sales", value: completedSales.length }, { label: "Gross sales", value: money(grossSales) }, { label: "Realized profit", value: money(realizedProfit) }, { label: "COGS adjustments", value: money(realizedCogsAdjustment) }]} />
+      {/* Nov 28 2026 (simpler app): the money tiles wait for the first completed sale. */}
+      {completedSales.length ? <MetricRow items={[{ label: "Completed sales", value: completedSales.length }, { label: "Gross sales", value: money(grossSales) }, { label: "Realized profit", value: money(realizedProfit) }, { label: "Cost adjustments", value: money(realizedCogsAdjustment) }]} /> : null}
       {draftSales.length ? <details className="everyday-attention"><summary>{draftSales.length} sale draft{draftSales.length === 1 ? "" : "s"} to review</summary><div className="inventory-lots">{draftSales.map(row => <QuietButton key={row.id} onClick={() => openDetail("sale", row)}>{recordTitle(allInventory.find(item => item.id === row.inventoryItemId) || row)} · {dateLabel(row.saleDate)} · Qty {row.quantitySold}</QuietButton>)}</div></details> : null}
-      <section><SectionHeader title="Sales history" description="Search your saved sales. Totals above include all completed sales." />
+      <section><SectionHeader title="Sales history" description={completedSales.length ? "Search your saved sales. Totals above include all completed sales." : "Search your saved sales."} />
       <div className="sales-history-filters"><SearchField label="Search sales" value={saleFilters.query} onChange={query => setSaleFilters(current => ({ ...current, query }))} placeholder="Item, channel or reference" /><SelectField label="Sale status" value={saleFilters.status} onChange={status => setSaleFilters(current => ({ ...current, status }))} options={[{ value: "all", label: "All statuses" }, ...SALE_STATUSES.map(label => ({ value: label.toLowerCase(), label }))]} /><TextField label="From date" type="date" value={saleFilters.from} onChange={from => setSaleFilters(current => ({ ...current, from }))} /><TextField label="Through date" type="date" value={saleFilters.to} onChange={to => setSaleFilters(current => ({ ...current, to }))} /></div>
       <p role="status">{visibleSales.length} of {allSales.length} sales shown</p>{Object.values(saleFilters).some(value => value && value !== "all") ? <QuietButton onClick={() => setSaleFilters({ query: "", status: "all", from: "", to: "" })}>Clear sales filters</QuietButton> : null}
       {visibleSales.length ? recordCards("sale", visibleSales, row => [{ label: "Item", value: recordTitle(allInventory.find(item => item.id === row.inventoryItemId) || row) }, { label: "Date", value: dateLabel(row.saleDate) }, { label: "Quantity", value: row.quantitySold }, { label: "Transaction total", value: money(row.grossSalePrice) }]) : <EmptyState title={allSales.length ? "No matching sales" : "No sales recorded"}>{allSales.length ? "Try another search, date range or status. Your saved sales are unchanged." : "Record a sale when an item sells."}</EmptyState>}</section>

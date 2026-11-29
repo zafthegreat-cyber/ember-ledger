@@ -9,10 +9,10 @@ export const EMBER_TIDE_PRODUCT_STANDARD = Object.freeze({
 });
 
 export const BRAND_ASSETS = Object.freeze({
-  mark: BRAND_CONFIG.logoReference,
+  mark: BRAND_CONFIG.logoDisplayReference,
   logo: BRAND_CONFIG.wordmarkReference,
   appIcon: BRAND_CONFIG.faviconReference,
-  loadingMark: BRAND_CONFIG.logoReference,
+  loadingMark: BRAND_CONFIG.logoDisplayReference,
   promoHero: BRAND_CONFIG.bannerReference,
   linkBioHeader: BRAND_CONFIG.bannerReference,
   pwaInstallPromo: BRAND_CONFIG.bannerReference,

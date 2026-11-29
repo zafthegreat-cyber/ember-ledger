@@ -69,7 +69,7 @@ async function journey(browser, theme, width) {
   const manual = () => page.locator(".manual-lifecycles").first();
   const form = () => page.locator(".manual-lifecycle-form");
   const review = () => page.locator(".manual-lifecycle-review");
-  const saveManual = async () => { await form().getByRole("button", { name: "Save record", exact: true }).click(); await review().waitFor(); };
+  const saveManual = async () => { await form().getByRole("button", { name: /^Save( record)?$/ }).click(); await review().waitFor(); };
   const capture = async (name) => {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, `${name}: no horizontal overflow`);
     assert.equal(await page.locator(".app").getAttribute("data-theme"), theme);
@@ -87,7 +87,8 @@ async function journey(browser, theme, width) {
   };
   const addItem = async ({ collector, name, quantity, cost }) => {
     await go(collector ? "/collection" : "/business/inventory");
-    await page.getByRole("button", { name: collector ? "Add item" : "Add inventory", exact: true }).first().click();
+    // Nov 28 2026 (simpler app): an empty Collection offers "Type it in instead" under Scan a card and Search for a card.
+    await page.getByRole("button", { name: collector ? /^(Add item|Type it in instead)$/ : /^Add inventory$/ }).first().click();
     await page.getByLabel(/^Item name/).fill(name);
     await page.getByLabel("Quantity", { exact: true }).fill(String(quantity));
     await page.getByLabel("Set", { exact: true }).fill("Synthetic acceptance set");
@@ -129,10 +130,10 @@ async function journey(browser, theme, width) {
   // Binder/slot records were removed from Collection > Sets in 6b7c16a ("Browse set cards and sealed
   // products"); no route renders the binder/assignment lifecycle any more, so only Wants is exercised.
   await go("/collection/wishlist");
-  await manual().getByRole("button", { name: "Add Wants target", exact: true }).click();
-  await form().getByLabel("Title", { exact: true }).fill("Synthetic acceptance wanted card");
+  await manual().getByRole("button", { name: "Type in a card", exact: true }).click();
+  await form().getByLabel("Card name", { exact: true }).fill("Synthetic acceptance wanted card");
   await form().getByLabel("Set name", { exact: true }).fill("Synthetic acceptance set");
-  await form().getByLabel("Collector number", { exact: true }).fill("001"); await saveManual();
+  await form().getByLabel("Card number", { exact: true }).fill("001"); await saveManual();
   await expect(review()).toContainText(collector.name);
   assert.equal((await saved()).inventory.length, 1, "Wishlist and organization create no duplicate owned stock");
 

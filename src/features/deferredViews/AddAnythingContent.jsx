@@ -587,7 +587,7 @@ export default function AddAnythingContent({ scope }) {
                   </div>
                 </div>
                 {row.matchedFor === `${row.cardName}|${row.cardNumber}` && row.matchState === "matched" ? (
-                  <p className="quick-add-card-scan-match">Matched: {row.matchedLabel}{row.matchedValue ? ` · ${money(row.matchedValue)}` : ""}{(() => { const rule = cardLanguagePriceRule(row.language); return rule.source === "none" || (rule.source === "english" && row.matchedValue) ? ` · ${rule.note}` : ""; })()}{row.matchedBy === "clues" ? " · The number was hard to read, so check this is your card" : row.matchedBy === "numberOnly" ? " · The name was hard to read, so check this is your card" : row.matchedBy === "signals" && row.matchedAgreed ? ` · Checked by ${row.matchedAgreed}` : ""}{row.matchedOthers ? ` · ${row.matchedOthers} other printing${row.matchedOthers === 1 ? "" : "s"}: tap Change to pick another` : ""}</p>
+                  <p className="quick-add-card-scan-match">Matched: {row.matchedLabel}{row.matchedValue ? ` · ${money(row.matchedValue)}` : ""}{(() => { const rule = cardLanguagePriceRule(row.language); return rule.source === "none" || (rule.source !== "own" && row.matchedValue) ? ` · ${rule.note}` : ""; })()}{row.matchedBy === "clues" ? " · The number was hard to read, so check this is your card" : row.matchedBy === "numberOnly" ? " · The name was hard to read, so check this is your card" : row.matchedBy === "signals" && row.matchedAgreed ? ` · Checked by ${row.matchedAgreed}` : ""}{row.matchedOthers ? ` · ${row.matchedOthers} other printing${row.matchedOthers === 1 ? "" : "s"}: tap Change to pick another` : ""}</p>
                 ) : row.matchedFor === `${row.cardName}|${row.cardNumber}` && row.matchState === "review" ? (
                   Array.isArray(row.matchedChoices) && row.matchedChoices.some((choice) => choice?.product) ? (
                     <div className="quick-add-card-scan-choices">
@@ -936,18 +936,18 @@ export default function AddAnythingContent({ scope }) {
       window.setTimeout(() => openFlipScoutView(screen, subview), 0);
     };
     const defaultEntryOptions = [
-      ...(onOpenCardPhoto ? [{ key: "scan-card", title: "Scan a card", ariaLabel: "Scan a card. Take a photo; the app reads the name and card number and shows matches to confirm.", icon: "scan", tone: "vault", onClick: () => { closeFlowModal({ force: true }); window.setTimeout(onOpenCardPhoto, 0); } }] : []),
+      ...(onOpenCardPhoto ? [{ key: "scan-card", title: presentation.isCollector ? "Photo of one card" : "Scan a card", ariaLabel: presentation.isCollector ? "Photo of one card. Take a photo; the app reads the name and card number and shows matches to confirm." : "Scan a card. Take a photo; the app reads the name and card number and shows matches to confirm.", icon: "scan", tone: "vault", onClick: () => { closeFlowModal({ force: true }); window.setTimeout(onOpenCardPhoto, 0); } }] : []),
       { key: "scan-listing", title: presentation.isCollector ? "Other scans" : "Scan Listing", ariaLabel: presentation.isCollector ? "Other scans. Barcodes, graded slabs, receipts, screenshots and more." : "Scan Listing. Start a review-first scan or screenshot workflow.", icon: "scan", tone: "search", onClick: () => setQuickAddPath("scanAnything") },
       { key: "analyze-deal", title: "Analyze Deal", ariaLabel: "Analyze Deal. Review costs, resale assumptions, profit, and ROI.", icon: "find", tone: "search", onClick: () => openFindAction("appraise") },
       { key: "record-purchase", title: "Record Purchase", ariaLabel: "Record Purchase. Create a purchase and split it into lots or items.", icon: "clipboard", tone: "forge", onClick: () => openFindAction("records", "purchases") },
-      { key: "add-collection-item", title: "Add to my collection", ariaLabel: "Add to my collection with a personal collection purpose.", icon: "inventory", tone: "vault", onClick: () => { closeFlowModal({ force: true }); window.setTimeout(() => openProductAddFlow({ source: "global-add-collection", seed: { ownedItemPurpose: OWNED_ITEM_PURPOSES.PERSONAL_COLLECTION }, destinations: { vault: true } }), 0); } },
+      { key: "add-collection-item", title: presentation.isCollector ? "Search for a card" : "Add to my collection", ariaLabel: presentation.isCollector ? "Search for a card by name and add it to my collection." : "Add to my collection with a personal collection purpose.", icon: presentation.isCollector ? "search" : "inventory", tone: "vault", onClick: () => { closeFlowModal({ force: true }); window.setTimeout(() => openProductAddFlow({ source: "global-add-collection", seed: { ownedItemPurpose: OWNED_ITEM_PURPOSES.PERSONAL_COLLECTION }, destinations: { vault: true } }), 0); } },
       { key: "record-sale", title: "Record Sale", ariaLabel: "Record Sale with proceeds, fees, shipping, and realized profit.", icon: "sell", tone: "forge", onClick: () => openFindAction("records", "sales") },
       ...(onOpenSellTrade ? [{ key: "sell-or-trade", title: "Sell or trade", ariaLabel: "Sell or trade. Open your existing listing and trade tools.", icon: "sell", tone: "forge", onClick: () => { closeFlowModal({ force: true }); window.setTimeout(onOpenSellTrade, 0); } }] : []),
     ];
     const moreEntryOptions = [
       { key: "search-catalog", title: "Search cards & products", ariaLabel: "Search cards and products by name.", icon: "search", tone: "search", onClick: () => setQuickAddPath("search") },
       { key: "enter-upc", title: "Type a barcode number", ariaLabel: "Type a barcode number (UPC or SKU) to find a product.", icon: "scan", tone: "search", onClick: () => setQuickAddPath("upc") },
-      { key: "scan-page", title: "Scan cards", ariaLabel: "Scan cards: point your camera at your cards; each one is matched with its price.", icon: "inventory", tone: "vault", onClick: () => setQuickAddPath("cardPageReview") },
+      { key: "scan-page", title: presentation.isCollector ? "Scan a card" : "Scan cards", ariaLabel: presentation.isCollector ? "Scan a card: point your camera at one card or a whole stack; each one is matched with its price." : "Scan cards: point your camera at your cards; each one is matched with its price.", icon: "scan", tone: "vault", onClick: () => setQuickAddPath("cardPageReview") },
       { key: "review-screenshot", title: "Review a restock screenshot", ariaLabel: "Review a restock screenshot before saving a report.", icon: "find", tone: "search", onClick: () => setQuickAddPath("scoutScreenshotReview") },
       { key: "request-missing-item", title: "Request Missing Item", ariaLabel: "Request a missing catalog item.", icon: "search", tone: "search", onClick: openQuickAddMissingProduct },
       { key: "add-auction", title: "Add Auction", ariaLabel: "Add Auction with timing, fees, risk, and a maximum bid.", icon: "calendar", tone: "search", onClick: () => openFindAction("auctions", "new") },
@@ -1001,16 +1001,22 @@ export default function AddAnythingContent({ scope }) {
       manualOrder: Boolean(addPreference?.updatedAt),
       preferredKeys: preferredActions,
     });
-    const entryOptions = (addPreference?.updatedAt ? rankedActions.filter((option) => preferredActions.includes(option.key)) : rankedActions).slice(0, 5);
+    // Nov 28 2026 (simpler app): collectors see the two ways to add a card first ("Scan a card",
+    // "Search for a card"), then Report a restock; everything else waits under More.
+    const collectorShortList = presentation.isCollector && !addPreference?.updatedAt;
+    const entryOptions = (addPreference?.updatedAt ? rankedActions.filter((option) => preferredActions.includes(option.key)) : rankedActions).slice(0, collectorShortList ? 2 : 5);
     const overflowEntryOptions = rankedActions.filter((option) => !entryOptions.includes(option));
+    const reportRestockChoice = (
+      <button type="button" className="add-anything-option add-anything-report" onClick={() => runAddSheetAction("storeReport")} aria-label="Report a restock. Share what you saw at a store.">
+        <span className="command-icon" aria-hidden="true"><CommandGlyphIcon seed={collectorShortList ? "store" : "find"} /></span>
+        <strong>Report a restock</strong>
+        <small>Store, what you saw, and review. A photo is optional.</small>
+      </button>
+    );
 
     return (
-      <div className="add-anything-flow add-anything-entry">
-        <button type="button" className="add-anything-option add-anything-report" onClick={() => runAddSheetAction("storeReport")} aria-label="Report a restock. Share what you saw at a store.">
-          <span className="command-icon" aria-hidden="true"><CommandGlyphIcon seed="find" /></span>
-          <strong>Report a restock</strong>
-          <small>Store, what you saw, and review. A photo is optional.</small>
-        </button>
+      <div className="add-anything-flow add-anything-entry" data-collector-short-list={collectorShortList ? "true" : undefined}>
+        {collectorShortList ? null : reportRestockChoice}
         <div className="add-anything-option-grid">
           {entryOptions.map((option) => (
             <button
@@ -1025,6 +1031,7 @@ export default function AddAnythingContent({ scope }) {
             </button>
           ))}
         </div>
+        {collectorShortList ? reportRestockChoice : null}
         {overflowEntryOptions.length ? (
           <details
             className="add-anything-more"

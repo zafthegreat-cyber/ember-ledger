@@ -1981,8 +1981,8 @@ async function main() {
       await quickAddModal.waitFor({ state: "visible", timeout: 5000 });
       // Collector Add sheet: the common actions first, the rest under More.
       await assertVisibleText("Report a restock");
-      await assertVisibleText("Add to my collection");
-      await assertVisibleText("Scan cards");
+      await assertVisibleText("Search for a card");
+      await assertVisibleText("Scan a card");
       await assertNotVisibleText("Request Missing Item");
       await quickAddModal.locator("summary", { hasText: /^More$/ }).click();
       await assertVisibleText("Request Missing Item");
@@ -1997,7 +1997,8 @@ async function main() {
 
     await step("Collection opens", async () => {
       await nav("Collection");
-      await assertVisibleText("Search collection");
+      // Nov 28 2026 (simpler app): an empty Collection opens on "Start your collection"; search appears with the first card.
+      await assertVisibleText(/Search collection|Start your collection/i);
     });
 
     // Business tools (Sell) only show for seller accounts; the smoke run uses the collector view.

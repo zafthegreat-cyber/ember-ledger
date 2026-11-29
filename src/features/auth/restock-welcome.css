@@ -8,3 +8,11 @@
 .restock-welcome-steps span { font-size: .9rem; line-height: 1.55; }
 
 .restock-welcome-promise { margin: 6px 0 10px; font-weight: 800; font-size: 1.05rem; color: var(--c3-gold-ink, #7A5C0A); letter-spacing: -.01em; }
+/* Nov 28 2026 (simpler app): Look around first sits beside Create a free account. */
+.restock-welcome-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: .75rem; }
+.restock-welcome-actions .restock-welcome-cta { margin-top: 0; }
+.restock-welcome-look { min-height: 44px; padding: .8rem 1.15rem; font: inherit; cursor: pointer; }
+/* Sign-up: the name and username notes fold into one line (loaded with the sign-in screen). */
+.auth-name-grid > .auth-username-help { grid-column: 1 / -1; }
+.auth-username-help > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 600; }
+.auth-username-help[open] > summary { margin-bottom: 6px; }

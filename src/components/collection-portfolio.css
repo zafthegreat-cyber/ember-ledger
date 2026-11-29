@@ -390,3 +390,8 @@ html body .app.app-command-shell[data-theme] .collection-portfolio-grid[data-mod
 }
 
 .collection-portfolio-device-note,.collection-portfolio-price-context{display:block;color:var(--text-secondary);font-size:.75rem;line-height:1.5}.collection-portfolio-filtered-total{border-block:1px solid var(--border-subtle);padding:12px 0;font-size:.875rem}.collection-portfolio-checkbox>span{display:grid;gap:4px}.collection-portfolio-checkbox small{display:block;color:var(--text-secondary);line-height:1.5}.collection-portfolio-filter-row{flex-wrap:wrap}
+
+/* Speed (Nov 29 2026): large collections draw 48 tiles at a time; this row adds more. */
+.collection-portfolio-reveal-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 16px; padding: 12px 0 4px; }
+.collection-portfolio-reveal-more button { min-height: 44px; }
+.collection-portfolio-reveal-more small { color: var(--ops-muted, rgba(255, 255, 255, 0.68)); font-size: 0.85rem; }

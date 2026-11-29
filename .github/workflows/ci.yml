@@ -89,6 +89,7 @@ jobs:
           scripts/test-market-history.mjs
           scripts/test-market-history-points.mjs
           scripts/test-catalog-single-card-rule.mjs
+          scripts/test-catalog-seed-not-saved.mjs
       - name: Domain suites (plain node)
         run: |
           node --no-warnings scripts/test-empty-states.mjs
@@ -174,6 +175,14 @@ jobs:
       - name: App server log
         if: failure()
         run: tail -n 200 vite.log
+      # Keep main's browser failure evidence alongside the isolated RLS job.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: browser-failures-${{ strategy.job-index }}
+          path: artifacts/qa/**/*failure*
+          if-no-files-found: ignore
+          retention-days: 14
 
   stock-preferences-db:
     name: Isolated stock opt-in database / RLS

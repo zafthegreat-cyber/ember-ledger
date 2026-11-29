@@ -9,3 +9,11 @@
 .manual-binder-pages{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:.5rem}.manual-binder-pages button{min-height:60px}.manual-binder-pages small{display:block}.manual-binder-preview button,.manual-binder-move button{min-height:44px}.manual-binder-move{padding:1rem;border:1px solid #8885;border-radius:.6rem;display:grid;gap:.6rem}
 
 .collection-pinned-sets{display:flex;gap:.5rem;overflow-x:auto;padding:.35rem 0 .75rem}.collection-pinned-sets button{min-height:44px;white-space:nowrap}.collection-set-series{scroll-margin-top:5rem}
+
+/* Nov 28 2026 (simpler app): the first-run welcome on an empty Collection. */
+.collection-portfolio-welcome { display: grid; gap: 12px; justify-items: start; text-align: start; }
+.collection-portfolio-welcome h2 { margin: 0; }
+.collection-portfolio-welcome p { margin: 0; }
+.collection-portfolio-welcome__actions { display: grid; gap: 10px; width: 100%; max-width: 420px; }
+.collection-portfolio-welcome__actions > button { width: 100%; min-height: 48px; justify-content: center; }
+.collection-portfolio-welcome__actions > button:last-child:not(:first-child) { width: auto; justify-self: start; min-height: 44px; }

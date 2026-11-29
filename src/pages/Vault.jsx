@@ -313,7 +313,7 @@ export default function VaultPage(props) {
           accent="vault"
           className="vault-live-home-dashboard vault-v4-dashboard"
           ariaLabel="Vault intelligence dashboard"
-          label={activeWorkspaceName ? `Vault / ${activeWorkspaceName}` : "Vault"}
+          label={activeWorkspaceName ? `Collect / ${activeWorkspaceName}` : "Collect"}
           title="Vault Command Center"
           description="Collection value, storage, condition, proof, and next collector actions."
           primaryAction={{ label: "Quick Add", icon: "plus", onClick: () => openVaultQuickAddFlow() }}
@@ -801,7 +801,7 @@ export default function VaultPage(props) {
         accent="vault"
         className="vault-v4-detail-board"
         ariaLabel="Vault collection workspace"
-        label={activeWorkspaceName ? `Vault / ${activeWorkspaceName}` : "Vault"}
+        label={activeWorkspaceName ? `Collect / ${activeWorkspaceName}` : "Collect"}
         title="Vault Collection"
         description="Browse owned items, folders, sets, storage, condition, and proof inside the same protected collection workspace."
         primaryAction={{ label: "Quick Add", icon: "plus", onClick: () => openVaultQuickAddFlow() }}

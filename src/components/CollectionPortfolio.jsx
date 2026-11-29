@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { exportFile, exportFileError, exportFileStatus } from "../native/nativeFiles.js";
-import { BottomSheet, FilterButton, QuietButton, SearchField } from "./operations/OperationsUI.jsx";
+import { BottomSheet, FilterButton, PrimaryButton, QuietButton, SearchField, SecondaryButton } from "./operations/OperationsUI.jsx";
 import { PortfolioChooser, PortfolioItemGrid, PortfolioMostValuable, PortfolioValueChart } from "./CollectionPortfolioViews.jsx";
 import { createPortfolioStore, getPortfolioItemKey, getPortfolioItemValuation, portfolioSeries, selectPortfolioItems, summarizePortfolio } from "../utils/collectionPortfolio.mjs";
 import { groupCollectionCopies } from "../utils/collectionCopyGroups.mjs";
@@ -15,6 +15,8 @@ import './collection-next.css';
 
 const PERIODS = [["1d", "1D"], ["7d", "7D"], ["1m", "1M"], ["3m", "3M"], ["6m", "6M"], ["max", "MAX"]];
 const EMPTY_FEATURES = Object.freeze({});
+const EMPTY_FILTERS = Object.freeze({});
+const EMPTY_LIST = Object.freeze([]);
 const EXTRA_FILTER_LABELS = {storage:"Storage", language:"Language", finish:"Finish", edition:"Edition", coverage:"Valuation"};
 const COVERAGE_LABELS = {valued:"Valued in USD", unvalued:"Not valued", "other-currency":"Other currencies"};
 const money = (value) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);
@@ -25,7 +27,7 @@ function identity(prefix) { return `${prefix}-${globalThis.crypto?.randomUUID?.(
 
 export default function CollectionPortfolio({
   items = [], visibleItems = [], preferenceScope, query, onQueryChange, conditionFilter,
-  onOpenFilters, onClearFilters, onOpenItem, onOpenGroup, onAddItem, resolveItemImage, moreActions,
+  onOpenFilters, onClearFilters, onOpenItem, onOpenGroup, onAddItem, onScanCard, onSearchCard, resolveItemImage, moreActions,
   features = EMPTY_FEATURES, onLockedFeature, viewState, onViewStateChange, gameFilters, filterSummary = null, gameFiltered = false, externalFilterState = {}, onRestoreExternalFilters,
 }) {
   const [initial] = useState(() => { const store = createPortfolioStore({ storage: deviceStorage(), scope: preferenceScope }); return { store, result: store.load() }; });
@@ -33,7 +35,7 @@ export default function CollectionPortfolio({
   const [extraPreferences,setExtraPreferences]=useState(()=>extraStore.load());
   const [snapshotNote,setSnapshotNote]=useState('');
   const [exportScope,setExportScope]=useState('portfolio');
-  const extraFilters=viewState.extraFilters||{};
+  const extraFilters=viewState.extraFilters||EMPTY_FILTERS;
   const activeExtraFilters=Object.entries(EXTRA_FILTER_LABELS).filter(([key])=>extraFilters[key]&&extraFilters[key]!=="all");
   const saveExtraPreferences=next=>{const result=extraStore.save(next);setExtraPreferences(result);};
   const [saved, setSaved] = useState(initial.result);
@@ -57,20 +59,21 @@ export default function CollectionPortfolio({
   const state = saved.state;
   const selectedId = activeId === "all" || state.portfolios.some((row) => row.id === activeId) ? activeId : "main";
   const activeName = selectedId === "all" ? "All portfolios" : state.portfolios.find((row) => row.id === selectedId)?.name || "Main";
-  const portfolioItems = selectPortfolioItems(items, state, selectedId);
-  const summary = summarizePortfolio(portfolioItems);
-  const portfolioGroups = groupCollectionCopies(portfolioItems);
+  // Speed (Nov 29 2026): these walk every record, so they are kept between renders, and lists
+  // used only inside a closed sheet are not built at all.
+  const portfolioItems = useMemo(() => selectPortfolioItems(items, state, selectedId), [items, state, selectedId]);
+  const summary = useMemo(() => summarizePortfolio(portfolioItems), [portfolioItems]);
+  const portfolioGroups = useMemo(() => groupCollectionCopies(portfolioItems), [portfolioItems]);
   const hasBrowseFilters = Boolean(query || conditionFilter || gameFiltered || purpose !== "all" || Object.values(extraFilters).some(value=>value&&value!=="all"));
-  const included = new Set(portfolioItems);
-  const shown = filterOwnedCollection(visibleItems.filter(item => included.has(item) && (purpose === "all" || inferOwnedItemPurpose(item) === purpose)),extraFilters);
-  const shownGroups = sortCollectionGroups(groupCollectionCopies(shown), sort);
-  const shownSummary = summarizePortfolio(shown);
-  const membershipItems = items.filter(item => !membershipQuery.trim() || [title(item), copyRecognition(item, {hidden}).title, copyRecognition(item, {hidden}).detail, item.id].join(" ").toLowerCase().includes(membershipQuery.trim().toLowerCase()));
-  const rankedGroups = portfolioGroups.filter(group => group.valuation.value !== null).sort((left, right) =>
-    right.valuation.value - left.valuation.value || title(left.item).localeCompare(title(right.item))).slice(0, 5);
+  const shown = useMemo(() => { const included = new Set(portfolioItems); return filterOwnedCollection(visibleItems.filter(item => included.has(item) && (purpose === "all" || inferOwnedItemPurpose(item) === purpose)),extraFilters); }, [portfolioItems, visibleItems, purpose, extraFilters]);
+  const shownGroups = useMemo(() => sortCollectionGroups(groupCollectionCopies(shown), sort), [shown, sort]);
+  const shownSummary = useMemo(() => summarizePortfolio(shown), [shown]);
+  const membershipItems = modal !== "form" ? EMPTY_LIST : items.filter(item => !membershipQuery.trim() || [title(item), copyRecognition(item, {hidden}).title, copyRecognition(item, {hidden}).detail, item.id].join(" ").toLowerCase().includes(membershipQuery.trim().toLowerCase()));
+  const rankedGroups = useMemo(() => portfolioGroups.filter(group => group.valuation.value !== null).sort((left, right) =>
+    right.valuation.value - left.valuation.value || title(left.item).localeCompare(title(right.item))).slice(0, 5), [portfolioGroups]);
   const openGroup = (group, opener) => onOpenGroup ? onOpenGroup(group, opener) : onOpenItem?.(group.item);
   const series = portfolioSeries(state.snapshots, { portfolioId: selectedId, period });
-  const rows = [{ id: "all", name: "All portfolios", count: groupCollectionCopies(items).length }, ...state.portfolios.map((row) => ({ ...row, count: groupCollectionCopies(selectPortfolioItems(items, state, row.id)).length, canManage: true, canMove: row.id !== "main" }))];
+  const rows = modal !== "chooser" ? EMPTY_LIST : [{ id: "all", name: "All portfolios", count: groupCollectionCopies(items).length }, ...state.portfolios.map((row) => ({ ...row, count: groupCollectionCopies(selectPortfolioItems(items, state, row.id)).length, canManage: true, canMove: row.id !== "main" }))];
   const modalNotice = formError || !saved.ok ? <div className="collection-portfolio-notice" role="alert"><p>{formError || saved.error}</p><button type="button" onClick={reloadSettings}>Reload portfolio settings</button></div> : null;
 
   useEffect(() => {
@@ -197,6 +200,24 @@ export default function CollectionPortfolio({
     onClearFilters?.();
     searchRef.current?.querySelector("input")?.focus();
   }
+
+  // Nov 28 2026 (simpler app): an empty collection shows one welcome card with the two ways to
+  // add a first card, not every tool (search, filters, totals, export) with nothing to act on.
+  const firstRun = !items.length && !hasBrowseFilters && saved.ok;
+  if (firstRun) return <section className="collection-portfolio" aria-label="Collection portfolio">
+    <div ref={contentRef}>
+      {message ? <p className="collection-portfolio-message" role="status">{message}</p> : null}
+      <section className="collection-portfolio-welcome collection-portfolio-empty" aria-labelledby="collection-portfolio-welcome-title">
+        <h2 id="collection-portfolio-welcome-title">Start your collection</h2>
+        <p>{onScanCard ? "Add your first card. Point your camera at it, or search for it by name." : "Add your first card, sealed product or collectible."}</p>
+        <div className="collection-portfolio-welcome__actions">
+          {onScanCard ? <PrimaryButton onClick={onScanCard}>Scan a card</PrimaryButton> : null}
+          {onSearchCard ? (onScanCard ? <SecondaryButton onClick={onSearchCard}>Search for a card</SecondaryButton> : <PrimaryButton onClick={onSearchCard}>Search for a card</PrimaryButton>) : null}
+          {onScanCard || onSearchCard ? <QuietButton onClick={onAddItem}>Type it in instead</QuietButton> : <PrimaryButton onClick={onAddItem}>Add item</PrimaryButton>}
+        </div>
+      </section>
+    </div>
+  </section>;
 
   return <section className="collection-portfolio" data-density={extraPreferences.state.density} aria-label="Collection portfolio">
     {items.length ? <PhoneMotionControl compact /> : null}

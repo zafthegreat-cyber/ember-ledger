@@ -28,7 +28,7 @@ https://vercel.com/docs/project-configuration/git-configuration#gitdeploymentena
 
 Use the exact head commit, CI run links and automatic Vercel preview recorded in
 PR #50. A green result from an older commit does not certify a new candidate.
-Fresh migration replay must include the complete current directory (95 files at
+Fresh migration replay must include the complete current directory (97 files at
 the November 29 main reconciliation), with inactive scheduled jobs, private RLS
 and a second no-op CLI migration run. No migration-history repair is allowed.
 

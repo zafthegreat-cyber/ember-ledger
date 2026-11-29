@@ -14,7 +14,7 @@ const [group] = groupCollectionCopies(inputs);
 equal(group.quantity, 2, "matching acquisitions show their combined quantity");
 same(group.item, pc, "the representative is the first original object, never a synthetic aggregate");
 same(group.records[0], pc); same(group.records[1], hold);
-equal(group.purposeCounts, [{ purpose: "PERSONAL_COLLECTION", label: "Personal collection", shortLabel: "PC", quantity: 1 }, { purpose: "HOLD", label: "Hold", shortLabel: "Hold", quantity: 1 }]);
+equal(group.purposeCounts, [{ purpose: "PERSONAL_COLLECTION", label: "Personal collection", shortLabel: "Collection", quantity: 1 }, { purpose: "HOLD", label: "Hold", shortLabel: "Hold", quantity: 1 }]);
 equal(group.valuation.value, 162.1); equal(group.valuation.knownCount, 2); equal(group.valuation.totalCount, 2); equal(group.valuation.partial, false);
 equal(JSON.stringify(inputs), before, "dates, costs, purpose, photos and original prices are unchanged");
 equal(groupCollectionCopies(inputs)[0].key, group.key, "same input produces a deterministic key");

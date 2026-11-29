@@ -70,3 +70,10 @@ html body .app.app-command-shell[data-theme] .collection-product-detail .ops-pag
 }
 
 .collection-product-copy-actions{display:flex;flex-wrap:wrap;gap:8px}.collection-product-copy-actions button{min-height:44px}
+
+/* Nov 28 2026 (simpler app): one-tap condition, printing, grade and language on the card page. */
+.app.app-command-shell[data-theme] .collection-product-quick-edit { display: grid; gap: 10px; min-width: 0; padding: 18px 20px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--surface-primary); }
+.app.app-command-shell[data-theme] .collection-product-quick-edit > button { justify-self: start; min-height: 44px; }
+.collection-copy-quick-edit { display: grid; gap: 4px; min-width: 0; }
+.collection-copy-quick-edit__status { margin: 0; min-height: 1.4em; color: var(--text-secondary); font-size: .875rem; }
+.collection-copy-quick-edit__status:empty { min-height: 0; }

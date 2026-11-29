@@ -90,12 +90,10 @@ export default function ScoutSubmitContent({ scope }) {
     scoutReportDateTimeLabel,
     scoutReportRows,
     scoutStockStatusLabel,
-    scoutStoreAliasDisplayValues,
     scoutStoreAreaScore,
     scoutStoreDistanceAreaLabel,
     scoutStoreLocationSummary,
     scoutStoreMatchesLookup,
-    scoutStoreRecentSignalLabel,
     scoutStoreSearchScore,
     scoutVisibilityOptionLabel,
     scoutWizardStepError,
@@ -608,9 +606,6 @@ export default function ScoutSubmitContent({ scope }) {
                       <div>
                         <strong>{getScoutStoreDisplayName(selectedStoreContext)}</strong>
                         <p>{getScoutQuickRetailer(selectedStoreContext)}{[selectedStoreContext.city, selectedStoreContext.state].filter(Boolean).length ? ` | ${[selectedStoreContext.city, selectedStoreContext.state].filter(Boolean).join(", ")}` : ""}{selectedStoreContext.address ? ` | ${selectedStoreContext.address}` : ""}</p>
-                        {scoutStoreAliasDisplayValues(selectedStoreContext).length ? (
-                          <small className="scout-store-alias-line">Also searchable as: {scoutStoreAliasDisplayValues(selectedStoreContext).join(", ")}</small>
-                        ) : null}
                       </div>
                       <span className="scout-store-temperature scout-store-temperature-watching">{selectedStore ? "Store selected" : "Manual location"}</span>
                     </div>
@@ -877,9 +872,6 @@ export default function ScoutSubmitContent({ scope }) {
                   <div>
                     <strong>{getScoutStoreDisplayName(selectedStoreContext)}</strong>
                     <p>{getScoutQuickRetailer(selectedStoreContext)}{[selectedStoreContext.city, selectedStoreContext.state].filter(Boolean).length ? ` | ${[selectedStoreContext.city, selectedStoreContext.state].filter(Boolean).join(", ")}` : ""}{getScoutQuickStoreZip(selectedStoreContext) ? ` | ${getScoutQuickStoreZip(selectedStoreContext)}` : ""}{selectedStoreContext.address ? ` | ${selectedStoreContext.address}` : ""}</p>
-                    {scoutStoreAliasDisplayValues(selectedStoreContext).length ? (
-                      <small className="scout-store-alias-line">Also searchable as: {scoutStoreAliasDisplayValues(selectedStoreContext).join(", ")}</small>
-                    ) : null}
                   </div>
                   {currentType.isGuess ? <span className="scout-store-temperature scout-store-temperature-watching">{selectedStore ? "Store selected" : "Manual location selected"}</span> : (
                     <button type="button" className="secondary-button scout-store-change" aria-label="Change store" onClick={clearScoutStoreSelection}>Change</button>
@@ -946,21 +938,25 @@ export default function ScoutSubmitContent({ scope }) {
                 </details>
                 <div className="scout-report-store-list">
                   {recommendedStoreRows.length ? recommendedStoreRows.map((row) => {
-                    const aliasValues = scoutStoreAliasDisplayValues(row.store);
+                    // Nov 28 2026 (simpler app): tap anywhere on a store to pick it (the Select store
+                    // button stays for keyboards and screen readers), nicknames stay searchable but are
+                    // not listed, and the status is one line.
                     return (
-                      <article key={row.id || `${row.name}-${row.city}`} className="scout-report-store-card scout-report-store-card--result">
+                      <article
+                        key={row.id || `${row.name}-${row.city}`}
+                        className="scout-report-store-card scout-report-store-card--result scout-report-store-card--tap"
+                        onClick={(event) => { if (!event.target.closest("button, a, input")) selectQuickScoutReportStore(row.store); }}
+                      >
                         <div className="scout-report-store-top">
                           <div>
                             <strong>{row.name}</strong>
                             <p className="scout-store-location-copy">{row.address || scoutStoreLocationSummary(row.store)}</p>
-                            {aliasValues.length ? <small className="scout-store-alias-line">Also searchable as: {aliasValues.join(", ")}</small> : null}
                           </div>
                           <span className="scout-store-type-badge">{row.retailer || "Store"}</span>
                         </div>
                         <div className="scout-report-store-meta scout-report-store-meta--friendly">
                           <span>{scoutStoreDistanceAreaLabel(row)}</span>
-                          <span>{scoutStoreRecentSignalLabel(row)}</span>
-                          <span>{row.latestReport ? scoutStockStatusLabel(row.latestReport.stockStatus || row.latestReport.stock_status || "") : "No recent signals"}</span>
+                          <span>{row.latestReport ? scoutStockStatusLabel(row.latestReport.stockStatus || row.latestReport.stock_status || "") : "No recent reports"}</span>
                         </div>
                         <div className="scout-report-store-actions">
                           <button type="button" className="secondary-button" onClick={() => selectQuickScoutReportStore(row.store)}>Select store</button>
