@@ -16,6 +16,8 @@ export default function MarketPage(props) {
   const fullBoard = Boolean(useContext(ExperiencePresentationContext)?.showAdminTools);
   const {
     catalogGame = CATALOG_GAME_AUTO,
+    catalogLanguageFilter = "auto",
+    catalogLanguageOptions = [],
     catalogGameOptions = [],
     catalogImage,
     catalogSearch,
@@ -34,6 +36,7 @@ export default function MarketPage(props) {
     openProductAddFlow,
     phase2RecentDeals,
     setCatalogGame,
+    setCatalogLanguageFilter,
     setCatalogSearch,
     setTideTradrSubTab,
     submitCatalogSearch,
@@ -45,9 +48,13 @@ export default function MarketPage(props) {
   const searchInputRef = useRef(null);
   const searchStatusId = useId();
   const gameChoiceId = useId();
+  const languageChoiceId = useId();
   // Nov 29 2026: the games the catalog holds besides Pokémon (the Game choice shows once there is one).
   const catalogGameIds = catalogGameOptions.map((option) => option.value).filter((value) => value !== CATALOG_GAME_AUTO && value !== CATALOG_GAME_ALL);
   const catalogGamesText = catalogGameIds.length > 3 ? `Pokémon and ${catalogGameIds.length} other games` : catalogGamesList(catalogGameIds);
+  const showGameChoice = Boolean(catalogGameIds.length && setCatalogGame);
+  // Nov 28 2026: the Language choice is for Pokémon searches (other games are filed in English).
+  const showLanguageChoice = Boolean(setCatalogLanguageFilter && catalogLanguageOptions.length && (catalogGame === CATALOG_GAME_AUTO || catalogGame === "pokemon"));
   const marketResultCount = Math.max(0, Number(supabaseCatalogStatus.totalCount ?? tideTradrCatalogResults.length) || 0);
   const submittedQuery = String(submittedCatalogSearch || "").trim();
   const currentPage = Math.max(1, Number(supabaseCatalogStatus.page) || 1);
@@ -214,12 +221,24 @@ export default function MarketPage(props) {
               <strong>{catalogSearchHasRun ? `${marketResultCount} results` : "Ready"}</strong>
             </div>
 
-            {catalogGameIds.length && setCatalogGame ? (
+            {showGameChoice || showLanguageChoice ? (
               <div className="market-v4-game-choice">
-                <label htmlFor={gameChoiceId}>Game</label>
-                <select id={gameChoiceId} value={catalogGame} onChange={(event) => setCatalogGame(event.target.value)}>
-                  {catalogGameOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                </select>
+                {showGameChoice ? (
+                  <span className="market-v4-search-choice">
+                    <label htmlFor={gameChoiceId}>Game</label>
+                    <select id={gameChoiceId} value={catalogGame} onChange={(event) => setCatalogGame(event.target.value)}>
+                      {catalogGameOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                    </select>
+                  </span>
+                ) : null}
+                {showLanguageChoice ? (
+                  <span className="market-v4-search-choice">
+                    <label htmlFor={languageChoiceId}>Language</label>
+                    <select id={languageChoiceId} value={catalogLanguageFilter} onChange={(event) => setCatalogLanguageFilter(event.target.value)}>
+                      {catalogLanguageOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                    </select>
+                  </span>
+                ) : null}
               </div>
             ) : null}
             <form
