@@ -4,7 +4,7 @@ Requested October 25, 2026. This is an app-wide implementation backlog, starting
 with shared controls used in Market, Vault and item entry. The existing feature
 train and June UI review describe earlier work; this list tracks a new pass.
 
-Status: **75 verified complete; 2 in progress; 23 queued.**
+Status: **85 verified complete; 2 in progress; 13 queued.**
 Items are refinements to inspect and implement, not claims that every existing
 feature is absent. Verify the current behavior before changing each queued item.
 Local implementation and verification are authorized. Production deployment,
@@ -79,16 +79,16 @@ when the stated outcome is implemented and its relevant check passes.
 
 | # | Priority | Improvement and acceptance outcome | Status |
 |---|---|---|---|
-| 41 | P1 | Pair report freshness labels with a readable observation timestamp. | Queued |
-| 42 | P1 | Explain the difference between a current observation, an older report and an unverified claim. | Queued |
-| 43 | P2 | Keep selected store and filters synchronized between map and list views. | Queued |
-| 44 | P2 | Offer manual city/area selection when location access is unavailable. | Queued |
-| 45 | P1 | Ask for review of a stale offline report before publishing it as a current observation. | Queued |
-| 46 | P1 | Explain missing evidence and sensitive information in the report review step before submission. | Queued |
-| 47 | P2 | Make travel context understandable without exposing private restock patterns or exact quantities. | Queued |
-| 48 | P1 | Distinguish a manual watch, a configured provider and a verified notification delivery. | Queued |
-| 49 | P2 | Make potential duplicate report review preserve the reporter's draft and evidence. | Queued |
-| 50 | P2 | Use consistent, actionable moderation reasons across report cards and review screens. | Queued |
+| 41 | P1 | Pair report freshness labels with a readable observation timestamp. | Complete |
+| 42 | P1 | Explain the difference between a current observation, an older report and an unverified claim. | Complete |
+| 43 | P2 | Keep selected store and filters synchronized between map and list views. | Complete |
+| 44 | P2 | Offer manual city/area selection when location access is unavailable. | Complete |
+| 45 | P1 | Ask for review of a stale offline report before publishing it as a current observation. | Complete |
+| 46 | P1 | Explain missing evidence and sensitive information in the report review step before submission. | Complete |
+| 47 | P2 | Make travel context understandable without exposing private restock patterns or exact quantities. | Complete |
+| 48 | P1 | Distinguish a manual watch, a configured provider and a verified notification delivery. | Complete |
+| 49 | P2 | Make potential duplicate report review preserve the reporter's draft and evidence. | Complete |
+| 50 | P2 | Use consistent, actionable moderation reasons across report cards and review screens. | Complete |
 
 ## Batch 6: Hearth, navigation and startup
 
@@ -1153,3 +1153,37 @@ Shared helpers are in `src/utils/sellNotices.mjs`.
   problem that moves to the field (and its step); focus moves to the summary after a blocked save.
 - **#79 Upload retry.** A failed private photo upload offers "Try again" with the same file; if the
   photo uploaded but the preview link failed, Try again asks for the link only. The form is untouched.
+
+
+### November 29 (night): tracker batch 5, Restocks (#41-#50)
+
+Each item was checked against `main` first. Tests: `scripts/test-tracker-improvements.mjs` (CI "More node suites").
+Shared helpers are in `src/utils/restockNotices.mjs`.
+
+- **#41 Report time beside the label.** The overview report cards now show "Seen today 3:40 PM" (or
+  yesterday, or the date) next to Fresh/Aging/Old; the store page and report list already showed it.
+- **#42 What the labels mean.** Report details have "What these labels mean": Fresh (under 2 hours),
+  Aging (2 to 8 hours), Old (over 8 hours, history only), Not verified and Verified.
+- **#43 Map and list stay in step (already done).** The chosen area is one shared setting
+  (`useNearbyPreference` in `src/utils/nearbyPreference.mjs`) read by the restock map, the report feed
+  and the report browser; on the map, the store list and the pins share one selected store, and
+  "Store reports" opens the list for that store (`src/features/restocks/RestockMapCard.jsx`).
+- **#44 Choose a city when location is off.** If the map can't get your location, it says so and
+  shows a city or ZIP picker right there; picking one moves the map to that area.
+- **#45 Older visits are called out.** When the visit is more than 2 hours old (a report kept
+  offline, say), the review step says first, before Share, that it will show as an older report and
+  not as stock now, and to check the store, time and items.
+- **#46 Before you share.** The review step lists what is missing (no photo, so it shows as not
+  verified) and private details the note looks like it has (phone, email, address...), before Share.
+- **#47 Amounts as a range.** Report cards and details show "1-2 seen", "3-5 seen", "6-11 seen" or
+  "12+ seen" instead of the exact count (AGENTS.md: no exact quantities). Your own stock records keep
+  exact numbers.
+- **#48 Following vs delivery.** The map says "Following · alerts follow your alert settings" instead
+  of promising alerts; Alert Preferences say phone or browser notifications only arrive once they are
+  on and the device confirms it; a configured retailer source reads "Connected retailer feed", not
+  "Official API".
+- **#49 Recent report for the same store.** The review step says when someone reported the store in
+  the last 2 hours, that saving still helps by confirming it, and that the draft and photo stay.
+- **#50 Same moderation words.** The admin buttons on report cards and the report menu read their
+  labels from one list (Mark verified, Flag for review, Mark inaccurate, Duplicate, Mark stale,
+  Restore, Hide).

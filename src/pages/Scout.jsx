@@ -74,6 +74,7 @@ import { BEST_BUY_ALERT_TYPES, BEST_BUY_NIGHTLY_DEFAULTS, BEST_BUY_STOCK_STATUSE
 import { SCOUT_CONFIDENCE_LEVELS, SCOUT_HISTORICAL_INTEL_SEED, SCOUT_SOURCE_TYPES, SCOUT_STORE_ALIASES, SCOUT_VISIBILITY_COPY, buildScoutRestockPatterns } from "../data/scoutRestockIntelSeed";
 import { DROP_RADAR_GUESS_LOCKED_MESSAGE, MIN_SCOUT_POINTS_FOR_GUESS, canSubmitScoutGuess, getScoutPoints, shouldUseDropRadarSeed } from "../utils/dropRadarUtils.mjs";
 import { matchesRegionalAreaFilters, normalizeCityLabel } from "../utils/regionalBrowsingUtils.js";
+import { ALERT_DELIVERY_NOTE, quantityBand, reportTimeLabel } from "../utils/restockNotices.mjs";
 const MISSING_STORE_STATES = [...STORE_DIRECTORY_STATES.map((state) => state.name), "Other"];
 import {
   cacheBestBuyStockResult,
@@ -1150,7 +1151,8 @@ function normalizeReportItemsForForm(source = {}) {
 function summarizeReportItem(item = {}, money = formatScoutMoney) {
   const parts = [
     item.productName || "No item details added",
-    item.quantity ? `Qty ${item.quantity}` : "Qty unknown",
+    // #47 (Nov 29 2026): a range, not an exact count, so a store's stock levels aren't published.
+    quantityBand(item.quantity) || "Amount not added",
     Number(item.price || 0) > 0 ? money(item.price) : "",
   ].filter(Boolean);
   return parts.join(" - ");
@@ -4455,6 +4457,8 @@ async function handleUpdateStore(e) {
           : report.productName || report.product_name || report.note || report.notes || stockStatus || "Store signal needs details",
         status: stockStatus || scoutReportStatusLabel(report),
         freshness: scoutFreshnessLabel(report),
+        // #41 (Nov 29 2026): the label comes with a readable time.
+        seenAt: reportTimeLabel(restockReportObservedTimestamp(report) || ""),
         confidenceScore,
         confidenceLabel: scoutSignalConfidenceLabel(confidenceScore),
         confidenceTone: scoutSignalTone(confidenceScore),
@@ -5143,7 +5147,7 @@ async function handleUpdateStore(e) {
                     <strong>{report.storeName}</strong>
                     <span>{report.area || report.retailer}</span>
                   </span>
-                  <b>{report.freshness}</b>
+                  <b>{report.freshness}{report.seenAt ? <small className="scout-report-seen-at"> · {report.seenAt}</small> : null}</b>
                 </div>
                 <p className="scout-overview-report-summary">{report.summary}</p>
                 <div className="scout-command-confidence-row" title={`Confidence comes from how many people confirmed this report and how recent it is${report.verifiedByCount != null ? ` (${report.verifiedByCount} confirmation${Number(report.verifiedByCount) === 1 ? "" : "s"})` : ""}.`}>
@@ -6176,6 +6180,7 @@ async function handleUpdateStore(e) {
             <details style={{ ...styles.card, boxShadow: "none", marginTop: "14px", padding: "14px" }}>
               <summary style={{ cursor: "pointer", fontWeight: 800 }}>Alert Preferences</summary>
               <div style={{ marginTop: "10px" }}>
+                <p className="scout-alert-delivery-note" data-alert-delivery="true">{ALERT_DELIVERY_NOTE}</p>
                 {alertPreferenceRows.map((row) => {
                   const active = Boolean(alertSettings[row.key]);
                   return (

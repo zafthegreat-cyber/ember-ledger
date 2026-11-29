@@ -11,6 +11,7 @@ import { applyWorkspaceSources, captureRecoverySources, recoverWorkspaceSources,
 import { claimWorkspaceOwner } from "../src/features/persistence/workspaceOwnerBinding.js";
 import { previewBackupRestore } from "../src/features/backup/restorePreview.js";
 import { preserveLegacyReportZeros } from "../src/utils/restockDetailItems.mjs";
+import { quantityBand } from "../src/utils/restockNotices.mjs";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -221,7 +222,7 @@ await check("actual saved report details show category-only observations without
   visit(ast); assert(expression, "Extract the real saved-report details JSX");
   const helpers = new Function(`${actualFunction(app, "normalizeScoutReportItems")}\n${actualFunction(app, "scoutReportDetailItemSummary")}\nreturn { normalizeScoutReportItems, scoutReportDetailItemSummary };`)();
   const code = transformSync(`function DetailsRows({selectedScoutReport}) { return (${expression}); }`, { loader: "jsx", format: "cjs" }).code;
-  const DetailsRows = new Function("React", "normalizeScoutReportItems", "scoutReportDetailItemSummary", "money", `${code}\nreturn DetailsRows;`)(React, helpers.normalizeScoutReportItems, helpers.scoutReportDetailItemSummary, (value) => `$${value}`);
+  const DetailsRows = new Function("React", "normalizeScoutReportItems", "scoutReportDetailItemSummary", "money", "quantityBand", `${code}\nreturn DetailsRows;`)(React, helpers.normalizeScoutReportItems, helpers.scoutReportDetailItemSummary, (value) => `$${value}`, quantityBand);
   const categoryOnly = Object.freeze({ id: "qa-category-only", productCategory: "Pokemon TCG", visibility: "private_from_map", verified: false });
   const before = JSON.stringify(categoryOnly);
   const render = (report) => renderToStaticMarkup(React.createElement(DetailsRows, { selectedScoutReport: report }));
@@ -232,7 +233,7 @@ await check("actual saved report details show category-only observations without
   }
   assert.match(render({}), /Details needed/);
   const itemMarkup = render({ itemsSeen: [{ productName: "Existing named item", quantity: 2 }] });
-  assert.match(itemMarkup, /Existing named item/); assert.match(itemMarkup, /Qty 2/); assert.doesNotMatch(itemMarkup, /Category reported/);
+  assert.match(itemMarkup, /Existing named item/); assert.match(itemMarkup, /1-2 seen/); assert.doesNotMatch(itemMarkup, /Category reported/);
   assert.equal(JSON.stringify(categoryOnly), before);
 });
 await check("actual report detail edits retain indirect screenshot provenance, all products and unverified state", () => {

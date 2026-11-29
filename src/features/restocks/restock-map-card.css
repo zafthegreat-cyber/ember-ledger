@@ -104,3 +104,5 @@ html body .app .restock-map-card__more { min-height: 44px; padding: 0 14px; bord
 @media (max-width: 640px) {
   .restock-start > .restock-map-card { margin-left: -13px; margin-right: -13px; border-left: 0; border-right: 0; border-radius: 0; }
 }
+/* #44 (Nov 29 2026): city or ZIP picker shown when location can't be used. */
+.restock-map-card__area { margin: 0; }

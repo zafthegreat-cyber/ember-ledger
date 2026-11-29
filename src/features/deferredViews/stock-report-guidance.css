@@ -139,3 +139,6 @@
   outline: 2px solid var(--action-primary);
   outline-offset: 3px;
 }
+/* #46 (Nov 29 2026): checks shown before a report is shared. */
+.stock-report-share-checks { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--status-warning, var(--border-strong, currentColor)); border-radius: 12px; font-size: 0.875rem; }
+.stock-report-share-checks ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }

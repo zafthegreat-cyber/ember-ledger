@@ -94,3 +94,8 @@ export function moderatorReportPreview(value = "") {
   const list = words.length <= 1 ? words[0] || "" : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
   return { text, removed, note: list ? `Before sending, Code 3 TCG removes ${list} from your note.` : "" };
 }
+/** #46 (Nov 29 2026): "a phone number and an email address" for the kinds found, or "". */
+export function privateDetailList(kinds = []) {
+  const words = [...new Set(kinds)].map((kind) => KIND_WORDS[kind]).filter(Boolean);
+  return words.length <= 1 ? words[0] || "" : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}

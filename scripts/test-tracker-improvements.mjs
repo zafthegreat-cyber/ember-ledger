@@ -29,6 +29,9 @@ import { INVENTORY_STATUSES } from "../src/features/flipScout/constants.js";
 import { returnSaleContext } from "../src/features/manualLifecycles/returnLedger.js";
 import { tradeConditionKey, tradeLanguageKey, tradeMismatchNotice } from "../src/utils/tradeValueUtils.js";
 import { activeOrderFilterLabel, keepSelectedVisible } from "../src/features/purchaseReceiving/orderBrowser.js";
+import { ALERT_DELIVERY_NOTE, RESTOCK_LABEL_MEANINGS, formVisitTime, quantityBand, recentStoreReportNote, reportShareChecks, reportTimeLabel, staleVisitNote } from "../src/utils/restockNotices.mjs";
+import { privateDetailList } from "../src/utils/privateDetailRedaction.mjs";
+import { RETAILER_DROP_SOURCE_LABELS } from "../src/utils/retailerDropSources.mjs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
@@ -942,5 +945,127 @@ describe("#79 failed uploads offer Try again", () => {
     assert.ok(app.includes("onAction: () => handleImageUpload({ target: { files: [file] } }, setter, folder) });"));
     assert.ok(app.includes("return showAppMessage(\"Image uploaded, but the private preview link could not be created.\", { actionLabel: \"Try again\", persist: true, onAction: retryPreview });"));
     assert.ok(app.includes("setVaultToast(String(message || \"Something went wrong.\"), details);"));
+  });
+});
+
+describe("#41 report labels come with a readable time", () => {
+  it("says today, yesterday or the date", () => {
+    const now = new Date(2026, 10, 29, 18, 0).getTime();
+    assert.match(reportTimeLabel(new Date(2026, 10, 29, 15, 40), now), /^Seen today 3:40\sPM$/);
+    assert.match(reportTimeLabel(new Date(2026, 10, 28, 9, 5).toISOString(), now), /^Seen yesterday 9:05\sAM$/);
+    assert.match(reportTimeLabel(new Date(2026, 10, 20, 12, 0), now), /^Seen Nov 20, 12:00\sPM$/);
+    assert.equal(reportTimeLabel("", now), "");
+    assert.equal(reportTimeLabel("not a date", now), "");
+  });
+  it("the overview report card shows it beside the freshness label", () => {
+    const scout = read("src/pages/Scout.jsx");
+    assert.ok(scout.includes("seenAt: reportTimeLabel(restockReportObservedTimestamp(report) || \"\"),"));
+    assert.ok(scout.includes("{report.seenAt ? <small className=\"scout-report-seen-at\"> · {report.seenAt}</small> : null}"));
+  });
+});
+
+describe("#42 report details say what the labels mean", () => {
+  it("explains fresh, aging, old, not verified and verified", () => {
+    assert.deepEqual(RESTOCK_LABEL_MEANINGS.map((row) => row.term), ["Fresh", "Aging", "Old", "Not verified", "Verified"]);
+    assert.ok(RESTOCK_LABEL_MEANINGS.every((row) => row.meaning.endsWith(".")));
+    assert.ok(read("src/components/RestockReportDetails.jsx").includes("<summary>What these labels mean</summary>"));
+  });
+});
+
+describe("#45 an older visit is called out before it is shared", () => {
+  it("says so only when the visit is more than 2 hours old", () => {
+    const now = Date.parse("2026-11-29T18:00:00Z");
+    assert.equal(staleVisitNote("2026-11-29T16:30:00Z", now), "");
+    assert.equal(staleVisitNote("2026-11-29T19:00:00Z", now), "");
+    assert.equal(staleVisitNote("", now), "");
+    assert.equal(staleVisitNote(null, now), "");
+    assert.match(staleVisitNote("2026-11-29T13:00:00Z", now), /^This visit was 5 hours ago, so it will show as an older report, not as stock on the shelf now./);
+    assert.match(staleVisitNote("2026-11-26T18:00:00Z", now), /3 days ago/);
+  });
+  it("reads the typed date and time as local time", () => {
+    assert.equal(formVisitTime({ reportDate: "2026-11-29", reportTime: "09:30" }).getTime(), new Date(2026, 10, 29, 9, 30).getTime());
+    assert.equal(formVisitTime({}), null);
+    assert.equal(formVisitTime({ reportDate: "not a date" }), null);
+  });
+  it("the review step lists it first under Before you share", () => {
+    assert.ok(read("src/features/deferredViews/ScoutSubmitContent.jsx").includes("const checks = [staleVisitNote(formVisitTime(form)), ...reportShareChecks("));
+  });
+});
+
+describe("#46 the review step says what is missing or private", () => {
+  it("names a missing photo and private details found in the note", () => {
+    assert.deepEqual(reportShareChecks({ hasPhoto: true, note: "Two ETBs on the endcap" }), []);
+    assert.deepEqual(reportShareChecks({ hasPhoto: false }), ["No photo: others can't check this report, so it shows as not verified."]);
+    const [check] = reportShareChecks({ hasPhoto: true, note: "text me at 757-555-0142 or pat@example.com" });
+    assert.match(check, /^Your note looks like it has (a phone number and an email address|an email address and a phone number)\. Take it out before sharing, because other members can read notes\.$/);
+    assert.equal(privateDetailList([]), "");
+    assert.equal(privateDetailList(["email"]), "an email address");
+  });
+  it("the review step shows the checks before the share button", () => {
+    const review = read("src/features/deferredViews/ScoutSubmitContent.jsx");
+    assert.ok(review.includes("<strong>Before you share</strong>"));
+    assert.ok(review.includes("recentNote={quickScoutRecentReportNote?.(storeSelection) || \"\"}"));
+  });
+});
+
+describe("#47 report amounts show as a range", () => {
+  it("bands counts so a store's stock levels aren't published", () => {
+    assert.equal(quantityBand(""), "");
+    assert.equal(quantityBand("0"), "");
+    assert.equal(quantityBand(1), "1-2 seen");
+    assert.equal(quantityBand("4"), "3-5 seen");
+    assert.equal(quantityBand(9), "6-11 seen");
+    assert.equal(quantityBand(40), "12+ seen");
+  });
+  it("report cards and details use the range, not the exact count", () => {
+    assert.ok(!read("src/pages/Scout.jsx").includes("`Qty ${item.quantity}`"));
+    assert.ok(read("src/components/RestockReportDetails.jsx").includes("<dt>Amount seen</dt>"));
+    assert.ok(read("src/App.jsx").includes("quantityBand(item.quantity) || \"Amount not added\""));
+  });
+});
+
+describe("#48 following, a connected feed and a delivered alert read differently", () => {
+  it("a connected feed is not called official, and following doesn't promise delivery", () => {
+    assert.equal(RETAILER_DROP_SOURCE_LABELS["configured-api"], "Connected retailer feed");
+    assert.equal(RETAILER_DROP_SOURCE_LABELS["official-api"], "Official API");
+    const map = read("src/features/restocks/RestockMapCard.jsx");
+    assert.ok(map.includes("Following · alerts follow your alert settings"));
+    assert.ok(!map.includes("you'll get alerts"));
+  });
+  it("alert preferences say notifications need the device to confirm", () => {
+    assert.match(ALERT_DELIVERY_NOTE, /only arrive after you turn them on in Alerts and this device confirms it\./);
+    assert.ok(read("src/pages/Scout.jsx").includes("<p className=\"scout-alert-delivery-note\" data-alert-delivery=\"true\">{ALERT_DELIVERY_NOTE}</p>"));
+  });
+});
+
+describe("#49 a recent report for the same store keeps the draft", () => {
+  it("says how recent, and that the draft stays", () => {
+    const now = Date.parse("2026-11-29T18:00:00Z");
+    assert.equal(recentStoreReportNote([], now), "");
+    assert.equal(recentStoreReportNote([{ observedAt: "2026-11-29T14:00:00Z" }], now), "");
+    assert.match(recentStoreReportNote([{ observedAt: "2026-11-29T17:35:00Z" }, { createdAt: "2026-11-29T12:00:00Z" }], now), /^Someone reported this store 25 minutes ago\. .* Your draft and photo stay here until you save or cancel\.$/);
+    assert.match(recentStoreReportNote([{ reported_at: "2026-11-29T16:30:00Z" }], now), /2 hours ago/);
+  });
+  it("the review step reads the store's reports through the app", () => {
+    assert.ok(read("src/App.jsx").includes("return recentStoreReportNote(storeId ? scoutReportsByStore[String(storeId)] || [] : []);"));
+  });
+});
+
+describe("#50 moderation buttons use the same words everywhere", () => {
+  it("the report card buttons and the report menu read from one list", () => {
+    const app = read("src/App.jsx");
+    assert.ok(app.includes("{SCOUT_ADMIN_MODERATION_ACTIONS.confirm.label}</button>"));
+    assert.ok(app.includes("{SCOUT_ADMIN_MODERATION_ACTIONS.needsReview.label}</button>"));
+    assert.ok(app.includes("label: SCOUT_ADMIN_MODERATION_ACTIONS[key].label"));
+    assert.ok(!app.includes("queueScoutReportAdminModeration(report, \"needsReview\")}>Needs Review</button>"));
+  });
+});
+
+describe("#44 the map offers a city or ZIP when location is off", () => {
+  it("both location failures show the picker, and choosing an area clears the note", () => {
+    const map = read("src/features/restocks/RestockMapCard.jsx");
+    assert.equal(map.split("setLocateFailed(true);").length - 1, 2);
+    assert.ok(map.includes("<NationwideLocationPicker allowModes={false} allowRadius={false} label=\"Your city or ZIP\" onAreaSelected={() => { setLocateFailed(false); setLocateNote(\"\"); }} />"));
+    assert.match(map, /choose your city or ZIP below, or drag the map to your area./);
   });
 });

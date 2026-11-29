@@ -3,6 +3,15 @@ import { PrivateStorageImage } from "../../components/PrivateReceipt.jsx";
 import StockScreenshotImport from "../../components/StockScreenshotImport.jsx";
 import { RecentRestockStores, RestockLocalSaveNotice, RestockOfflineNotice } from "../../components/RestockShortcuts.jsx";
 import { recentReportedStoreRows } from "../../utils/restockShortcuts.mjs";
+import { formVisitTime, reportShareChecks, staleVisitNote } from "../../utils/restockNotices.mjs";
+
+// #45 / #46 / #49 (Nov 29 2026): an older visit, what is missing or private, and any report for
+// this store from the last 2 hours, said before the report is shared. Nothing here changes the draft.
+function ReportShareChecks({ form, recentNote = "" }) {
+  const checks = [staleVisitNote(formVisitTime(form)), ...reportShareChecks({ hasPhoto: Boolean(form.photoUrl), note: form.note, isPublic: (form.visibility || "public") === "public" }), ...(recentNote ? [recentNote] : [])].filter(Boolean);
+  if (!checks.length) return null;
+  return <div className="stock-report-share-checks" role="note" data-report-share-checks="true"><strong>Before you share</strong><ul>{checks.map((check) => <li key={check}>{check}</li>)}</ul></div>;
+}
 import { normalizeStoreStateCode } from "../../data/storeStates.js";
 import { getRecordGame, normalizeCollectibleGame } from "../../utils/collectibleGames.mjs";
 import ManualStoreAreaFields from "../../components/ManualStoreAreaFields.jsx";
@@ -76,6 +85,7 @@ export default function ScoutSubmitContent({ scope }) {
     startAnotherScoutVisit,
     quickScoutStockLeftLabel,
     quickScoutStoreHasHistory,
+    quickScoutRecentReportNote,
     quickScoutStoreNeedsReviewConfirmation,
     quickScoutVisitDateTimeValue,
     quickScoutWizardTouchRef,
@@ -1354,6 +1364,7 @@ export default function ScoutSubmitContent({ scope }) {
                 {quickScoutReportForm.photoUrl ? <div className="scout-photo-preview"><PrivateStorageImage src={quickScoutReportForm.photoUrl} alt="Report photo to review before saving" authorizePrivate /><div><strong>Report photo attached</strong><span>Check for faces, addresses, or personal information before sharing.</span></div></div> : null}
               </div>
             ) : null}
+            {!currentType.isGuess ? <ReportShareChecks form={quickScoutReportForm} recentNote={quickScoutRecentReportNote?.(storeSelection) || ""} /> : null}
             {!currentType.isGuess && reviewStepError ? (
               <div className="stock-report-fix-checklist" aria-label="Missing report details">
                 <strong>A few details still need your attention</strong>

@@ -12,6 +12,7 @@ import ReadableTextPreference, {readTextSize,saveTextSize,applyTextSize} from '.
 import { pausedAlertIds } from './utils/notificationBrowse.mjs';
 import {readLegacyStorageLocation,writeLegacyStorageLocation} from './utils/legacyStorageMetadata.mjs';
 import {reviewedScreenshotReportFields} from './utils/screenshotReviewExtras.mjs';
+import { quantityBand, recentStoreReportNote } from './utils/restockNotices.mjs';
 import BarcodeScanner from "./components/BarcodeScanner.jsx";
 import { DealCheck, RapidBarcodeBatch, RecentScans, ScannerModeToggles, ScanPriceCheck } from "./features/scanner/ScannerExtras.jsx";
 import { identifyWithAi } from "./services/aiScanService.js";
@@ -22052,6 +22053,12 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
     };
   }
 
+  // #49 (Nov 29 2026): a report for the same store in the last 2 hours, said plainly; the draft stays.
+  function quickScoutRecentReportNote(storeSelection = resolveQuickScoutStoreSelection()) {
+    const storeId = storeSelection.storeId || getScoutQuickStoreId(storeSelection.store || {});
+    return recentStoreReportNote(storeId ? scoutReportsByStore[String(storeId)] || [] : []);
+  }
+
   function quickScoutStoreHasHistory(storeSelection = resolveQuickScoutStoreSelection()) {
     const store = storeSelection.store || {};
     const storeId = storeSelection.storeId || getScoutQuickStoreId(store);
@@ -37238,13 +37245,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
   function getScoutReportAdminActions(report) {
     if (!adminEditModeActive) return [];
     return [
-      { label: "Mark verified", onClick: () => queueScoutReportAdminModeration(report, "confirm") },
-      { label: "Flag for review", onClick: () => queueScoutReportAdminModeration(report, "needsReview") },
-      { label: "Mark inaccurate", danger: true, onClick: () => queueScoutReportAdminModeration(report, "reject") },
-      { label: "Duplicate", danger: true, onClick: () => queueScoutReportAdminModeration(report, "duplicate") },
-      { label: "Mark stale", onClick: () => queueScoutReportAdminModeration(report, "stale") },
-      { label: "Restore", onClick: () => queueScoutReportAdminModeration(report, "restore") },
-      { label: "Hide", danger: true, onClick: () => queueScoutReportAdminModeration(report, "softDelete") },
+      ...[["confirm"], ["needsReview"], ["reject", true], ["duplicate", true], ["stale"], ["restore"], ["softDelete", true]].map(([key, danger]) => ({ label: SCOUT_ADMIN_MODERATION_ACTIONS[key].label, ...(danger ? { danger: true } : {}), onClick: () => queueScoutReportAdminModeration(report, key) })),
       { label: "View Audit", onClick: () => setVaultToast("Audit details are not available in this beta UI yet.") },
     ];
   }
@@ -40103,11 +40104,12 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               </div>
               {renderCommunityProfileSummary(report, { compact: true, adminDetail: true, className: "admin-reputation-profile-card" })}
               <div className="quick-actions">
-                <button type="button" onClick={() => queueScoutReportAdminModeration(report, "confirm")}>Confirm</button>
-                <button type="button" className="secondary-button" onClick={() => queueScoutReportAdminModeration(report, "needsReview")}>Needs Review</button>
-                <button type="button" className="secondary-button" onClick={() => queueScoutReportAdminModeration(report, "duplicate")}>Duplicate</button>
-                <button type="button" className="secondary-button" onClick={() => queueScoutReportAdminModeration(report, "stale")}>Stale</button>
-                <button type="button" className="ghost-button" onClick={() => queueScoutReportAdminModeration(report, "reject")}>Reject</button>
+                {/* #50 (Nov 29 2026): the same action words as the report menu. */}
+                <button type="button" onClick={() => queueScoutReportAdminModeration(report, "confirm")}>{SCOUT_ADMIN_MODERATION_ACTIONS.confirm.label}</button>
+                <button type="button" className="secondary-button" onClick={() => queueScoutReportAdminModeration(report, "needsReview")}>{SCOUT_ADMIN_MODERATION_ACTIONS.needsReview.label}</button>
+                <button type="button" className="secondary-button" onClick={() => queueScoutReportAdminModeration(report, "duplicate")}>{SCOUT_ADMIN_MODERATION_ACTIONS.duplicate.label}</button>
+                <button type="button" className="secondary-button" onClick={() => queueScoutReportAdminModeration(report, "stale")}>{SCOUT_ADMIN_MODERATION_ACTIONS.stale.label}</button>
+                <button type="button" className="ghost-button" onClick={() => queueScoutReportAdminModeration(report, "reject")}>{SCOUT_ADMIN_MODERATION_ACTIONS.reject.label}</button>
               </div>
             </article>
           )) : (
@@ -44234,6 +44236,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         startAnotherScoutVisit,
         quickScoutStockLeftLabel,
         quickScoutStoreHasHistory,
+        quickScoutRecentReportNote,
         quickScoutStoreNeedsReviewConfirmation,
         quickScoutVisitDateTimeValue,
         quickScoutWizardTouchRef,
@@ -49323,7 +49326,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                   normalizeScoutReportItems(selectedScoutReport).map((item, index) => (
                     <div key={`${item.productName}-${index}`} className="scout-report-detail-row">
                       <strong>{item.productName}</strong>
-                      <span>{[item.quantity ? `Qty ${item.quantity}` : "Qty not added", Number(item.price || 0) > 0 ? money(item.price) : "", item.note].filter(Boolean).join(" | ")}</span>
+                      <span>{[quantityBand(item.quantity) || "Amount not added", Number(item.price || 0) > 0 ? money(item.price) : "", item.note].filter(Boolean).join(" | ")}</span>
                     </div>
                   ))
                 ) : scoutReportDetailItemSummary(selectedScoutReport) !== "Details needed" ? (
