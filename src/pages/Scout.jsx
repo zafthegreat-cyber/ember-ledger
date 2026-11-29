@@ -1457,7 +1457,6 @@ export default function Scout({
   const [intelImportText, setIntelImportText] = useState("");
   const [intelImportPreview, setIntelImportPreview] = useState([]);
   const [restockIntel, setRestockIntel] = useState([]);
-  const [, setRestockPatterns] = useState([]);
 
   const [storeForm, setStoreForm] = useState(createBlankStoreForm);
   const targetSubTabKey = typeof targetSubTab === "string" ? targetSubTab : targetSubTab?.tab;
@@ -1856,7 +1855,6 @@ export default function Scout({
       setScoutProfile(savedScoutProfile);
       setAlertSettings(savedAlertSettings);
       setRestockIntel(savedRestockIntel);
-      setRestockPatterns(savedRestockPatterns);
       setRoutes(saved.routes || []);
       setError(storageError ? "Saved restock data could not be loaded or updated. Existing data was left unchanged; the public store directory is still available." : "");
       setLoading(false);
@@ -3450,7 +3448,6 @@ async function handleUpdateStore(e) {
       storeAliases: SCOUT_STORE_ALIASES,
     });
     setRestockIntel(nextIntel);
-    setRestockPatterns(nextPatterns);
     setIntelImportPreview([]);
     setIntelImportText("");
     setError("Restock intel saved private from public map for admin review.");

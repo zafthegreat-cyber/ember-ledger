@@ -69,7 +69,6 @@ import { PrivateReceiptImage, PrivateReceiptLink, PrivateStorageImage } from "./
 import { createPrivateStorageReference, normalizePrivateStorageReference } from "./services/privateStorageReferences.js";
 import LockedFeatureNotice from "./components/LockedFeatureNotice";
 import "./components/ScoutTileMap";
-import "./components/code3-ui";
 import { BRAND_ASSETS } from "./brand/code3TcgBrand";
 import { BRAND_CONFIG, applyBrandDocumentMetadata } from "./config/brand";
 import {
@@ -5576,7 +5575,6 @@ export default function App() {
   const appTourOfferedRef = useRef(false);
   const [showTopbarActions, setShowTopbarActions] = useState(true);
   const [showFullTopbar, setShowFullTopbar] = useState(true);
-  const [, setShowMobileQuickAddFab] = useState(true);
   const [searchExpanded, setSearchExpanded] = useState(false);
   const searchContainerRef = useRef(null);
   const searchInputRef = useRef(null);
@@ -5687,7 +5685,6 @@ export default function App() {
     notificationCloseRef.current?.focus();
   }, [notificationCenterOpen]);
   const [userSearchAliases, setUserSearchAliases] = useState([]);
-  const [, setTidepoolOpen] = useState(false);
   const [tidepoolPostId, setTidepoolPostId] = useState(initialRouteState.tidepoolPostId || "");
   const [tidepoolFilter, setTidepoolFilter] = useState("Feed");
   const [tidepoolPage, setTidepoolPage] = useState(1);
@@ -5705,11 +5702,8 @@ export default function App() {
   const [tidepoolFlagReason, setTidepoolFlagReason] = useState(TIDEPOOL_FLAG_REASONS[0]);
   const [tidepoolFlagDetails, setTidepoolFlagDetails] = useState("");
   const [scoutView, setScoutView] = useState(initialRouteState.scoutView || "overview");
-  const [, setScoutReviewMockSubmitted] = useState(false);
-  const [, setWhatDidISeeSeedProduct] = useState(null);
   const [scoutReportFilter, setScoutReportFilter] = useState(initialRouteState.scoutReportFilter || "Latest");
   const [scoutReportSort] = useState(initialRouteState.scoutReportSort || "Newest first");
-  const [, setScoutStoresMode] = useState("list");
   const [watchCalendarView] = useState("today");
   const [watchCalendarMonthDate, setWatchCalendarMonthDate] = useState(() => new Date());
   const [watchCalendarArea] = useState("hampton_roads");
@@ -5735,7 +5729,6 @@ export default function App() {
     myReports: false,
     needsReview: false,
   });
-  const [, setScoutReportsPage] = useState(1);
   const [scoutScoreModalOpen, setScoutScoreModalOpen] = useState(false);
   const [selectedScoutReport, setSelectedScoutReport] = useState(null);
   const [scoutReportDetailFocus, setScoutReportDetailFocus] = useState("");
@@ -6342,12 +6335,6 @@ export default function App() {
     area: "",
   });
   const [selectedStoreMapStore, setSelectedStoreMapStore] = useState(null);
-  const [, setWatchStorePickerState] = useState({
-    open: false,
-    replaceStoreId: "",
-    query: "",
-  });
-  const [, setStoreSuggestionOpen] = useState(false);
   const [adminStoreDraft, setAdminStoreDraft] = useState(ADMIN_STORE_DRAFT_DEFAULTS);
   const [adminStoreEditingId, setAdminStoreEditingId] = useState("");
   const adminStoreEditingSourceRef = useRef(null);
@@ -6656,8 +6643,6 @@ export default function App() {
   const [multiDestinationMessage, setMultiDestinationMessage] = useState("");
   const [multiDestinationSuccess, setMultiDestinationSuccess] = useState(null);
   const [multiDestinationValidationAttempted, setMultiDestinationValidationAttempted] = useState(false);
-  const [, setMarketAddChooserProductId] = useState("");
-  const [, setMarketAddConfirmation] = useState(null);
   const [commandCenterTab, setCommandCenterTab] = useState("all");
   const [quickScoutReportForm, setQuickScoutReportForm] = useState(() => createQuickScoutReportDraft());
   const [quickScoutReportStep, setQuickScoutReportStep] = useState("product");
@@ -8312,7 +8297,6 @@ export default function App() {
       }
       else if (storesActionRequested) {
         setScoutView("stores");
-        setScoutStoresMode("map");
       }
       else if (action === "Alerts" || action === "Ember Watch") setScoutView("alerts");
       else setScoutView("overview");
@@ -9158,7 +9142,6 @@ export default function App() {
     if (destinationKey === "scoutStores") {
       setActiveTab("scout");
       setScoutView("stores");
-      setScoutStoresMode("map");
       if (query) updateStoreMapFilter("query", query);
       setSearchExpanded(false);
       return;
@@ -9167,7 +9150,6 @@ export default function App() {
       setActiveTab("scout");
       setScoutView("reports");
       setScoutReportFilter("Latest");
-      setScoutReportsPage(1);
       setSearchExpanded(false);
       return;
     }
@@ -9204,7 +9186,6 @@ export default function App() {
   }
 
   function openTidepoolCommunity(filter = "Latest") {
-    setTidepoolOpen(true);
     setTidepoolFilter(filter === "Latest" || filter === "Nearby" ? "Feed" : filter);
     setActiveTab("tidepool");
     setMenuOpen(false);
@@ -9222,13 +9203,11 @@ export default function App() {
       return;
     }
     setActiveTab("tidepool");
-    setTidepoolOpen(true);
     openFlowModal("tidepoolCreatePost", { size: "medium", source: "tidepool" });
   }
 
   function openTidepoolTrustedCircleFlow() {
     setActiveTab("tidepool");
-    setTidepoolOpen(true);
     setTidepoolCircleMessage("");
     openFlowModal("tidepoolTrustedCircle", { size: "medium", source: "tidepool" });
   }
@@ -9277,7 +9256,6 @@ export default function App() {
     } else if (result.category === "Stores") {
       setActiveTab("scout");
       setScoutView("stores");
-      setScoutStoresMode("map");
       setFeatureSectionsOpen((current) => ({ ...current, scout_stores: true }));
       updateStoreMapFilter("query", result.title || appSearchQuery || "");
       setScoutSubTabTarget({ tab: "stores", id: Date.now() });
@@ -9285,7 +9263,6 @@ export default function App() {
       setActiveTab("scout");
       setScoutView("reports");
       setScoutReportFilter("Latest");
-      setScoutReportsPage(1);
     } else if (result.category === "Pages" || result.category === "Help") {
       const target = result.source?.target || "dashboard";
       if (target === "help" || target === "settings" || target === "membership") {
@@ -12252,20 +12229,11 @@ export default function App() {
 
   useEffect(() => {
     let frameId = 0;
-    let settleTimer = 0;
     const lastScrollY = { current: window.scrollY || 0 };
     const downDistance = { current: 0 };
     const upDistance = { current: 0 };
-    const setFabVisible = (visible) => {
-      setShowMobileQuickAddFab((current) => (current === visible ? current : visible));
-    };
 
     function handleScroll() {
-      if (settleTimer) window.clearTimeout(settleTimer);
-      settleTimer = window.setTimeout(() => {
-        const settledY = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
-        setFabVisible(settledY <= 96);
-      }, 1000);
       if (frameId) return;
 
       frameId = window.requestAnimationFrame(() => {
@@ -12275,7 +12243,6 @@ export default function App() {
         if (currentScrollY <= 24) {
           setShowTopbarActions(true);
           setShowFullTopbar(true);
-          setFabVisible(true);
           downDistance.current = 0;
           upDistance.current = 0;
         } else if (Math.abs(delta) >= 5) {
@@ -12283,9 +12250,6 @@ export default function App() {
           if (delta > 0) {
             downDistance.current += delta;
             upDistance.current = 0;
-            if (currentScrollY > 28 && downDistance.current >= 8) {
-              setFabVisible(false);
-            }
             if (currentScrollY > 96 && downDistance.current >= 72) {
               setShowFullTopbar(false);
               downDistance.current = 0;
@@ -12295,11 +12259,9 @@ export default function App() {
             downDistance.current = 0;
             if (currentScrollY <= 96) {
               setShowFullTopbar(true);
-              setFabVisible(true);
               upDistance.current = 0;
             } else if (upDistance.current >= 36) {
               setShowFullTopbar(true);
-              setFabVisible(false);
               upDistance.current = 0;
             }
           }
@@ -12315,7 +12277,6 @@ export default function App() {
     return () => {
       window.removeEventListener("scroll", handleScroll);
       if (frameId) window.cancelAnimationFrame(frameId);
-      if (settleTimer) window.clearTimeout(settleTimer);
     };
   }, []);
 
@@ -12344,10 +12305,6 @@ export default function App() {
   useEffect(() => {
     setForgeInventoryPage(1);
   }, [inventorySearch, inventoryStatusFilter, inventoryPurchaserFilter, inventoryPhysicalLocationFilter, inventorySort]);
-
-  useEffect(() => {
-    setScoutReportsPage(1);
-  }, [scoutReportFilter]);
 
   useEffect(() => {
     setTidepoolPage(1);
@@ -19736,7 +19693,6 @@ export default function App() {
 
 
   function openWhatDidISee(product = null) {
-    setWhatDidISeeSeedProduct(null);
     const productName = product?.name || product?.itemName || product?.productName || product?.cardName || "";
     openScoutSubmitFlow({
       action: "productSighting",
@@ -21085,8 +21041,6 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
 
   function restoreMarketResultsPosition(options = {}) {
     setSelectedCatalogDetailId("");
-    setMarketAddChooserProductId("");
-    setMarketAddConfirmation(null);
     window.setTimeout(() => {
       const scrollY = Number(marketAddReturnRef.current?.scrollY || 0);
       if (Number.isFinite(scrollY) && scrollY > 0) {
@@ -21102,8 +21056,6 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
     rememberCatalogProduct(product);
     rememberMarketAddReturnContext(product);
     setSelectedCatalogDetailId("");
-    setMarketAddChooserProductId("");
-    setMarketAddConfirmation(null);
     const defaultDestinations = options.destinations || (options.defaultDestination === "forge"
       ? { forge: true }
       : options.defaultDestination === "both"
@@ -22497,7 +22449,6 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
       ? (visitValidation.oldBackfill ? "Backfilled report saved." : "Restock report saved. Want to add proof or more details?")
       : "Report saved on this device and is visible in Restocks. Cloud sync is unavailable right now.");
     setScoutReportFilter("Latest");
-    setScoutReportsPage(1);
     setScoutView("reports");
     completeDailyAction("store", { badge: "restock_reporter", points: Math.max(6, Number(savedReport.scoutPointsValue || savedReport.scout_points_value || report.scoutPointsValue || 6)) });
     if (savedLocallyOnly) {
@@ -22592,7 +22543,6 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
   function openLiveScoutReportFlow(flow = "addReport") {
     if (flow === "scanScreenshot") return openScoutSubmitFlow({ inputMode: "screenshot", source: "scout-screenshot" });
     setActiveTab("scout");
-    setScoutReviewMockSubmitted(false);
     setScoutView(flow);
   }
 
@@ -22620,9 +22570,7 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
     if (action === "reviewUnmatchedScans") return openQuickAddPathFlow("cardPageReview", {}, "quick-add-unmatched-scans");
     if (action === "chooseWatchedStore") {
       setScoutView("stores");
-      setScoutStoresMode("list");
       setActiveTab("scout");
-      openWatchStorePicker();
       return;
     }
     if (action === "confirmReport") {
@@ -22717,8 +22665,6 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
     }
     if (action === "store" || action === "storeSuggestion") {
       setScoutSubTabTarget({ tab: "stores", action: "missingStore", id: Date.now() });
-      setScoutStoresMode("map");
-      setStoreSuggestionOpen(true);
       setScoutView("stores");
       setActiveTab("scout");
       return;
@@ -32718,7 +32664,6 @@ function renderForgeBusinessLedgerPanel() {
     if (normalized.includes("open stores") || normalized.includes("store directory")) {
       setActiveTab("scout");
       setScoutView("stores");
-      setScoutStoresMode("map");
       setScoutSubTabTarget({ tab: "stores", id: Date.now() });
       return;
     }
@@ -33075,7 +33020,6 @@ function renderForgeBusinessLedgerPanel() {
       if (topic.actionKey === "scout-stores") {
         setActiveTab("scout");
         setScoutView("stores");
-        setScoutStoresMode("map");
         setScoutSubTabTarget({ tab: "stores", id: Date.now() });
         return;
       }
@@ -37896,18 +37840,6 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     return rows.filter((row) => row.watchlisted || isWatchedEmberStore(row.store));
   }
 
-  function openWatchStorePicker(options = {}) {
-    setWatchStorePickerState({
-      open: true,
-      replaceStoreId: options.replaceStoreId || "",
-      query: "",
-    });
-  }
-
-  function closeWatchStorePicker() {
-    setWatchStorePickerState({ open: false, replaceStoreId: "", query: "" });
-  }
-
   function buildStoreMapRows(options = {}) {
     const locationText = String(locationSettings.manualLocation || locationSettings.selectedSavedLocation || "").trim();
     const origin = parseManualLocationCoordinates(locationText);
@@ -38022,7 +37954,6 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     prepareRouteNavigation();
     setActiveTab("scout");
     setScoutView("stores");
-    setScoutStoresMode("map");
     setScoutSubTabTarget((current) => ({
       ...current,
       tab: "stores",
@@ -38122,7 +38053,6 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       return;
     }
     applyStoreMapWatchState(row, true, { replaceStoreId });
-    closeWatchStorePicker();
     setVaultToast(`${row.name || getScoutQuickStoreName(row.store)} added to My Watch Stores.`);
   }
 
@@ -40239,7 +40169,6 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         resetAdminStoreDraft,
         saveAdminStoreManagementDraft,
         setActiveTab,
-        setScoutStoresMode,
         setScoutView,
         startAdminStoreDraft,
         suggestions,
@@ -46348,7 +46277,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
             <strong>{settingsFollowedStores.length} followed</strong>
             <p>{settingsStoreAlertPersistenceLabel}. Hide irrelevant stores from Smart Setup when possible.</p>
             <div className="drawer-inline-actions">
-              <button type="button" className="drawer-link" onClick={() => { setActiveTab("scout"); setScoutView("stores"); setScoutStoresMode("map"); }}>Manage stores</button>
+              <button type="button" className="drawer-link" onClick={() => { setActiveTab("scout"); setScoutView("stores"); }}>Manage stores</button>
               <button type="button" className="secondary-button" onClick={() => openSmartSetupFlow({ reset: false })}>Update setup</button>
             </div>
           </article>
@@ -48089,7 +48018,6 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         setPasswordResetMessage,
         setPersonalForgeEnabled,
         setProfileForm,
-        setScoutStoresMode,
         setScoutView,
         setVaultToast,
         setWorkspaceForm,

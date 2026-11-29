@@ -190,7 +190,6 @@ export default function MenuDrawerContent({ scope }) {
     setPasswordResetMessage,
     setPersonalForgeEnabled,
     setProfileForm,
-    setScoutStoresMode,
     setScoutView,
     setVaultToast,
     setWorkspaceForm,
@@ -1048,7 +1047,7 @@ export default function MenuDrawerContent({ scope }) {
                       <div><dt>Store data</dt><dd>{scoutBackendSync.loaded ? "Cloud + local fallback" : scoutBackendSync.loading ? "Loading watched stores" : "Open Restocks or Regional Stores to load"}</dd></div>
                     </dl>
                     <div className="drawer-inline-actions">
-                      <button type="button" className="drawer-link" onClick={() => runMenuAction(() => { setActiveTab("scout"); setScoutView("stores"); setScoutStoresMode("map"); })}>Open Store Directory</button>
+                      <button type="button" className="drawer-link" onClick={() => runMenuAction(() => { setActiveTab("scout"); setScoutView("stores"); })}>Open Store Directory</button>
                       <button type="button" className="secondary-button" onClick={() => runMenuAction(() => { setActiveTab("scout"); setScoutView("alerts"); })}>Open Store Watch Notes</button>
                     </div>
                   </div>
