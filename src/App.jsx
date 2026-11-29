@@ -19420,7 +19420,8 @@ export default function App() {
         // "printing" (the column the server keeps) and grading in the notes line the app reads back.
         const details = cardScanSavedDetails(row, scanNotes);
         // Nov 27 2026: a French copy is filed under the English card with its own language, and
-        // shows the English card's price; a Korean copy shows no price (cardLanguagePriceRule).
+        // shows the English card's price; a Korean copy shows the Japanese card's (Nov 29 2026) and a
+        // Simplified Chinese copy shows none (cardLanguagePriceRule).
         const copyLanguage = languageForCatalogCard(row.language, product.language);
         const shared = {
           name: catalogTitle(product),
@@ -22847,7 +22848,7 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
     const selectedCatalog = catalogProducts.find((product) => String(product.id) === String(multiDestinationForm.catalogProductId));
     const selectedCatalogKnown = selectedCatalog ? buildCatalogAutofillDetails(selectedCatalog) : {};
     // Nov 27 2026: the copy's language, picked on the save screen or the catalog item's own.
-    // A Korean or Chinese copy keeps only a price typed for it (none comes from the catalog).
+    // A Simplified Chinese copy keeps only a price typed for it (none comes from the catalog).
     const copyLanguage = normalizeCardLanguage(multiDestinationForm.language || selectedCatalog?.language);
     const catalogPriceShown = cardLanguagePriceRule(copyLanguage).source !== "none";
     const successes = [];

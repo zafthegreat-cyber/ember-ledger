@@ -3,7 +3,7 @@ import "./multi-destination.css";
 import { useId, useRef, useState } from "react";
 import { PrivateStorageImage } from "../../components/PrivateReceipt.jsx";
 import { knownStorageLocations } from "../../utils/storageLocations.mjs";
-import { cardLanguageBadge, cardLanguageChoices, cardLanguagePriceRule, normalizeCardLanguage } from "../../utils/cardLanguage.mjs";
+import { cardLanguageBadge, cardLanguageChoices, cardLanguagePriceLine, cardLanguagePriceRule, normalizeCardLanguage } from "../../utils/cardLanguage.mjs";
 // App owns state, authority and handlers; only this existing renderer is deferred.
 export default function MultiDestinationContent({ scope }) {
   const barcodeId = useId();
@@ -643,11 +643,12 @@ export default function MultiDestinationContent({ scope }) {
             {addFlowIsCard && !quickSave ? (
               <PrintingPicker value={multiDestinationForm.variant} catalogNames={catalogFinishChoices} onChange={(value) => updateMultiDestinationField("variant", value)} />
             ) : null}
-            {/* Nov 27 2026 (non-English cards): the copy's language. A Korean or Chinese copy has no
-                catalog price, so the price is cleared to be typed if known. */}
+            {/* Nov 27 2026 (non-English cards): the copy's language. A Simplified Chinese copy has no
+                catalog price, so the price is cleared to be typed if known. Nov 29 2026: a Korean or
+                Traditional Chinese copy shows the Japanese card's price, labelled. */}
             {quickSave ? null : (() => {
               const language = normalizeCardLanguage(multiDestinationForm.language);
-              const note = cardLanguagePriceRule(language).note;
+              const note = cardLanguagePriceLine(language);
               return (
                 <Field label="Language">
                   <select value={language} onChange={(event) => {
@@ -656,7 +657,7 @@ export default function MultiDestinationContent({ scope }) {
                   }}>
                     {cardLanguageChoices(language).map((choice) => <option key={choice} value={choice}>{choice}</option>)}
                   </select>
-                  {note ? <small>{note === "English card's price" ? "Shows the English card's price." : `${note}.`}</small> : null}
+                  {note ? <small>{note}</small> : null}
                 </Field>
               );
             })()}

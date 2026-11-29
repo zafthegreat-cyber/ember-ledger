@@ -10,19 +10,19 @@ import OverflowMenu from "../../components/OverflowMenu";
 import ExternalWebLink from "../../components/ExternalWebLink.jsx";
 import { gradingDetails } from "../../utils/gradedCopies.mjs";
 import GradingFields from "../../components/GradingFields.jsx";
-import { cardLanguageBadge, cardLanguageChoices, cardLanguagePriceRule, languageForCatalogCard, normalizeCardLanguage } from "../../utils/cardLanguage.mjs";
+import { cardLanguageBadge, cardLanguageChoices, cardLanguagePriceLine, cardLanguagePriceRule, languageForCatalogCard, normalizeCardLanguage } from "../../utils/cardLanguage.mjs";
 import { MASTER_CARD_VARIANT_LABELS, MASTER_CARD_CONDITION_LABELS, INFO_TOOLTIP_COPY, PURCHASER_NAME_MAX_LENGTH, PERSON_TYPE_OPTIONS, normalizeCollectorShowcaseKind, COLLECTOR_SHOWCASE_KIND_LABELS, sealedProductFrameMeta, collectorShowcaseRarityLabel, collectorShowcaseRarityTone, collectorShowcaseInitials, COLLECTOR_SHOWCASE_RARITY_HELPER, inventoryGroupEntries, summarizeBreakdownRows, itemPurchaserName, hasValue, money, inventoryEntryLabel, shortDate, vaultItemDisplayImage, forgePhysicalLocationLabel, getCatalogImage, statusClass, gradeAssistRecordKey, loadGradeAssistDraft, isWishlistLikeVaultItem, vaultItemSetLabel, vaultItemTypeLabel, vaultItemLocationLabel, friendlyInventoryLabel, vaultCardNumberLabel, vaultVariantLabel, collectorVisualTypeLabel, detectCollectorItemVisualType, vaultStatusLabel, normalizeVaultStatus, vaultItemLastUpdatedLabel, gradeAssistValueComparison, saveGradeAssistDraft, isInventorySealedProduct, inferMasterCardVariantType, renderGenericProductImageFallback, getImageSourceLabel, VAULT_STATUS_OPTIONS, CATEGORIES, VAULT_CONDITIONS, VAULT_STORAGE_LOCATIONS, STATUSES, FORGE_PHYSICAL_LOCATION_OPTIONS, isCatalogCardProduct } from "./vaultItemHelpers.jsx";
 
 // Nov 27 2026 (non-English cards): the copy's language, picked the way its condition is.
 function CardLanguageField({ value, onChange }) {
   const language = normalizeCardLanguage(value);
-  const note = cardLanguagePriceRule(language).note;
+  const note = cardLanguagePriceLine(language);
   return (
     <Field label="Language">
       <select value={language} onChange={(event) => onChange(event.target.value)}>
         {cardLanguageChoices(language).map((choice) => <option key={choice} value={choice}>{choice}</option>)}
       </select>
-      {note ? <small>{note === "English card's price" ? "Shows the English card's price." : `${note}.`}</small> : null}
+      {note ? <small>{note}</small> : null}
     </Field>
   );
 }
