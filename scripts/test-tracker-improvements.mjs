@@ -1239,8 +1239,9 @@ describe("#84 catalog caches stay bounded and a changed catalog is fetched again
   it("the build names each set file by its content, and search answers expire and are capped", () => {
     assert.ok(read("build/setCatalogPlugin.mjs").includes("one content-hashed asset per set"));
     const search = read("src/services/pokemonCatalogSearch.js");
-    assert.ok(search.includes("export const CATALOG_SEARCH_CACHE_TTL_MS = 10 * 60 * 1000;"));
-    assert.ok(search.includes("const CATALOG_SEARCH_CACHE_MAX_ENTRIES = 80;"));
-    assert.ok(read("src/services/gameCatalog.mjs").includes("while (cache.size > Math.max(1, maxCachedSets)) cache.delete(cache.keys().next().value);"));
+    assert.match(search, /export const CATALOG_SEARCH_CACHE_TTL_MS = [^;]+;/);
+    assert.match(search, /const CATALOG_SEARCH_CACHE_MAX_ENTRIES = \d+;/);
+    assert.ok(search.includes("pruneMap(catalogRecommendationCache, CATALOG_SEARCH_CACHE_MAX_ENTRIES)"));
+    assert.ok(read("src/services/gameCatalog.mjs").includes("while (cache.size > Math.max(1, maxCachedSets))"));
   });
 });

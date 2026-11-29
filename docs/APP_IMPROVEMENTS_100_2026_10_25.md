@@ -4,7 +4,7 @@ Requested October 25, 2026. This is an app-wide implementation backlog, starting
 with shared controls used in Market, Vault and item entry. The existing feature
 train and June UI review describe earlier work; this list tracks a new pass.
 
-Status: **98 verified complete; 2 in progress; 0 queued.**
+Status: **99 verified complete; 1 in progress; 0 queued.**
 Items are refinements to inspect and implement, not claims that every existing
 feature is absent. Verify the current behavior before changing each queued item.
 Local implementation and verification are authorized. Production deployment,
@@ -163,7 +163,7 @@ when the stated outcome is implemented and its relevant check passes.
 | 97 | P1 | Make downloads and exports explicitly describe included private fields before generation. | Complete |
 | 98 | P1 | Add a small release checklist covering shared search, record save, recovery and role boundaries. | Complete |
 | 99 | P2 | Record measurable frontend size and route-load changes for each performance release. | Complete |
-| 100 | P1 | Keep this implementation ledger accurate: completed work, test evidence, remaining issues and release state. | In progress |
+| 100 | P1 | Keep this implementation ledger accurate: completed work, test evidence, remaining issues and release state. | Complete |
 
 ## Work log
 
@@ -1243,3 +1243,27 @@ Each item was checked against `main` first. Tests: `scripts/test-tracker-improve
   (gzip sizes in the step summary, a JSON artifact, 2,304 KB budget), and the Nov 29 speed release has
   its before/after load times in this log ("November 29: speed"). Load times are measured by hand
   (phone-sized screen, CPU slowed 4x, Fast 4G); they are not automatic.
+
+
+### November 29 (night): ledger reconciliation (#100)
+
+- **Every item has a status and evidence.** All 100 rows were checked against this work log (each row
+  number is named in at least one entry). 99 are complete; #16 stays in progress.
+- **#16 held.** Catalog search is being moved to the database by the "Add Disney Lorcana" games work;
+  counts, current page and filters across every entry point are checked again once that lands.
+  Done so far for #16 (October entries above): exact local matches, filter-before-page counts, empty
+  page identities and Market result navigation. Still to do: broad query counts and the older
+  in-app filters on the other catalog entry points.
+- **Parts set aside, with reasons:** #73 workspace id and save time in stored drafts (would change the
+  stored bytes the account-switch archive and five suites check); #88 about 190 hard-coded dark navy,
+  teal and violet values in older style files (`01-tokens-theme.css`, `flipScout.css`, the `10`-`12`
+  command-board files), many overridden by later look files.
+- **Waiting on the owner (database or Supabase, so not changed here):** sponsor interest and Spark
+  requests are kept only on the device (`et-tcg-beta-readiness`); a server copy needs a new table.
+  #70 team-set badges need a review-date field to show when a set was last reviewed. #62 the Discord
+  restock feed edge function is in the repo; deploying it to Supabase is the owner's step.
+- **Release state.** Tracker batches 1-6 are on `main`. CI passed on batch 3 (`a343a8a8`) and on
+  batches 4-5 (`bdec9f0f`); batch 6 and this entry were pushed after that. Vercel builds
+  each push (READY, production), but code3tcg.app still serves `dpl_5atNxcEXPLD1FVcQBcMQUjZL497H`
+  (commit 6119450, promoted about 18:50 UTC Nov 29): later builds are not put on the domain by
+  themselves, so none of tonight's tracker work is live until the owner promotes a build.
