@@ -117,7 +117,14 @@ export default function BusinessCompliancePage({ onBack, initialState, onSaveSta
 
   const shownDeadlines=filterDeadlines(deadlines,deadlineFilter,selectedDay);
   const shownDocuments=filterComplianceDocuments(state.documents,{query:documentQuery,type:documentType,expiry:documentExpiry});
-  const showDeadlineFilter=filter=>{setDeadlineFilter(filter);setSelectedDay('');setDeadlineView('agenda');setTab('deadlines');window.requestAnimationFrame(()=>document.getElementById(tabId+'-deadlines')?.focus());};
+  const showDeadlineFilter = filter => {
+    setDeadlineFilter(filter);setSelectedDay('');setDeadlineView('agenda');setTab('deadlines');
+    window.requestAnimationFrame(() => {
+      const target = document.getElementById(tabId + '-deadlines');
+      // A newer keyboard/click selection owns focus after this handoff was queued.
+      if (target?.getAttribute('aria-selected') === 'true') target.focus();
+    });
+  };
   const tabKeyboard=event=>{const keys=['overview','setup','deadlines','documents','profile'], index=keys.indexOf(tab);let next;if(event.key==='ArrowRight')next=keys[(index+1)%keys.length];else if(event.key==='ArrowLeft')next=keys[(index+keys.length-1)%keys.length];else if(event.key==='Home')next=keys[0];else if(event.key==='End')next=keys.at(-1);if(next){event.preventDefault();setTab(next);document.getElementById(tabId+'-'+next)?.focus();}};
   const persist = (next) => setState(onSaveState ? onSaveState(next) : saveBusinessCompliance(next));
   const updateSetup = (item) => persist({ ...state, setup: state.setup.map((row) => row.id === item.id ? item : row) });

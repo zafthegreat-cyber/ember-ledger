@@ -60,7 +60,33 @@ test('188–190: calendar is leap-year safe and filters use recorded due/expirat
  assert.equal(monthDays('2028-02').length,29);assert.equal(monthDays('2026-02').length,28);assert.deepEqual(monthDays('2026-99'),[]);const now=new Date('2026-11-13T12:00:00'),rows=[{id:'1',dueDate:'2026-11-12'},{id:'2',dueDate:'2026-11-15'},{id:'3',dueDate:''}],before=JSON.stringify(rows);assert.deepEqual(filterDeadlines(rows,'overdue','',now),[rows[0]]);assert.deepEqual(filterDeadlines(rows,'due_soon','',now),[rows[1]]);assert.deepEqual(filterDeadlines(rows,'needs_date','',now),[rows[2]]);const docs=[{title:'Tax',type:'Tax',location:'Folder A',expirationDate:'2026-11-12'}];assert.deepEqual(filterComplianceDocuments(docs,{query:'folder',expiry:'expired'},now),docs);assert.equal(JSON.stringify(rows),before);
 });
 test('188–190,196: actual compliance metrics open scoped rows, month days are selectable and tabs have one tab stop',()=>environment(async root=>{
- await act(async()=>root.render(React.createElement(BusinessCompliancePage)));assert.equal(document.querySelectorAll('[role=tab][tabindex="0"]').length,1);assert.equal(document.querySelectorAll('.compliance-metric-action[aria-label]').length,4);assert.match(document.querySelector('.compliance-metric-action').getAttribute('aria-label'),/Review business setup: \d+ of \d+ complete/);const metric=[...document.querySelectorAll('.compliance-metric-action')].find(node=>node.textContent.includes('Needs a date'));await act(async()=>metric.click());assert.equal(field('Show deadlines').value,'needs_date');await click('Month');assert.ok(document.querySelector('.compliance-calendar'));await setValue(field('Month'),'2028-02');assert.equal(document.querySelectorAll('.compliance-calendar button').length,29);const active=document.querySelector('[role=tab][aria-selected=true]');await act(async()=>active.dispatchEvent(new window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true})));assert.equal(document.querySelector('[role=tab][aria-selected=true]').textContent,'Documents');assert.ok(field('Search documents'));assert.equal(document.querySelector('[role=tabpanel]').getAttribute('aria-labelledby'),document.activeElement.id);
+ const frames=[];
+ window.requestAnimationFrame=callback=>{frames.push(callback);return frames.length;};
+ const flushFrames=async()=>{const pending=frames.splice(0);await act(async()=>pending.forEach(callback=>callback(0)));};
+ await act(async()=>root.render(React.createElement(BusinessCompliancePage)));
+ assert.equal(document.querySelectorAll('[role=tab][tabindex="0"]').length,1);
+ assert.equal(document.querySelectorAll('.compliance-metric-action[aria-label]').length,4);
+ assert.match(document.querySelector('.compliance-metric-action').getAttribute('aria-label'),/Review business setup: \d+ of \d+ complete/);
+ const metric=()=>[...document.querySelectorAll('.compliance-metric-action')].find(node=>node.textContent.includes('Needs a date'));
+ await act(async()=>metric().click());
+ assert.equal(field('Show deadlines').value,'needs_date');
+ assert.equal(frames.length,1);
+ await flushFrames();
+ assert.equal(document.activeElement.id,document.querySelector('[role=tab][aria-selected=true]').id,'The metric focuses its selected Deadlines tab');
+ await click('Month');assert.ok(document.querySelector('.compliance-calendar'));
+ await setValue(field('Month'),'2028-02');
+ assert.equal(document.querySelectorAll('.compliance-calendar button').length,29);
+ // Hold the next metric handoff until after a newer keyboard selection.
+ await click('Overview');
+ await act(async()=>metric().click());
+ assert.equal(frames.length,1);
+ const active=document.querySelector('[role=tab][aria-selected=true]');
+ await act(async()=>active.dispatchEvent(new window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true})));
+ assert.equal(document.querySelector('[role=tab][aria-selected=true]').textContent,'Documents');
+ assert.ok(field('Search documents'));
+ await flushFrames();
+ assert.equal(document.querySelector('[role=tabpanel]').getAttribute('aria-labelledby'),document.activeElement.id,'A stale metric handoff cannot steal focus from Documents');
+ assert.equal(document.querySelectorAll('[role=tab][tabindex="0"]').length,1);
 }));
 test('193: repository remove waits for accessible confirmation and cancel never calls storage',()=>environment(async root=>{
  let repository;function Fixture(){repository=useBusinessRepository();return React.createElement(React.Fragment,null,repository.confirmation,React.createElement('button',{onClick:()=>repository.removeRecord('inventory',inventory[0])},'Request delete'));}await act(async()=>root.render(React.createElement(Fixture)));const before=localStorage.length;await click('Request delete');assert.ok(document.querySelector('[role=alertdialog]'));await click('Cancel');assert.equal(localStorage.length,before);assert.equal(document.querySelector('[role=alertdialog]'),null);
