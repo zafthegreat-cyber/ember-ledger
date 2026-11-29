@@ -54,3 +54,17 @@ test("#51 the account check screen offers a safe retry after ten seconds", () =>
   const hook = readFileSync(new URL("../src/components/useSlowWait.js", import.meta.url), "utf8");
   assert.ok(hook.includes("export const SLOW_WAIT_MS = 10000;"));
 });
+
+test("#66 a community link shows the site it goes to, and a bad link isn't a link", async () => {
+  environment();
+  const { default: ExternalWebLink } = await import("../src/components/ExternalWebLink.jsx");
+  await act(() => root.render(React.createElement("div", null,
+    React.createElement(ExternalWebLink, { href: "https://www.pokemon.com/us/pokemon-tcg", showHost: true }, "Publisher source ↗"),
+    React.createElement(ExternalWebLink, { href: "javascript:alert(1)", showHost: true }, "Bad source"))));
+  const link = document.querySelector("a");
+  assert.equal(link.getAttribute("href"), "https://www.pokemon.com/us/pokemon-tcg");
+  assert.equal(link.querySelector(".external-web-link__host").textContent, " · pokemon.com");
+  assert.equal(link.textContent, "Publisher source ↗ · pokemon.com (opens a new tab)");
+  assert.equal(document.querySelectorAll("a").length, 1, "the javascript: link is not rendered as a link");
+  assert.match(document.body.textContent, /Bad source \(link unavailable\)/);
+});

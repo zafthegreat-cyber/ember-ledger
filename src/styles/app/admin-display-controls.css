@@ -156,3 +156,19 @@
 .app .admin-mode-control-bar.is-editing {
   border-color: var(--status-danger);
 }
+
+/* #63 (Nov 29 2026): a chosen preview looks selected, not like the gold Save button.
+   Gold stays for real save actions; Edit Mode On stays red. */
+.app .admin-mode-segment > button[aria-pressed="true"] {
+  border-color: var(--text-primary);
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px var(--text-primary);
+}
+
+.app .admin-edit-segment > button.danger[aria-pressed="true"] {
+  border-color: var(--status-danger);
+  background: var(--danger-background);
+  color: var(--status-danger);
+  box-shadow: none;
+}

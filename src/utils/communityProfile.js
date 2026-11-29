@@ -56,19 +56,36 @@ export const SCOUT_REPUTATION_LEVELS = [
   },
 ];
 
+// #70 (Nov 29 2026): each badge says what it really checks. "auto" badges come from activity
+// counts; "set" badges are turned on by the Code 3 TCG team, which doesn't record a review date yet.
 export const COMMUNITY_TRUST_BADGES = {
-  OFFICIAL_ADMIN: { key: "official_admin", label: "Official Admin", tone: "official" },
-  TEAM: { key: "team", label: "Founder / Code 3 TCG Team", tone: "official" },
-  VERIFIED_SCOUT: { key: "verified_scout", label: "Verified Reporter", tone: "success" },
-  TRUSTED_REPORTER: { key: "trusted_reporter", label: "Trusted Reporter", tone: "tide" },
-  HELPFUL_PARENT: { key: "helpful_parent", label: "Helpful Parent", tone: "gold" },
-  KID_FRIENDLY_SUPPORTER: { key: "kid_friendly_supporter", label: "Kid-Friendly Supporter", tone: "gold" },
-  FAMILY_FRIENDLY_SHOP: { key: "family_friendly_shop", label: "Family-Friendly Shop", tone: "gold" },
-  LOCAL_SHOP_PARTNER: { key: "local_shop_partner", label: "Local Shop Partner", tone: "ember" },
-  TOP_CONTRIBUTOR: { key: "top_contributor", label: "Top Contributor", tone: "ember" },
-  NEW_SCOUT: { key: "new_scout", label: "New Reporter", tone: "muted" },
-  MARKETPLACE_SELLER: { key: "marketplace_seller", label: "Marketplace Seller", tone: "tide" },
+  OFFICIAL_ADMIN: { key: "official_admin", label: "Official Admin", tone: "official", kind: "set", scope: "Runs Code 3 TCG." },
+  TEAM: { key: "team", label: "Founder / Code 3 TCG Team", tone: "official", kind: "set", scope: "Works on Code 3 TCG." },
+  VERIFIED_SCOUT: { key: "verified_scout", label: "Verified Reporter", tone: "success", kind: "set", scope: "The Code 3 TCG team checked this member's restock reports." },
+  TRUSTED_REPORTER: { key: "trusted_reporter", label: "Trusted Reporter", tone: "tide", kind: "auto", scope: "At least 20 restock points and 3 restock reports that others confirmed." },
+  HELPFUL_PARENT: { key: "helpful_parent", label: "Helpful Parent", tone: "gold", kind: "set", scope: "Helps with Code 3 TCG family programs. Not a background check." },
+  KID_FRIENDLY_SUPPORTER: { key: "kid_friendly_supporter", label: "Kid-Friendly Supporter", tone: "gold", kind: "set", scope: "Supports access for kids. Not a background check." },
+  FAMILY_FRIENDLY_SHOP: { key: "family_friendly_shop", label: "Family-Friendly Shop", tone: "gold", kind: "set", scope: "A shop the Code 3 TCG team marked family-friendly." },
+  LOCAL_SHOP_PARTNER: { key: "local_shop_partner", label: "Local Shop Partner", tone: "ember", kind: "set", scope: "A shop that partners or advertises with Code 3 TCG. Not a review of the shop." },
+  TOP_CONTRIBUTOR: { key: "top_contributor", label: "Top Contributor", tone: "ember", kind: "auto", scope: "25 or more helpful reports, or the Community Guide level." },
+  NEW_SCOUT: { key: "new_scout", label: "New Reporter", tone: "muted", kind: "auto", scope: "Has started reporting. Nothing checked yet." },
+  MARKETPLACE_SELLER: { key: "marketplace_seller", label: "Marketplace Seller", tone: "tide", kind: "auto", scope: "Lists items to sell. Not a check of the seller." },
 };
+
+/** #70: one plain line on when badges were last worked out. */
+export function trustBadgeReviewNote(profile = {}) {
+  const badges = Array.isArray(profile.badges) ? profile.badges : [];
+  if (!badges.length) return "";
+  const parts = [];
+  if (badges.some((badge) => badge.kind === "auto")) {
+    const when = profile.recentContributionAt ? new Date(profile.recentContributionAt) : null;
+    parts.push(when && !Number.isNaN(when.getTime())
+      ? `Activity badges count activity up to ${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(when)}.`
+      : "Activity badges are worked out from activity each time.");
+  }
+  if (badges.some((badge) => badge.kind === "set")) parts.push("Team-set badges don't show a review date yet.");
+  return parts.join(" ");
+}
 
 function normalizeText(value = "") {
   return String(value || "").trim().toLowerCase();

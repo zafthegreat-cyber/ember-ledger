@@ -194,7 +194,21 @@ export function detectTidepoolSafetyReviewReason(form = {}) {
   if (/\b(guaranteed restock|100%\s+restock|confirmed stock everywhere|fake receipt|replica cards?|counterfeit)\b/i.test(text)) {
     return "Possible misleading restock or product claim.";
   }
+  // #66 (Nov 29 2026): a link that hides where it goes waits for review.
+  if (unsafeCommunityLink(text)) return "Link needs review: shortened or unsafe links are checked first.";
   return "";
+}
+
+const LINK_SHORTENERS = /\b(?:bit\.ly|tinyurl\.com|t\.co|goo\.gl|is\.gd|cutt\.ly|rb\.gy|ow\.ly|tiny\.cc|shorturl\.at|buff\.ly|rebrand\.ly|s\.id)\/\S/i;
+
+/** True for script or data links, shortened links, and links with a user name or raw IP address. */
+export function unsafeCommunityLink(text = "") {
+  const value = String(text || "");
+  if (/\b(?:javascript|vbscript):/i.test(value)) return true;
+  if (/\bdata:[a-z]+\/[a-z0-9.+-]+[;,]/i.test(value)) return true;
+  if (LINK_SHORTENERS.test(value)) return true;
+  if (/\bhttps?:\/\/[^\s/]*@/i.test(value)) return true;
+  return /\bhttps?:\/\/\d{1,3}(?:\.\d{1,3}){3}\b/i.test(value);
 }
 
 export function tidepoolStatusVisibility(status = "Pending Review") {

@@ -1,5 +1,7 @@
 import { CommandBoardV4, FlowNextActionCard } from "../components/command-system";
 import { SPARK_FEATURE_STATUS, sparkFeatureStatusLabel } from "../utils/kidsProgramSafety";
+import { SPARK_CONTACT_CONSENT } from "../utils/contactConsent.mjs";
+import { sparkGiftProgress, sparkRequestProgress } from "../utils/sparkProgress.mjs";
 export default function SparkPage(props) {
   const {
     Field,
@@ -182,6 +184,7 @@ export default function SparkPage(props) {
           <strong>{Number(gift.estimatedValue || 0) > 0 ? money(gift.estimatedValue) : "No value saved"}</strong>
           <small>{gift.donorSponsorName || "Supporter optional"}</small>
         </div>
+        <p className="spark-progress-line" data-spark-gift-progress="true"><strong>{sparkGiftProgress(gift).state}</strong> · Next: {sparkGiftProgress(gift).next}</p>
       </article>
     );
     const renderSparkKidPackRow = (pack) => {
@@ -407,7 +410,7 @@ export default function SparkPage(props) {
         <article>
           <span>Family access</span>
           <h3>{activeApplication ? "Request is private" : "No request yet"}</h3>
-          <p>{activeApplication ? `Status: ${sparkProgramStatusLabel(activeApplication.status || "interest_submitted")}.` : "A parent or guardian can start an access request when ready."}</p>
+          <p data-spark-request-progress="true">{activeApplication ? <><strong>{sparkRequestProgress(activeApplication).state}.</strong> Next: {sparkRequestProgress(activeApplication).next}</> : sparkRequestProgress(null).next}</p>
               <button type="button" onClick={openSparkRequest}>{activeApplication ? "View Status" : "Request Access"}</button>
         </article>
         <article>
@@ -557,7 +560,7 @@ export default function SparkPage(props) {
               </label>
               <label>
                 <input type="checkbox" checked={kidsProgramForm.consentContact} onChange={(event) => updateKidsProgramField("consentContact", event.target.checked)} />
-                <span>Parent/guardian agrees to be contacted for review.</span>
+                <span>{SPARK_CONTACT_CONSENT}</span>
               </label>
               <button type="submit">{guestPreviewActive ? "Create account to apply" : "Submit request"}</button>
             </div>

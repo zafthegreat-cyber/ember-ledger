@@ -311,6 +311,7 @@ import {
 } from "./utils/publicIdentity";
 import {
   buildPublicCommunityProfile,
+  trustBadgeReviewNote,
 } from "./utils/communityProfile";
 import {
   TIDEPOOL_FAMILY_SAFE_RULES,
@@ -556,7 +557,8 @@ import { AdminPlanPreviewControls, ExperiencePreferences } from "./components/Ex
 import { APP_SETUP_PAGE_GROUPS, appSetupOptionAllowed, applyAppSetupRecommendation, buildAppSetupRecommendations, buildRecommendedAppPreferences, dismissAppSetupRecommendation, normalizeAppPersonalizationPreferences, sanitizeAppSetupVisibleKeys } from "./utils/appPersonalizationUtils";
 import { PURCHASER_NAME_MAX_LENGTH, CATEGORIES, VAULT_STATUS_OPTIONS, VAULT_CONDITIONS, FORGE_PHYSICAL_LOCATION_OPTIONS, ITEM_COMPARE_TYPES, normalizeItemCompareType, normalizeVaultStatus, vaultStatusLabel, isWishlistLikeVaultItem, hasValue, money, normalizeSearchText, catalogClassificationText, isCatalogCodeCardLike, catalogSourceSuggestsSealed, catalogNameSuggestsSealedProduct, isInventorySealedProduct, isInventoryCardProduct, detectCollectorItemVisualType, collectorVisualTypeLabel, vaultItemDisplayImage, MASTER_CARD_VARIANT_LABELS, inferMasterCardVariantType, vaultItemTypeLabel, vaultItemSetLabel, vaultCardNumberLabel, vaultVariantLabel, vaultItemLocationLabel, firstKnownVaultNumber, vaultItemLastUpdatedLabel, catalogHasStrongCardIndicators, classifyCatalogItem, getCatalogDisplayKind, toNumber, getCatalogImage, getImageSourceLabel, shortDate, forgePhysicalLocationLabel, PERSON_TYPE_OPTIONS, INFO_TOOLTIP_COPY, friendlyInventoryLabel, itemPurchaserName, itemPurchaserKey, summarizeBreakdownRows, inventoryGroupEntries, inventoryEntryLabel, statusClass, sealedProductFrameMeta, collectorShowcaseInitials, isCatalogCardProduct, GRADE_ASSIST_LOCAL_STORAGE_KEY } from "./features/vault/vaultItemHelpers.jsx";
 import { editCatalogRow, markLocalCatalogSeedRows, replaceUneditedSeedCopies, shouldPersistLocalCatalogProduct } from "./utils/catalogSeedRows.mjs";
-import { describeRedactions } from "./utils/privateDetailRedaction.mjs";
+import { describeRedactions, moderatorReportPreview } from "./utils/privateDetailRedaction.mjs";
+import { DONOR_NAME_NOTE, SPARK_CONTACT_CONSENT, SPONSOR_CONTACT_CONSENT } from "./utils/contactConsent.mjs";
 import { MarketPriceHistoryPanel, PremiumCardImage, MasterVariantRail, MasterCardFamilyNote, InfoTooltip, Field, PurchaserSelect, DetailItem, CollectorShowcaseCard, CollectorFlipDetailCard, LazyToolBoundary, ForgeItemDetail, VaultSetCardRow, VaultGroupedCardDetail, VaultItemDetail, CompactInventoryCard, VaultEditForm, InventoryForm, ListPanel, ReportList, ActionReport } from "./features/vault/VaultPanels.jsx";
 
 const HEARTH_FOUNDATION_TRUST_MESSAGE = "We help families collect fairly without exposing harmful restock patterns.";
@@ -10177,13 +10179,20 @@ export default function App() {
         {badges.length ? (
           <div className="community-profile-badge-row">
             {badges.map((badge) => (
-              <span className={`community-trust-badge community-trust-badge--${badge.tone}`} key={badge.key}>{badge.label}</span>
+              <span className={`community-trust-badge community-trust-badge--${badge.tone}`} key={badge.key} title={badge.scope || undefined}>{badge.label}</span>
             ))}
           </div>
         ) : null}
         {!compact ? (
           <>
             {profile.publicBio ? <p className="compact-subtitle">{profile.publicBio}</p> : null}
+            {badges.length ? (
+              <details className="community-badge-meaning" data-badge-meaning="true">
+                <summary>What these badges mean</summary>
+                <ul>{badges.map((badge) => <li key={badge.key}><strong>{badge.label}:</strong> {badge.scope}</li>)}</ul>
+                <p className="compact-subtitle">{trustBadgeReviewNote(profile)}</p>
+              </details>
+            ) : null}
             <p className="compact-subtitle">{profile.contributionLine}</p>
             <p className="compact-subtitle">
               {profile.canSubmitCommunityGuesses
@@ -11011,7 +11020,7 @@ export default function App() {
       reason: String(kidsProgramForm.reason || "").trim(),
       requestedAccess: kidsProgramForm.requestedAccess,
       agreesNoResale: true,
-      consentText: "I agree Code 3 TCG may contact me about Kids Program opportunities.",
+      consentText: SPARK_CONTACT_CONSENT,
       status: "interest_submitted",
       createdAt: now,
       updatedAt: now,
@@ -11035,7 +11044,7 @@ export default function App() {
       message: "Your family request is private and marked Interest Submitted.",
       actionUrl: "/kids-program",
     });
-    setVaultToast("The Spark request submitted privately.");
+    setVaultToast("Saved privately on this device. It isn't sent to Code 3 TCG yet, so email support@code3tcg.com to reach the team.");
     setKidsProgramRequestStep(5);
   }
 
@@ -11099,7 +11108,7 @@ export default function App() {
       city: String(sponsorForm.city || "").trim(),
       partnershipTypes: sponsorForm.partnershipTypes,
       message: String(sponsorForm.message || "").trim(),
-      consentText: "I agree Code 3 TCG may contact me about partnership opportunities.",
+      consentText: SPONSOR_CONTACT_CONSENT,
       status: "new",
       createdAt: new Date().toISOString(),
     };
@@ -11118,7 +11127,8 @@ export default function App() {
       message: "",
       consent: false,
     });
-    setVaultToast("Thank you - we'll reach out soon.");
+    // #68: this request is saved on this device only; nothing sends it to Code 3 TCG yet.
+    setVaultToast("Saved on this device. It isn't sent to Code 3 TCG yet, so email support@code3tcg.com to reach the team.");
   }
 
   function updateSponsorStatus(recordId, status) {
@@ -15447,15 +15457,17 @@ export default function App() {
   async function submitTidepoolFlag() {
     if (!tidepoolFlagTarget?.postId) return;
     const target = tidepoolFlagTarget;
+    // #64: moderators get the note with private details taken out, as previewed in the form.
+    const note = moderatorReportPreview(tidepoolFlagDetails).text;
     const updated = flagTidepoolPost(target, {
       reason: tidepoolFlagReason,
-      details: tidepoolFlagDetails,
+      details: note,
       userId: currentUserProfile.userId || "local-beta",
     });
     updateTidepoolPost(target.postId, updated);
     setTidepoolFlagTarget(null);
     setTidepoolFlagDetails("");
-    const sent = await sendContentReportToModerators({ kind: "community_post", targetId: target.postId, reason: tidepoolFlagReason, details: tidepoolFlagDetails, authorId: target.userId, summary: target.title || target.body || "" });
+    const sent = await sendContentReportToModerators({ kind: "community_post", targetId: target.postId, reason: tidepoolFlagReason, details: note, authorId: target.userId, summary: target.title || target.body || "" });
     setVaultToast(sent ? "Thanks — admins will review this." : "Report saved on this device but not sent. Sign in, or email support@code3tcg.com if it's urgent.");
   }
 
@@ -42416,12 +42428,13 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 {SPARK_GIVING_WHO_IT_HELPS.map((option) => <option key={option} value={option}>{option}</option>)}
               </select>
             </Field>
-            <Field label="Donor or sponsor name optional">
+            <Field label="Donor or sponsor name (optional)">
               <input
                 value={sparkGiftDraft.donorSponsorName}
                 onChange={(event) => updateSparkGiftDraftField("donorSponsorName", event.target.value)}
                 placeholder="Family, shop, sponsor, volunteer..."
               />
+              <small className="field-note" data-donor-name-note="true">{DONOR_NAME_NOTE}</small>
             </Field>
             <Field label="Sponsor Note">
               <textarea
@@ -45055,6 +45068,11 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       if (scoutScoreModalOpen) {
         event.preventDefault();
         setScoutScoreModalOpen(false);
+        return;
+      }
+      if (tidepoolFlagTarget) {
+        event.preventDefault();
+        setTidepoolFlagTarget(null);
         return;
       }
       if (scoutReportModerationTarget) {
@@ -47911,7 +47929,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
             </small>
           </div>
           <div className="admin-mode-controls">
-            <div className="admin-mode-segment" aria-label="Viewing mode">
+            <div className="admin-mode-segment admin-view-segment" role="group" aria-label="Viewing mode">
               <span>Viewing as</span>
               <button
                 type="button"
@@ -47930,7 +47948,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 Admin
               </button>
             </div>
-            <div className="admin-mode-segment admin-edit-segment" aria-label="Edit mode">
+            <div className="admin-mode-segment admin-edit-segment" role="group" aria-label="Edit mode">
               <span>Edit Mode</span>
               <button
                 type="button"
@@ -49135,13 +49153,25 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               <p className="compact-subtitle">{publicUsernameLabelFromRecord(tidepoolFlagTarget, "community")} | {normalizeTidepoolPostStatus(tidepoolFlagTarget)}</p>
             </div>
             <Field label="Reason">
-              <select value={tidepoolFlagReason} onChange={(event) => setTidepoolFlagReason(normalizeTidepoolFlagReason(event.target.value))}>
+              <select autoFocus value={tidepoolFlagReason} onChange={(event) => setTidepoolFlagReason(normalizeTidepoolFlagReason(event.target.value))}>
                 {TIDEPOOL_FLAG_REASONS.map((reason) => <option key={reason}>{reason}</option>)}
               </select>
             </Field>
-            <Field label="Details">
-              <textarea value={tidepoolFlagDetails} onChange={(event) => setTidepoolFlagDetails(event.target.value)} placeholder="Optional context for admins. Do not include private child or family details." />
+            <Field label="Details (optional)">
+              <textarea value={tidepoolFlagDetails} maxLength={1000} onChange={(event) => setTidepoolFlagDetails(event.target.value)} placeholder="Anything that helps moderators. Leave out names, schools and contact details." />
             </Field>
+            {(() => {
+              const preview = moderatorReportPreview(tidepoolFlagDetails);
+              return (
+                <div className="drawer-info-card tidepool-flag-preview" data-report-preview="true" aria-live="polite">
+                  <strong>What moderators will see</strong>
+                  <p className="compact-subtitle">Reason: {tidepoolFlagReason}</p>
+                  <p className="compact-subtitle">{preview.text ? `Your note: ${preview.text}` : "No note added."}</p>
+                  {preview.note ? <p className="compact-subtitle">{preview.note}</p> : null}
+                  <p className="compact-subtitle">They also see the post. The author isn't told who reported it.</p>
+                </div>
+              );
+            })()}
             <div className="location-modal-actions">
               <button type="submit">Submit Report</button>
               <button type="button" className="secondary-button" onClick={() => setTidepoolFlagTarget(null)}>Cancel</button>

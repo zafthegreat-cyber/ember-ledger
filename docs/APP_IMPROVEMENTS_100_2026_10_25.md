@@ -4,7 +4,7 @@ Requested October 25, 2026. This is an app-wide implementation backlog, starting
 with shared controls used in Market, Vault and item entry. The existing feature
 train and June UI review describe earlier work; this list tracks a new pass.
 
-Status: **52 verified complete; 2 in progress; 46 queued.**
+Status: **65 verified complete; 2 in progress; 33 queued.**
 Items are refinements to inspect and implement, not claims that every existing
 feature is absent. Verify the current behavior before changing each queued item.
 Local implementation and verification are authorized. Production deployment,
@@ -49,22 +49,22 @@ when the stated outcome is implemented and its relevant check passes.
 
 | # | Priority | Improvement and acceptance outcome | Status |
 |---|---|---|---|
-| 21 | P2 | Give empty folders a direct add-to-this-folder action with the destination already selected. | Queued |
+| 21 | P2 | Give empty folders a direct add-to-this-folder action with the destination already selected. | Complete |
 | 22 | P1 | Make possible duplicate copies reviewable by set, printing, language, condition and existing quantity. | Complete |
 | 23 | P1 | Preview affected copies and changed fields before applying collection bulk edits. | Complete |
 | 24 | P2 | Offer row-specific CSV import corrections and an export of rejected rows. | Complete |
 | 25 | P1 | Show portfolio valuation coverage separately from total owned quantity so unpriced cards are visible. | Complete |
 | 26 | P1 | Keep owned, wanted and listed quantities distinct in collection totals. | Complete |
-| 27 | P2 | Explain which variants count toward a selected set-completion target. | Queued |
+| 27 | P2 | Explain which variants count toward a selected set-completion target. | Complete |
 | 28 | P2 | Make individual duplicate-copy notes and storage locations distinguishable in compact rows. | Complete |
 | 29 | P1 | Require a clear variant choice when one barcode or catalog entry maps to multiple owned-copy identities. | Complete |
-| 30 | P2 | Make collection exports use predictable dates, headers and explicit currency for spreadsheet use. | Queued |
+| 30 | P2 | Make collection exports use predictable dates, headers and explicit currency for spreadsheet use. | Complete |
 
 ## Batch 4: Forge and seller recordkeeping
 
 | # | Priority | Improvement and acceptance outcome | Status |
 |---|---|---|---|
-| 31 | P1 | Explain the sale-profit calculation with separate cost, fees, shipping charged and shipping paid. | Queued |
+| 31 | P1 | Explain the sale-profit calculation with separate cost, fees, shipping charged and shipping paid. | Complete |
 | 32 | P1 | Flag received inventory whose purchase cost is still unallocated before profit is shown. | Queued |
 | 33 | P1 | Keep return corrections visibly linked to original sale amounts and remaining quantities. | Queued |
 | 34 | P2 | Use clear pending, received, sold and returned labels with the next valid action. | Queued |
@@ -109,16 +109,16 @@ when the stated outcome is implemented and its relevant check passes.
 
 | # | Priority | Improvement and acceptance outcome | Status |
 |---|---|---|---|
-| 61 | P1 | Explain which parent controls work now and which still require a future approval workflow. | Queued |
+| 61 | P1 | Explain which parent controls work now and which still require a future approval workflow. | Complete |
 | 62 | P1 | Make community previews omit private child, household and contact details. | Complete |
-| 63 | P1 | Keep role-preview controls visually distinct from actual access permissions and save actions. | Queued |
-| 64 | P1 | Preview moderation redactions before a community report is submitted. | Queued |
-| 65 | P2 | Make community-report reasons keyboard-accessible with an optional explanation field. | Queued |
-| 66 | P1 | Validate community external links and provide a clear destination label. | Queued |
-| 67 | P2 | Make donation/request progress show the current review state and next available action. | Queued |
-| 68 | P2 | Make sponsor and volunteer contact-sharing consent explicit at the relevant step. | Queued |
+| 63 | P1 | Keep role-preview controls visually distinct from actual access permissions and save actions. | Complete |
+| 64 | P1 | Preview moderation redactions before a community report is submitted. | Complete |
+| 65 | P2 | Make community-report reasons keyboard-accessible with an optional explanation field. | Complete |
+| 66 | P1 | Validate community external links and provide a clear destination label. | Complete |
+| 67 | P2 | Make donation/request progress show the current review state and next available action. | Complete |
+| 68 | P2 | Make sponsor and volunteer contact-sharing consent explicit at the relevant step. | Complete |
 | 69 | P1 | Clear private draft and selection state when switching between family/account contexts. | Complete |
-| 70 | P2 | Explain trust badges using the actual verification scope and review date. | Queued |
+| 70 | P2 | Explain trust badges using the actual verification scope and review date. | Complete |
 
 ## Batch 8: recovery, offline use and data confidence
 
@@ -131,7 +131,7 @@ when the stated outcome is implemented and its relevant check passes.
 | 75 | P1 | Distinguish offline work that will retry from work requiring manual review. | Complete |
 | 76 | P1 | Make blocked cloud-saving status explain whether local work is still preserved. | Complete |
 | 77 | P1 | Preview the scope and recovery path for reversible bulk changes before applying them. | Complete |
-| 78 | P1 | Make account-deletion progress clearly explain pending, completed and retryable states. | Queued |
+| 78 | P1 | Make account-deletion progress clearly explain pending, completed and retryable states. | Complete |
 | 79 | P2 | Give failed private attachments a retry action while preserving their parent record. | Queued |
 | 80 | P1 | Show import schema/version compatibility and a dry-run summary before accepting a backup. | Complete |
 
@@ -1072,3 +1072,50 @@ Each item was checked against `main` first. Tests: `scripts/test-tracker-improve
   edge and Edit Mode marks the bar. "Admin only" is said once per admin screen, not on every card.
 - **#60 Long titles.** Page titles, eyebrows and the store breadcrumb wrap long words at any
   width, and the page title now grows with Larger text (it was sized in px).
+
+
+### November 29 (night): tracker batch 3, Collect, family and community (#21, #27, #30, #31, #61, #63-#68, #70, #78)
+
+Each item was checked against `main` first. Tests: `scripts/test-tracker-improvements.mjs` and
+`scripts/test-tracker-ui.mjs`, both in the CI node suites.
+
+- **#21 Empty portfolio.** An empty portfolio now offers "Add items to <name>", which opens that
+  portfolio's item picker with it already chosen. Main and a brand-new collection keep their own
+  buttons.
+- **#27 What set progress counts.** An open set says that progress counts each card number once
+  in one language, that holo, reverse holo and other printings of a number count once, and that
+  sealed products don't count. The missing checklist says its own count is per printing.
+  (`SET_PROGRESS_RULE` in `src/utils/collectionSets.mjs`.)
+- **#30 Spreadsheet-friendly exports.** Columns always come in the same order, Unit estimate
+  always brings Currency and Recorded cost brings a new Cost currency column, and purchase dates
+  are written as YYYY-MM-DD with the format in the header.
+- **#31 Already done:** `src/components/SaleFormFields.jsx` "How the profit is calculated" lists the sale total,
+  buyer-paid shipping, discounts, fees, outbound shipping, packaging, refunds, other costs and cost of
+  goods sold (`saleCalculationRows` in `src/utils/saleReviewPresentation.mjs`).
+- **#61 Parent controls.** Parent Center marks every control "Works now", "Guidance only" or
+  "Not built yet" (`src/utils/parentControls.mjs`). The profile no longer says "Parent approval
+  on"; it says approval is guidance only.
+- **#63 Role preview vs real access.** A chosen preview button is marked in a neutral style, not
+  the gold used for Save; Edit Mode On stays red; both control sets are labelled groups.
+- **#64 Report preview.** The community report form shows "What moderators will see": the reason
+  and the note with emails, phone numbers, addresses, schools and children's names taken out,
+  and says what was removed. The cleaned note is what is sent.
+- **#65 Report form keyboard use.** The reason list gets focus when the form opens, the note is
+  labelled "Details (optional)", and Escape closes the form.
+- **#66 Community links.** Posts with shortened links, script or data links, a user name in the
+  link, or a raw IP address wait for review. Release calendar links name the publisher's site
+  (`ExternalWebLink showHost`).
+- **#67 Spark progress.** A Spark request shows where it stands and the one next step
+  ("Saved on this device", then the support email, since requests aren't sent yet); each logged
+  gift shows its state and asks for proof, then a thank-you note (`src/utils/sparkProgress.mjs`).
+- **#68 Contact consent.** The sponsor and Spark forms show the exact consent that is saved with
+  the request and say who can see the contact details (`src/utils/contactConsent.mjs`). The Spark
+  gift form says who can see a donor name. These requests are kept on the device only, so the
+  thank-you message now says that and gives the support email (it promised a reply before).
+- **#70 Trust badges.** Every badge says what it checks and whether it is worked out from
+  activity or set by the team; a profile's "What these badges mean" gives the activity date.
+  "Parent-Approved" on posts became "Family topic" and "Community confirmed" became "Has replies",
+  since neither was checked. Review dates for team-set badges need a database field (owner).
+- **#78 Already done:** `src/features/privacy/AccountDeletionPage.jsx` shows deleted (finished),
+  started-but-not-finished (confirm again to finish), not confirmed (check status before trying
+  again), blockers, and service unavailable.

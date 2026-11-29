@@ -197,6 +197,9 @@ export function buildCollectionSetRows({ items = [], knownSets = [], catalogProd
   }).sort((left, right) => left.name.localeCompare(right.name, undefined, { numeric: true, sensitivity: "base" }) || left.key.localeCompare(right.key));
 }
 
+// #27 (Nov 29 2026): what set progress counts, said once where a set is open.
+export const SET_PROGRESS_RULE = "Progress counts each card number once in one language. Holo, reverse holo and other printings of the same number count once, and sealed products don't count. To track every printing, open Missing checklist & completion.";
+
 export function filterCollectionSetRows(rows = [], { query = "", scope = "all", sort = "name", language: selectedLanguage = "all", game = "all" } = {}) {
   const needle = normalized(query);
   const wantedLanguage = selectedLanguage === "all" ? "" : normalized(language({ language: selectedLanguage }));

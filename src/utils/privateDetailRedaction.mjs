@@ -86,3 +86,11 @@ export function describeRedactions(kinds = []) {
   const list = words.length === 1 ? words[0] : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
   return `Others won't see ${list}. It is hidden in public views.`;
 }
+
+/** #64: the report note moderators will get, and a sentence naming what was taken out of it. */
+export function moderatorReportPreview(value = "") {
+  const { text, removed } = redactPrivateDetails(String(value ?? "").trim());
+  const words = [...new Set(removed)].map((kind) => KIND_WORDS[kind]).filter(Boolean);
+  const list = words.length <= 1 ? words[0] || "" : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+  return { text, removed, note: list ? `Before sending, Code 3 TCG removes ${list} from your note.` : "" };
+}

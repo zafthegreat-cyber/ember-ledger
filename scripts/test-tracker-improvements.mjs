@@ -15,8 +15,16 @@ import { catalogPrintingChoice, catalogVariantIdForPrinting, wantsSpanSeveralPri
 import { UNSAVED_FORM_PROMPT, quickAddHasDraft, scannedRowsToSave, warnBeforeUnload } from "../src/utils/unsavedDraft.mjs";
 import { addDestinationNote } from "../src/utils/addDestination.mjs";
 import { createRestockDetailsHistory } from "../src/utils/restockDetailsHistory.mjs";
+import { SET_PROGRESS_RULE, buildCollectionSetRows } from "../src/utils/collectionSets.mjs";
+import { collectionExportRows, collectionRowsCsv, exportDay } from "../src/utils/collectionNext.mjs";
+import { PARENT_CONTROLS, PARENT_CONTROL_STATUS, parentControlsByStatus } from "../src/utils/parentControls.mjs";
+import { moderatorReportPreview } from "../src/utils/privateDetailRedaction.mjs";
+import { detectTidepoolSafetyReviewReason, unsafeCommunityLink } from "../src/utils/tidepoolCommunity.js";
+import { DONOR_NAME_NOTE, SPARK_CONTACT_CONSENT, SPONSOR_CONTACT_CONSENT, contactConsentMatches } from "../src/utils/contactConsent.mjs";
+import { COMMUNITY_TRUST_BADGES, trustBadgeReviewNote } from "../src/utils/communityProfile.js";
+import { sparkGiftProgress, sparkRequestProgress } from "../src/utils/sparkProgress.mjs";
 
-const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
 function fakeWindow(reduce) {
   const calls = [];
@@ -586,5 +594,202 @@ describe("#55 Back from a Collect card returns to the list where it was", () => 
     assert.ok(page.includes("const collectionDetailOpen = view !== \"sets\" && Boolean(selected || selectedProduct);"));
     assert.ok(page.includes("historyKey: \"code3CollectionDetail\","));
     assert.ok(page.includes("if (!controller.dismiss()) collectionDetailDismissRef.current = false;"));
+  });
+});
+
+describe("#21 an empty portfolio offers to add items to that portfolio", () => {
+  const page = read("src/components/CollectionPortfolio.jsx");
+  it("the empty state opens the portfolio's own item picker with it already chosen", () => {
+    assert.ok(page.includes("items.length && selectedId !== \"main\" && selectedId !== \"all\" ? <button type=\"button\" data-add-to-portfolio={selectedId} onClick={() => openForm(selectedId)}>Add items to {activeName}</button>"));
+    assert.ok(page.includes("Pick saved items to add to ${activeName}. They stay in your collection; this only groups them."));
+  });
+  it("Main and a first-time collection keep their own actions", () => {
+    assert.ok(page.includes("{items.length ? \"Choose portfolio\" : \"Add item\"}"));
+  });
+});
+
+describe("#27 set progress says which printings count", () => {
+  it("one card number counts once, whatever the printing", () => {
+    const card = (variant) => ({ id: variant, name: "Pikachu", setName: "Base Set", cardNumber: "58/102", variant, quantity: 1, language: "English", productClassification: "Single card" });
+    const rows = buildCollectionSetRows({ items: [card("Holofoil"), card("Reverse Holofoil")], knownSets: [{ name: "Base Set", total: 102 }] });
+    const row = rows.find((entry) => entry.name === "Base Set");
+    assert.equal(row.uniqueCardCount, 1);
+    assert.match(SET_PROGRESS_RULE, /each card number once/);
+    assert.match(SET_PROGRESS_RULE, /printings of the same number count once/);
+  });
+  it("the open set shows the rule, and the checklist explains its own count", () => {
+    assert.ok(read("src/components/CollectionSets.jsx").includes("<p className=\"collection-set-progress-rule\" data-set-progress-rule=\"true\">{SET_PROGRESS_RULE}</p>"));
+    const tools = read("src/components/SetMissingTools.jsx");
+    assert.ok(tools.includes("The count below counts each known printing (holo, reverse holo and others) separately."));
+    assert.ok(!tools.includes("one identity per card"));
+  });
+});
+
+describe("#30 collection exports are spreadsheet-friendly", () => {
+  const item = { name: "Pikachu", setName: "Base Set", quantity: 2, marketValue: 12.5, purchaseDate: "2026-11-02T22:15:00.000Z", unitCost: 4, purchaseCurrency: "CAD", notes: "binder 2" };
+  it("dates are written as YYYY-MM-DD", () => {
+    assert.equal(exportDay("2026-11-02T22:15:00.000Z"), "2026-11-02");
+    assert.equal(exportDay("2026-11-02"), "2026-11-02");
+    assert.equal(exportDay("11/02/2026"), "2026-11-02");
+    assert.equal(exportDay(""), "");
+    assert.equal(exportDay("sometime last fall"), "sometime last fall", "text that isn't a date is kept as written");
+  });
+  it("an amount column always brings its currency column", () => {
+    const estimate = collectionExportRows([item], ["name", "unitEstimate"]);
+    assert.deepEqual(estimate.fields, ["name", "unitEstimate", "currency"]);
+    const cost = collectionExportRows([item], ["cost", "name"], { privateDetails: true });
+    assert.deepEqual(cost.fields, ["name", "cost", "costCurrency"]);
+    assert.deepEqual(cost.headers, ["Name", "Recorded cost", "Cost currency"]);
+    assert.deepEqual(cost.rows[0], ["Pikachu", 4, "CAD"]);
+  });
+  it("columns always come in the same order, and the date header says its format", () => {
+    const rows = collectionExportRows([item], ["purchaseDate", "notes", "name", "quantity"], { privateDetails: true });
+    assert.deepEqual(rows.headers, ["Name", "Quantity", "Purchase date (YYYY-MM-DD)", "Notes"]);
+    assert.deepEqual(rows.rows[0], ["Pikachu", 2, "2026-11-02", "binder 2"]);
+    assert.match(collectionRowsCsv(rows), /^"Name","Quantity","Purchase date \(YYYY-MM-DD\)","Notes"\r\n/);
+  });
+  it("hidden values and private columns still stay out", () => {
+    assert.deepEqual(collectionExportRows([item], ["name", "cost", "unitEstimate"], { privateDetails: true, hiddenValues: true }).fields, ["name"]);
+    assert.deepEqual(collectionExportRows([item], ["name", "cost"]).fields, ["name"]);
+  });
+  it("the export sheet keeps Currency on while Unit estimate is on, and says why", () => {
+    const sheet = read("src/components/CollectionRecordTools.jsx");
+    assert.ok(sheet.includes("(key==='currency'&&data.fields.includes('unitEstimate'))"));
+    assert.ok(sheet.includes("Each amount column comes with its currency column. Dates are written as YYYY-MM-DD."));
+  });
+});
+
+describe("#61 Parent Center says which controls work now", () => {
+  it("every control has one of three plain statuses, and all three are used", () => {
+    const statuses = new Set(PARENT_CONTROLS.map((control) => control.status));
+    for (const status of statuses) assert.ok(PARENT_CONTROL_STATUS[status], status);
+    assert.deepEqual([...statuses].sort(), ["guidance", "planned", "works"]);
+    assert.equal(PARENT_CONTROL_STATUS.works, "Works now");
+    assert.equal(parentControlsByStatus("planned").some((control) => control.key === "kid-profiles"), true);
+  });
+  it("Parent Center and the profile no longer claim approvals that don't exist", () => {
+    const center = read("src/features/deferredViews/ParentCenterContent.jsx");
+    assert.ok(center.includes("PARENT_CONTROLS.map((control) => ({ ...control, availability: control.status, status: PARENT_CONTROL_STATUS[control.status] }))"));
+    assert.ok(!center.includes("Approval first"));
+    assert.ok(!center.includes("Enabled as safety copy and mock UI only."));
+    const profile = read("src/features/deferredViews/ProfileContent.jsx");
+    assert.ok(!profile.includes("Parent approval on<"));
+    assert.ok(profile.includes("Parent approval: guidance only"));
+  });
+});
+
+describe("#63 role-preview controls look different from real access and save actions", () => {
+  it("a chosen preview is marked neutrally, not in the gold save color", () => {
+    const css = read("src/styles/app/admin-display-controls.css");
+    const rule = css.slice(css.lastIndexOf(".app .admin-mode-segment > button[aria-pressed=\"true\"] {"));
+    assert.ok(rule.startsWith(".app .admin-mode-segment > button[aria-pressed=\"true\"] {\n  border-color: var(--text-primary);"));
+    assert.ok(!rule.split("}")[0].includes("--action-primary"));
+  });
+  it("both control sets are labelled groups", () => {
+    const app = read("src/App.jsx");
+    assert.ok(app.includes("role=\"group\" aria-label=\"Viewing mode\""));
+    assert.ok(app.includes("role=\"group\" aria-label=\"Edit mode\""));
+  });
+});
+
+describe("#64 and #65 a community report shows what moderators will see", () => {
+  it("the preview takes private details out of the note and says what was removed", () => {
+    const preview = moderatorReportPreview("  He posted my son Jake's school, Oak Ridge Elementary, and 757-555-0142 ");
+    assert.doesNotMatch(preview.text, /Jake|Oak Ridge|555-0142/);
+    assert.match(preview.note, /^Before sending, Code 3 TCG removes /);
+    assert.match(preview.note, /a phone number/);
+    assert.deepEqual(moderatorReportPreview("Fake listing photos"), { text: "Fake listing photos", removed: [], note: "" });
+  });
+  it("the report form previews, sends the cleaned note, and works from the keyboard", () => {
+    const app = read("src/App.jsx");
+    assert.ok(app.includes("<strong>What moderators will see</strong>"));
+    assert.ok(app.includes("const note = moderatorReportPreview(tidepoolFlagDetails).text;"));
+    assert.ok(app.includes("reason: tidepoolFlagReason, details: note, authorId: target.userId,"));
+    assert.ok(app.includes("<select autoFocus value={tidepoolFlagReason}"));
+    assert.ok(app.includes("<Field label=\"Details (optional)\">"));
+    assert.ok(app.includes("      if (tidepoolFlagTarget) {\n        event.preventDefault();\n        setTidepoolFlagTarget(null);\n        return;\n      }"), "Escape closes the report form");
+  });
+});
+
+describe("#66 community links are checked and show where they go", () => {
+  it("shortened, script, data, user-name and raw-address links wait for review", () => {
+    for (const body of ["Restock list at bit.ly/abc123", "javascript:alert(1)", "data:text/html;base64,AAAA", "https://shop.example@evil.test/cards", "http://192.168.0.4/cards"]) {
+      assert.equal(unsafeCommunityLink(body), true, body);
+      // A user name in a link also looks like an email, so that rule may answer first; either way the post waits.
+      assert.match(detectTidepoolSafetyReviewReason({ body }), body.includes("@") ? /Link needs review|private contact/ : /Link needs review/, body);
+    }
+  });
+  it("plain store links and everyday words pass", () => {
+    for (const body of ["Pre-orders at https://www.pokemoncenter.com/category/new", "Restock data: 3 boxes at Target", "Check the file: binder sheets"]) {
+      assert.equal(unsafeCommunityLink(body), false, body);
+      assert.equal(detectTidepoolSafetyReviewReason({ body }), "", body);
+    }
+  });
+  it("the release calendar names the publisher's site on each link", () => {
+    assert.ok(read("src/components/CommunityReleaseCalendar.jsx").includes("<ExternalWebLink href={release.source} showHost>Publisher source ↗</ExternalWebLink>"));
+  });
+});
+
+describe("#68 contact consent is explicit at the step and saved word for word", () => {
+  it("the box people tick is the text saved with the request", () => {
+    const app = read("src/App.jsx");
+    assert.ok(app.includes("consentText: SPARK_CONTACT_CONSENT,"));
+    assert.ok(app.includes("consentText: SPONSOR_CONTACT_CONSENT,"));
+    assert.ok(read("src/pages/Spark.jsx").includes("<span>{SPARK_CONTACT_CONSENT}</span>"));
+    assert.ok(read("src/features/deferredViews/SponsorInterestContent.jsx").includes("<span>{SPONSOR_CONTACT_CONSENT}</span>"));
+    assert.equal(contactConsentMatches(SPONSOR_CONTACT_CONSENT, SPONSOR_CONTACT_CONSENT), true);
+    assert.equal(contactConsentMatches("I agree Code 3 TCG may contact me about partnership opportunities.", SPONSOR_CONTACT_CONSENT), false);
+  });
+  it("each says who sees the contact details", () => {
+    assert.match(SPONSOR_CONTACT_CONSENT, /not shown to other members/);
+    assert.match(SPARK_CONTACT_CONSENT, /parent or guardian/);
+    assert.match(DONOR_NAME_NOTE, /Only people in this workspace/);
+  });
+  it("a request kept on this device says so instead of promising a reply", () => {
+    const app = read("src/App.jsx");
+    assert.ok(!app.includes("Thank you - we'll reach out soon."));
+    assert.equal(app.split("It isn't sent to Code 3 TCG yet, so email support@code3tcg.com to reach the team.").length - 1, 2);
+  });
+});
+
+describe("#70 trust badges say what they check", () => {
+  it("every badge names its scope and whether it is worked out or set by the team", () => {
+    for (const badge of Object.values(COMMUNITY_TRUST_BADGES)) {
+      assert.ok(badge.scope && badge.scope.length < 120, badge.key);
+      assert.ok(["auto", "set"].includes(badge.kind), badge.key);
+    }
+    assert.match(COMMUNITY_TRUST_BADGES.LOCAL_SHOP_PARTNER.scope, /advertises/);
+  });
+  it("the review line gives the activity date and admits team-set badges have none yet", () => {
+    const profile = buildPublicCommunityProfile({ username: "pallet_reporter", scoutPoints: 40, verifiedScout: true }, { scoutReports: [{ reporterUserId: "", reportedBy: "pallet_reporter", verificationStatus: "verified", status: "verified", createdAt: "2026-11-12T15:00:00Z" }] });
+    const note = trustBadgeReviewNote(profile);
+    assert.match(note, /Team-set badges don't show a review date yet\./);
+    assert.equal(trustBadgeReviewNote({ badges: [] }), "");
+    assert.equal(trustBadgeReviewNote({ badges: [COMMUNITY_TRUST_BADGES.NEW_SCOUT], recentContributionAt: "2026-11-12T15:00:00Z" }), "Activity badges count activity up to Nov 12, 2026.");
+  });
+  it("post badges no longer claim parent approval or confirmation", () => {
+    const community = read("src/features/deferredViews/CommunityContent.jsx");
+    assert.ok(!community.includes("\"Parent-Approved\""));
+    assert.ok(!community.includes("\"Community confirmed\""));
+    assert.ok(read("src/App.jsx").includes("<summary>What these badges mean</summary>"));
+  });
+});
+
+describe("#67 Spark requests and gifts show where they stand and what to do next", () => {
+  it("a request kept on this device says so and gives the next step", () => {
+    assert.deepEqual(sparkRequestProgress({ status: "pending" }), { state: "Saved on this device", next: "Code 3 TCG can't see it yet. Email support@code3tcg.com to reach the team." });
+    assert.equal(sparkRequestProgress({ status: "approved" }).state, "Invited");
+    assert.equal(sparkRequestProgress({ status: "denied" }).next, "You can start a new request later.");
+    assert.equal(sparkRequestProgress(null).state, "No request yet");
+  });
+  it("a gift asks for proof, then a thank-you note, then nothing", () => {
+    assert.equal(sparkGiftProgress({ giftName: "Booster bundle" }).next, "Add a note or photo that shows what was given.");
+    assert.equal(sparkGiftProgress({ giftName: "Booster bundle", quantityAmount: "6 packs" }).state, "Details saved");
+    assert.deepEqual(sparkGiftProgress({ quantityAmount: "6 packs", thankYouNote: "Thanks!" }), { state: "Thank-you saved", next: "Nothing else to do." });
+  });
+  it("The Spark page shows both", () => {
+    const spark = read("src/pages/Spark.jsx");
+    assert.ok(spark.includes("data-spark-gift-progress=\"true\""));
+    assert.ok(spark.includes("data-spark-request-progress=\"true\""));
   });
 });

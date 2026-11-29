@@ -1,3 +1,5 @@
+import { SPONSOR_CONTACT_CONSENT } from "../../utils/contactConsent.mjs";
+
 // Rendering is deferred; the owning App retains record state and action handlers.
 export default function SponsorInterestContent({ scope, args = [] }) {
   const {
@@ -172,7 +174,7 @@ export default function SponsorInterestContent({ scope, args = [] }) {
             </Field>
             <label className="checkbox-row">
               <input type="checkbox" checked={sponsorForm.consent} onChange={(event) => updateSponsorForm("consent", event.target.checked)} />
-              <span>I agree Code 3 TCG may contact me about partnership opportunities.</span>
+              <span>{SPONSOR_CONTACT_CONSENT}</span>
             </label>
             <button type="submit">Send sponsor interest</button>
             <button type="button" className="secondary-button" onClick={() => openPublicBetaFeedback({ page: "Shop Portal", role: "Shop", mainReason: "Shop partnership", interests: ["Shop partnership"] })}>Request shop review</button>
