@@ -165,7 +165,9 @@ const homeKeys = page => page.locator("[data-home-card]").evaluateAll(rows => ro
       const opener = page.getByRole("button", { name: "Open global Add menu", exact: true }).filter({ visible: true }).first();
       await opener.click(); const modal = page.locator('.flow-modal[data-flow="addActionSheet"]'); await expect(modal).toBeVisible();
       const addReport = modal.getByRole("button", { name: /^Report a restock\./ }); await expect(addReport).toBeVisible();
-      assert.equal(await modal.locator(".add-anything-entry button").first().getAttribute("aria-label"), "Report a restock. Share what you saw at a store.");
+      // Nov 28 2026 (simpler app): a collector's Add sheet leads with Scan a card and Search for a card; Report a restock follows them.
+      assert.match(await modal.locator(".add-anything-entry button").first().getAttribute("aria-label"), /^Scan a card/);
+      assert.equal(await modal.locator(".add-anything-entry > .add-anything-option-grid + .add-anything-report").count(), 1, "Report a restock comes right after the two ways to add a card");
       await page.screenshot({ path: path.join(output, `${prefix}-actual-add.png`) });
       await addReport.click(); await expect(page.locator('.flow-modal[data-flow="scoutSubmit"]')).toBeVisible();
       await page.keyboard.press("Escape"); await expect(page.locator('.flow-modal[data-flow="scoutSubmit"]')).toHaveCount(0);

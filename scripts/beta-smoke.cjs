@@ -1997,7 +1997,8 @@ async function main() {
 
     await step("Collection opens", async () => {
       await nav("Collection");
-      await assertVisibleText("Search collection");
+      // Nov 28 2026 (simpler app): an empty Collection opens on "Start your collection"; search appears with the first card.
+      await assertVisibleText(/Search collection|Start your collection/i);
     });
 
     // Business tools (Sell) only show for seller accounts; the smoke run uses the collector view.

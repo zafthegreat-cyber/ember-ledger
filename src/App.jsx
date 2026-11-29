@@ -7201,7 +7201,10 @@ export default function App() {
     ? mobileWorkspaceItems
     : [...mobileAreaTabs.slice(0, addInsertIndex), globalAddTab, ...mobileAreaTabs.slice(addInsertIndex)].slice(0, 5);
   const mobilePrimaryTabKeys = new Set(mobileBottomTabs.map((tab) => tab.key));
-  const activeAreaTabKey = mobileAreaTabs.find((tab) => tab.workspaceId === presentationWorkspaceId)?.key || "";
+  // Nov 28 2026 (simpler app): Home, Settings and pages outside the person's areas (such as a
+  // collector's Sell or trade page) belong to no area, so no area is lit and no area's page tabs show.
+  const routeAreaPresented = presentedProductWorkspaces.some((workspace) => workspace.id === shellRouteOwnership?.workspace);
+  const activeAreaTabKey = routeAreaPresented ? mobileAreaTabs.find((tab) => tab.workspaceId === presentationWorkspaceId)?.key || "" : "";
   const activeMobileTabKey = activeTab === "ownerCenter" || shellRouteOwnership?.classification === ROUTE_CLASSIFICATIONS.OWNER
     ? ""
     : presentationWorkspaceId === WORKSPACE_IDS.BOT
@@ -7211,7 +7214,7 @@ export default function App() {
   // "Home" pill where the area now opens on its main page (it read like the app's Home), and no
   // row at all when only one page is left.
   const mobileSectionPages = mobileWorkspaceItems.filter((item) => !(item.key === "collect-home" || (item.key === "find-home" && experiencePresentation.isCollector && !adminViewingAsAdmin)));
-  const mobileSectionTabs = presentationWorkspaceId === WORKSPACE_IDS.BOT || mobileSectionPages.length < 2 ? [] : mobileSectionPages;
+  const mobileSectionTabs = presentationWorkspaceId === WORKSPACE_IDS.BOT || !routeAreaPresented || mobileSectionPages.length < 2 ? [] : mobileSectionPages;
   const activeMobileSectionKey = activeTab === "ownerCenter" ? "" : activeWorkspaceNavItem?.key || "";
   const desktopSidebarItems = workspaceNavItems.filter((item) => item.desktopEligible !== false);
   const desktopSecondaryItems = [
@@ -45645,7 +45648,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         <main className="main auth-main auth-login-redesign">
           {signedOutPublicContent || (
           <section className="signed-out-landing auth-login-story-panel" aria-label={`${BRAND_CONFIG.applicationDisplayName} sign in`}>
-            <RestockWelcome onCreateAccount={() => openAuthPanel("signup")} />
+            <RestockWelcome onCreateAccount={() => openAuthPanel("signup")} onLookAround={startGuestPreview} />
           </section>
           )}
           <section className="panel auth-panel signed-out-auth-card" id="account-access">
@@ -45726,8 +45729,12 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                           placeholder="public_username"
                         />
                       </Field>
-                      <p className="compact-subtitle auth-name-helper">{SIGNUP_NAME_HELPER}</p><SignupFieldPrivacy />
-                      {renderUsernameRulesCard({ compact: true })}
+                      {/* Nov 28 2026 (simpler app): the name and username notes are one folded line, so
+                          Email and Create account are not a screen away from the username box. */}
+                      <details className="auth-username-help"><summary>About your name and username</summary>
+                        <p className="compact-subtitle auth-name-helper">{SIGNUP_NAME_HELPER}</p><SignupFieldPrivacy />
+                        {renderUsernameRulesCard({ compact: true })}
+                      </details>
                     </div>
                   ) : null}
                   <Field label="Email (required)"><input type="email" value={authEmail} autoComplete="email" onChange={(e) => setAuthEmail(e.target.value)} /></Field>
@@ -46292,24 +46299,30 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     );
   }
 
-  function renderSettingsPreferencesCard() {
+  // Nov 28 2026 (simpler app): Settings shows this card as short separate folds (Appearance, Alert
+  // choices, Home area & stores, Your experience) instead of one 2,400 px panel. part "all" keeps the
+  // old whole card for anything else that calls it.
+  function renderSettingsPreferencesCard({ part = "all" } = {}) {
+    const single = part !== "all";
+    const show = (key) => !single || part === key;
     return (
-      <section className="drawer-info-card settings-preferences-card utility-card utility-card-wide">
-        <ExperiencePreferences experience={experiencePresentation} optionalTools={{ ...optionalExperienceTools, family: showFamilyExperience }} previewActive={experiencePresentation.isPreview} onPersonaChange={(persona) => updateAppSetupPersonalization((current) => ({ ...current, experiencePersona: persona }), "Your experience is updated. Existing records are kept.")} onOptionalToolChange={(key, enabled) => updateAppSetupPersonalization((current) => ({ ...current, optionalTools: { ...current.optionalTools, [key]: enabled }, optionalToolsCustomized: [...new Set([...(current.optionalToolsCustomized || []), key])] }), "Optional tools updated.")} />
-        <div className="compact-card-header">
+      <section className={`drawer-info-card settings-preferences-card utility-card utility-card-wide${single ? ` settings-preferences-card--${part}` : ""}`}>
+        {show("experience") ? <ExperiencePreferences experience={experiencePresentation} optionalTools={{ ...optionalExperienceTools, family: showFamilyExperience }} previewActive={experiencePresentation.isPreview} onPersonaChange={(persona) => updateAppSetupPersonalization((current) => ({ ...current, experiencePersona: persona }), "Your experience is updated. Existing records are kept.")} onOptionalToolChange={(key, enabled) => updateAppSetupPersonalization((current) => ({ ...current, optionalTools: { ...current.optionalTools, [key]: enabled }, optionalToolsCustomized: [...new Set([...(current.optionalToolsCustomized || []), key])] }), "Optional tools updated.")} /> : null}
+        {single ? null : <div className="compact-card-header">
           <div>
             <strong>Preferences</strong>
             <p className="compact-subtitle">Theme, notifications, home area, stores, and display controls stay grouped here.</p>
           </div>
           <span className="status-badge">{settingsAppPreferencePersistenceLabel}</span>
-        </div>
-        <div className="settings-preference-grid">
-          <article className="settings-preference-panel">
+        </div>}
+        {part === "experience" ? null : <div className="settings-preference-grid">
+          {show("appearance") ? <article className="settings-preference-panel">
             <span>Appearance</span>
             <strong>{resolvedAppTheme === "dark" ? "Dark appearance" : "Light appearance"}</strong>
             <p>Choose the appearance that feels right for you. Your preference is saved.</p>
             {renderThemeChoiceControl({ compact: true })}
-            <p className="compact-subtitle">Current density: {dashboardCardStyle}.</p>
+            {single ? renderTextSizeControl() : null}
+            <p className="compact-subtitle">{single ? "Card size" : `Current density: ${dashboardCardStyle}.`}</p>
             <div className="drawer-inline-actions">
               {DASHBOARD_CARD_STYLES.map((style) => (
                 <button key={style} type="button" className={dashboardCardStyle === style ? "drawer-link active" : "drawer-link"} onClick={() => updateDashboardCardStyle(style)}>
@@ -46317,7 +46330,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 </button>
               ))}
             </div>
-          </article>
+          </article> : null}
+          {show("places") ? <>
           <article className="settings-preference-panel">
             <span>Home area</span>
             <strong>{locationSettings.manualLocation || locationSettings.selectedSavedLocation || "Not set"}</strong>
@@ -46345,7 +46359,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               <button type="button" className="secondary-button" onClick={() => openSmartSetupFlow({ reset: false })}>Update setup</button>
             </div>
           </article>
-          <article className="settings-preference-panel">
+          </> : null}
+          {show("alerts") ? <article className="settings-preference-panel">
             <span>Notifications</span>
             <strong>In-app alerts</strong>
             <p>{nativeAlerts ? NATIVE_ALERT_DISCLOSURE : IN_APP_ALERT_DISCLOSURE}</p>
@@ -46357,8 +46372,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 </label>
               ))}
             </div>
-          </article>
-        </div>
+          </article> : null}
+        </div>}
       </section>
     );
   }

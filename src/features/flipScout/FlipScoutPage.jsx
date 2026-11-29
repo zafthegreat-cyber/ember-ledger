@@ -270,11 +270,13 @@ export default function FlipScoutPage({ onOpenRestocks, onReportRestock, initial
 
   return (
     <div className={activeScreen === "restocks" ? "flip-scout-page flip-scout-page--restocks" : "flip-scout-page"}>
-      <PageHeader
+      {/* Nov 28 2026 (simpler app): Restocks opens on its own heading and the map; the Find
+          page title, label and sentence above it said the same thing three more times. */}
+      {activeScreen === "restocks" ? <h1 className="sr-only">Find</h1> : <PageHeader
         eyebrow={showOperationalTools ? "Sourcing" : "Restocks & finds"}
         title="Find"
         description="Check community restocks, compare prices, and save your next find."
-      />
+      />}
       {activeScreen !== "deals" && PRIMARY_NAV_ITEMS.some(([key]) => key === activeScreen) ? findNavigation : null}
       {!PRIMARY_NAV_ITEMS.some(([key]) => key === activeScreen) ? <div className="flip-context-bar"><button type="button" onClick={() => navigate("deals")}>Back to Deals</button><strong>{activeTitle}</strong></div> : null}
       {storageMessage ? <div className="flip-storage-warning" role="alert"><strong>Local save warning</strong><span>{storageMessage}</span></div> : null}

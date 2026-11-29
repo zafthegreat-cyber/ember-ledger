@@ -87,7 +87,8 @@ async function journey(browser, theme, width) {
   };
   const addItem = async ({ collector, name, quantity, cost }) => {
     await go(collector ? "/collection" : "/business/inventory");
-    await page.getByRole("button", { name: collector ? "Add item" : "Add inventory", exact: true }).first().click();
+    // Nov 28 2026 (simpler app): an empty Collection offers "Type it in instead" under Scan a card and Search for a card.
+    await page.getByRole("button", { name: collector ? /^(Add item|Type it in instead)$/ : /^Add inventory$/ }).first().click();
     await page.getByLabel(/^Item name/).fill(name);
     await page.getByLabel("Quantity", { exact: true }).fill(String(quantity));
     await page.getByLabel("Set", { exact: true }).fill("Synthetic acceptance set");

@@ -52,6 +52,9 @@ const results = [];
       await expect(intake.locator("[data-deferred-modal-loading]")).toBeFocused();
       await expect(intake.locator("[data-deferred-modal-loading]")).toHaveCount(0);
       assert.equal(await intake.locator(".flow-modal-body").evaluate((node) => node.contains(document.activeElement)), true, "Late-loaded intake receives keyboard focus.");
+      // Nov 28 2026 (simpler app): the collector quick add opens on search; the typed fields sit behind "Can't find it? Type it in".
+      const typeItIn = intake.getByRole("button", { name: "Can't find it? Type it in", exact: true });
+      if (await typeItIn.count()) await typeItIn.click();
       const itemName = intake.getByLabel("Item name", { exact: true });
       await itemName.fill("Synthetic retained deferred draft");
       page.once("dialog", (dialog) => dialog.dismiss()); await page.keyboard.press("Escape");

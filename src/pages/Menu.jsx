@@ -83,7 +83,6 @@ export default function MenuPage(props) {
     renderSettingsPrivacySafetyCard,
     renderSettingsWorkspaceCard,
     renderUtilityPageShell,
-    scoutGuessPoints = 0,
     settingsFamilyStatusLabel = "Protected",
     showFamilyExperience,
     showCommunityExperience,
@@ -123,7 +122,7 @@ export default function MenuPage(props) {
         <section className="settings-layout__account" aria-label="Account overview">
           <span className="settings-layout__avatar" aria-hidden="true"><AppNavIcon kind="account" /></span>
           <div className="settings-layout__identity">
-            <span className="settings-layout__eyebrow">Current workspace</span>
+            <span className="settings-layout__eyebrow">{presentation.isBusiness ? "Current workspace" : "Your account"}</span>
             <h2>{activeWorkspaceName || "My Personal Space"}</h2>
             <p><span className="settings-layout__account-type">{accountLabel}</span><span>{accessLabel}</span>{userEmail ? <span className="settings-layout__email">{userEmail}</span> : null}</p>
           </div>
@@ -135,17 +134,33 @@ export default function MenuPage(props) {
           <dl className="settings-layout__account-meta">
             <div><dt>Experience</dt><dd>{presentation.personaLabel}</dd></div>
             {showFamily ? <div><dt>Family protection</dt><dd>{familyProtectionLabel}</dd></div> : null}
-            <div><dt>Restocks trust</dt><dd>{scoutGuessPoints} pts<span>Report history and proof signals</span></dd></div>
           </dl>
         </section>
 
         <div className="settings-layout__columns">
           <div className="settings-layout__column">
             <SettingsGroup id="settings-account-heading" title="Account & app">
+              {/* Nov 28 2026 (simpler app): Appearance and Notifications come first, and the old
+                  2,400 px "Appearance & preferences" panel is four short folds. Restock points
+                  live on Profile. */}
               {typeof renderSettingsPreferencesCard === "function" ? (
-                <SettingsDisclosure icon="settings" title="Appearance & preferences" description="Theme, display, home area, and alerts">
-                  {renderSettingsPreferencesCard()}
+                <SettingsDisclosure icon="settings" title="Appearance" description="Light or dark, text size and card size">
+                  {renderSettingsPreferencesCard({ part: "appearance" })}
                 </SettingsDisclosure>
+              ) : null}
+              <SettingsRow icon="bell" title="Notifications" description="Review your alerts and reminders" status={notificationUnreadCount ? `${notificationUnreadCount} unread` : "All quiet"} onClick={() => openBeacon("you_beacon")} />
+              {typeof renderSettingsPreferencesCard === "function" ? (
+                <>
+                  <SettingsDisclosure icon="bell" title="Alert choices" description="Pick which alerts you get">
+                    {renderSettingsPreferencesCard({ part: "alerts" })}
+                  </SettingsDisclosure>
+                  <SettingsDisclosure icon="workspace" title="Home area & stores" description="Your area, state and favorite stores">
+                    {renderSettingsPreferencesCard({ part: "places" })}
+                  </SettingsDisclosure>
+                  <SettingsDisclosure icon="spark" title="Your experience" description="Collector or seller tools, and extras">
+                    {renderSettingsPreferencesCard({ part: "experience" })}
+                  </SettingsDisclosure>
+                </>
               ) : null}
               {typeof renderSettingsWorkspaceCard === "function" ? (
                 <SettingsDisclosure icon="workspace" title="Your workspace" description={presentation.isBusiness ? "Workspace and business settings" : "Workspace and collection settings"}>
@@ -153,7 +168,6 @@ export default function MenuPage(props) {
                 </SettingsDisclosure>
               ) : null}
               <SettingsRow icon="account" title="Account & security" description="Sign-in, private account details, and access" onClick={() => openUtilityPage("account")} />
-              <SettingsRow icon="bell" title="Notifications" description="Review your alerts and reminders" status={notificationUnreadCount ? `${notificationUnreadCount} unread` : "All quiet"} onClick={() => openBeacon("you_beacon")} />
               <SettingsRow icon="plan" title="Plans & access" description="Plan limits and access review" onClick={() => openUtilityPage("membership")} />
             </SettingsGroup>
 

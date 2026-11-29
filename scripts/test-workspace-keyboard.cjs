@@ -29,6 +29,12 @@ async function journey(browser, theme, width) {
     return route.continue();
   });
   await context.addInitScript(theme => localStorage.setItem("et-tcg-app-theme", theme), theme);
+  // Nov 28 2026 (simpler app): one saved card, because an empty collection shows a welcome card in place of search and More.
+  await context.addInitScript(() => {
+    if (sessionStorage.getItem("__qa_workspace_keyboard_seeded")) return;
+    sessionStorage.setItem("__qa_workspace_keyboard_seeded", "1");
+    if (!localStorage.getItem("et-tcg-beta-data")) localStorage.setItem("et-tcg-beta-data", JSON.stringify({ items: [{ id: "qa-keyboard-card", name: "Synthetic keyboard card", quantity: 1 }], sales: [], expenses: [] }));
+  });
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   const errors = [];
