@@ -5,6 +5,8 @@ import pg from "pg";
 
 // New sets reach the catalog on their own (supabase/migrations/20261126213000_catalog_new_sets.sql),
 // and each single card arrives with its card facts row (20261127040000_catalog_card_details_for_new_cards.sql).
+// Japanese sets come from TCGCSV's category 85 and are filed as Japanese (20261127210000_catalog_language.sql,
+// 20261127211000_catalog_japanese_cards.sql); the English search view keeps English items only.
 // Runs the real migrations in a disposable loopback database and plays TCGCSV's part: the daily
 // job asks for the set list, product lists and price files through a stand-in for pg_net, and this
 // test answers with small copies of what TCGCSV sends. Needs Postgres on 127.0.0.1:55439 (user
@@ -38,7 +40,12 @@ const PERFECT_ORDER = 24587; // in the catalog already, nothing new
 const PITCH_BLACK = 24688; // in the catalog with sealed pre-orders only, filed under the code ME05
 const DELTA_REIGN = 24831; // not in the catalog
 const MCDONALDS_2026 = 24938; // not in the catalog
+const JP_151 = 23599; // Japanese (TCGCSV category 85), not in the catalog
 const tcgcsv = {
+  // TCGCSV category 85, "Pokemon Japan": English card names, the printed set code, Japanese prices.
+  japanGroups: [
+    { groupId: JP_151, name: "SV2a: Pokemon Card 151", abbreviation: "SV2a", isSupplemental: false, publishedOn: daysAgo(1000), modifiedOn: "2026-11-20T10:00:00.1", categoryId: 85 },
+  ],
   groups: [
     { groupId: PERFECT_ORDER, name: "ME03: Perfect Order", abbreviation: "POR", isSupplemental: false, publishedOn: daysAgo(240), modifiedOn: "2026-11-23T10:00:00.1", categoryId: 3 },
     { groupId: PITCH_BLACK, name: "ME05: Pitch Black", abbreviation: "PBL", isSupplemental: false, publishedOn: daysAgo(130), modifiedOn: "2026-11-20T10:00:00.1", categoryId: 3 },
@@ -71,6 +78,11 @@ const tcgcsv = {
       product(DELTA_REIGN, 726602, "Delta Reign Elite Trainer Box"),
     ],
     [MCDONALDS_2026]: [product(MCDONALDS_2026, 730004, "Pikachu", card("004/015", "Promo"))],
+    [JP_151]: [
+      { ...product(JP_151, 566370, "Pikachu - 025/165", card("025/165", "Common", { "Card Type": "Lightning", HP: "60" })), categoryId: 85 },
+      { ...product(JP_151, 566371, "Pikachu - 025/165 (Master Ball Pattern)", card("025/165", "Common", { "Card Type": "Lightning", HP: "60" })), categoryId: 85 },
+      { ...product(JP_151, 513001, "Pokemon Card 151 Booster Box"), categoryId: 85 },
+    ],
   },
   prices: {
     [PERFECT_ORDER]: [price(684397, "Normal", 0.08), price(684397, "Reverse Holofoil", 0.18)],
@@ -84,7 +96,19 @@ const tcgcsv = {
       price(726566, "Holofoil", 12), price(726600, "Normal", 0.5), price(726601, "Normal", 11),
     ],
     [MCDONALDS_2026]: [price(730004, "Holofoil", 1.25)],
+    // A second printing on the first Pikachu so both printing steps run for a Japanese card.
+    [JP_151]: [price(566370, "Normal", 0.24), price(566370, "Holofoil", 1.1), price(566371, "Holofoil", 6.5), price(513001, "Normal", 95)],
   },
+};
+
+// Other games' set lists, by TCGCSV category (filled in further down, where the game step starts).
+tcgcsv.otherGroups = {};
+const setList = (category) => category === "3" ? tcgcsv.groups : category === "85" ? tcgcsv.japanGroups : tcgcsv.otherGroups[category] || null;
+const categoryOf = (groupId) => {
+  for (const category of ["3", "85", ...Object.keys(tcgcsv.otherGroups)]) {
+    if (setList(category).some((group) => group.groupId === Number(groupId))) return category;
+  }
+  return null;
 };
 
 // Answers every request the job has made and not yet had an answer to.
@@ -93,9 +117,11 @@ async function serve() {
   const { rows } = await db.query("select r.id, r.url from net.requests r where not exists (select 1 from net._http_response h where h.id = r.id) order by r.id");
   for (const row of rows) {
     requested.push(row.url);
-    const groups = /\/tcgplayer\/3\/groups$/.test(row.url);
-    const match = /\/tcgplayer\/3\/(\d+)\/(products|prices)$/.exec(row.url);
-    const results = groups ? tcgcsv.groups : match ? tcgcsv[match[2]][match[1]] : null;
+    const groups = /\/tcgplayer\/(\d+)\/groups$/.exec(row.url);
+    const match = /\/tcgplayer\/(\d+)\/(\d+)\/(products|prices)$/.exec(row.url);
+    // A set is served under its own category only: asking category 3 for a Japanese set is a 404.
+    const results = groups ? setList(groups[1])
+      : match && categoryOf(match[2]) === match[1] ? tcgcsv[match[3]][match[2]] : null;
     if (!results) {
       await db.query("insert into net._http_response(id, status_code, content) values($1, 404, 'not found')", [row.id]);
     } else {
@@ -133,6 +159,7 @@ try {
   await db.query(`
     do $$ begin create role anon; exception when duplicate_object then null; end $$;
     do $$ begin create role authenticated; exception when duplicate_object then null; end $$;
+    do $$ begin create role service_role; exception when duplicate_object then null; end $$;
     create schema extensions;
     create schema cron;
     create function cron.schedule(text, text, text) returns bigint language sql as 'select 1::bigint';
@@ -213,6 +240,13 @@ try {
       printed_total integer, rarity text, artist text, flavor_text text, regulation_mark text, legalities jsonb not null default '{}',
       national_pokedex_numbers integer[], raw_source jsonb not null default '{}',
       created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+    -- What the search view (20261127210000) reads besides the columns above.
+    alter table public.master_catalog_items add column upc text, add column sku text, add column retailer_skus jsonb not null default '{}',
+      add column contents jsonb not null default '{}', add column related_cards jsonb not null default '[]', add column release_date date,
+      add column admin_review_status text, add column is_verified boolean not null default false, add column source_url text;
+    alter table public.master_catalog_identifiers add column created_at timestamptz not null default now();
+    alter table public.master_market_price_sources add column variant_id uuid, add column sold_average numeric, add column sample_size integer,
+      add column updated_at timestamptz not null default now();
   `);
   for (const file of [
     "20261125090000_catalog_price_refresh.sql",
@@ -225,6 +259,9 @@ try {
     "20261127030000_catalog_price_pokemontcg_only_unmatched.sql",
     // Single cards the job adds get their card facts row (tcg_card_details).
     "20261127040000_catalog_card_details_for_new_cards.sql",
+    // Each item's language, the search views, and the Japanese sets.
+    "20261127210000_catalog_language.sql",
+    "20261127211000_catalog_japanese_cards.sql",
   ]) {
     await db.query(await readFile(new URL(`../supabase/migrations/${file}`, import.meta.url), "utf8"));
   }
@@ -286,15 +323,47 @@ try {
 
   // ---- Run 1: a check for new sets only (no price refresh for sets already in the catalog). ----
   const first = await run("public.catalog_price_refresh(0, false)");
-  equal(first.sets_added, 2, "Delta Reign and McDonald's Promos 2026 are new to the catalog");
-  equal(first.products_added, 13, "every product the catalog lacked was added");
+  equal(first.sets_added, 3, "Delta Reign, McDonald's Promos 2026 and the Japanese 151 are new to the catalog");
+  equal(first.products_added, 16, "every product the catalog lacked was added");
   equal(first.groups_failed, 0);
-  ok(requested[0].endsWith("/tcgplayer/3/groups"), "the run reads TCGCSV's set list first");
+  equal(requested.slice(0, 2).sort(), ["https://tcgcsv.com/tcgplayer/3/groups", "https://tcgcsv.com/tcgplayer/85/groups"], "the run reads both of TCGCSV's set lists first");
   for (const groupId of [PERFECT_ORDER, PITCH_BLACK, DELTA_REIGN, MCDONALDS_2026]) {
     ok(requested.includes(`https://tcgcsv.com/tcgplayer/3/${groupId}/products`), `product list read for set ${groupId}`);
   }
   ok(!requested.includes(`https://tcgcsv.com/tcgplayer/3/${PERFECT_ORDER}/prices`), "a set with nothing new is not re-priced by a new-sets check");
-  equal((await one("select count(*)::int n from public.catalog_tcgcsv_groups")).n, 4, "the set list is recorded");
+  equal((await one("select count(*)::int n from public.catalog_tcgcsv_groups")).n, 5, "the set lists are recorded");
+  equal(await all("select category_id, count(*)::int n from public.catalog_tcgcsv_groups group by 1 order by 1"), [{ category_id: 3, n: 4 }, { category_id: 85, n: 1 }], "each set knows its category");
+  ok(requested.includes(`https://tcgcsv.com/tcgplayer/85/${JP_151}/products`) && requested.includes(`https://tcgcsv.com/tcgplayer/85/${JP_151}/prices`), "a Japanese set is read from category 85");
+  ok(!requested.some((url) => url.includes(`/tcgplayer/3/${JP_151}/`)), "and never asked for under the English category");
+
+  // Japanese: each row says so, in both catalogs and on every printing. English rows say English.
+  const jpPikachu = await item(566370);
+  const masterLanguage = async (productId) => (await one("select m.language from public.master_catalog_items m join public.product_catalog pc on pc.id = m.legacy_product_catalog_id where pc.external_product_id = $1", [String(productId)])).language;
+  equal([jpPikachu.language, await masterLanguage(566370), jpPikachu.set_code, jpPikachu.set_name, jpPikachu.card_number, jpPikachu.catalog_item_type, jpPikachu.price_subtype, Number(jpPikachu.market_price), Number(jpPikachu.recommended_market_value)],
+    ["Japanese", "Japanese", "SV2a", "SV2a: Pokemon Card 151", "025/165", "card", "Normal", 0.24, 0.24], "a Japanese card is filed as Japanese, with its set code, number and price");
+  equal(await all("select variant_name, language from public.catalog_product_variants where catalog_product_id = $1 order by 1", [jpPikachu.id]),
+    [{ variant_name: "Holofoil", language: "Japanese" }, { variant_name: "Normal", language: "Japanese" }], "its printings say Japanese");
+  equal(await all("select variant_name, language from public.master_catalog_variants where catalog_item_id = $1 order by 1", [jpPikachu.master_id]),
+    [{ variant_name: "Holofoil", language: "Japanese" }, { variant_name: "Normal", language: "Japanese" }], "in the master catalog too (the second printing by catalog_add_missing_printings)");
+  const jpBox = await item(513001);
+  equal([jpBox.language, await masterLanguage(513001), jpBox.catalog_item_type, jpBox.sealed_product_type, Number(jpBox.market_price)], ["Japanese", "Japanese", "sealed", "booster_display_box", 95], "a Japanese booster box is a Japanese sealed product");
+  equal([(await item(566371)).language, Number((await item(566371)).market_price)], ["Japanese", 6.5]);
+  equal((await factsRow(566370)).raw_source.product.extendedData.find((entry) => entry.name === "HP").value, "60", "a Japanese card has its card facts");
+  equal(await all(`select distinct pc.language as a, m.language as b,
+        (select string_agg(distinct v.language, ',') from public.master_catalog_variants v where v.catalog_item_id = m.id) as c,
+        (select string_agg(distinct v.language, ',') from public.catalog_product_variants v where v.catalog_product_id = pc.id) as d
+      from public.product_catalog pc join public.master_catalog_items m on m.legacy_product_catalog_id = pc.id
+      where pc.source_group_id is distinct from $1 and exists (select 1 from public.master_catalog_variants v where v.catalog_item_id = m.id)`, [JP_151]),
+    [{ a: "English", b: "English", c: "English", d: "English" }], "every English row and printing still says English");
+
+  // Search: new builds read every language; the view older builds read shows English items only.
+  equal(await all("select language, count(*)::int n from public.catalog_search_all_languages group by 1 order by 1"),
+    [{ language: "English", n: 16 }, { language: "Japanese", n: 3 }], "the all-languages view has both");
+  equal(await all("select language, count(*)::int n from public.catalog_search_lightweight group by 1"), [{ language: "English", n: 16 }], "the older view has the same English rows and nothing else");
+  equal((await one("select market_price::float8 as p from public.catalog_search_all_languages where tcgplayer_product_id = '566370'")).p, 0.24, "with its price");
+  const columns = async (view) => (await all("select column_name from information_schema.columns where table_schema = 'public' and table_name = $1 order by ordinal_position", [view])).map((row) => row.column_name);
+  equal(await columns("catalog_search_lightweight"), await columns("catalog_search_all_languages"), "both views have the same columns");
+  equal((await columns("catalog_search_all_languages")).at(-1), "language", "language comes last, after the columns older builds know");
 
   // A new set: its cards arrive as cards, with set code, number, rarity, printings and prices.
   const pikachu = await item(730004);
@@ -369,7 +438,7 @@ try {
 
   // Card facts go to single cards only: the six cards this run added, next to the one row that was there.
   equal((await all("select pc.name from public.tcg_card_details d join public.product_catalog pc on pc.id = d.catalog_product_id")).map((row) => row.name).sort(),
-    ["Ariados", "Azurill - 115/103", "Giratina", "Mantine", "Maschiff", "Pikachu", "Secret Box - 2026 (Championship Deck)"],
+    ["Ariados", "Azurill - 115/103", "Giratina", "Mantine", "Maschiff", "Pikachu", "Pikachu - 025/165", "Pikachu - 025/165 (Master Ball Pattern)", "Secret Box - 2026 (Championship Deck)"],
     "no card facts row for a sealed product or a code card, and none for the older card that had none");
 
   // The set's code changed (ME05 -> PBL): the items already there follow, and are otherwise untouched.
@@ -387,7 +456,7 @@ try {
 
   // ---- Run 2: the same answers again. Nothing is added twice. ----
   const before = await one("select (select count(*) from public.product_catalog)::int pc, (select count(*) from public.master_catalog_items)::int m, (select count(*) from public.master_catalog_variants)::int mv, (select count(*) from public.catalog_product_variants)::int cv, (select count(*) from public.product_market_price_current)::int prices, (select count(*) from public.master_market_price_sources)::int sources, (select count(*) from public.master_catalog_identifiers)::int ids, (select count(*) from public.product_identifiers)::int pids, (select count(*) from public.tcg_card_details)::int facts");
-  equal([before.pc, before.facts], [16, 7]);
+  equal([before.pc, before.facts], [19, 9]);
   const second = await run("public.catalog_price_refresh(0, false)");
   equal([second.sets_added, second.products_added, second.groups_failed], [0, 0, 0]);
   equal(await one("select (select count(*) from public.product_catalog)::int pc, (select count(*) from public.master_catalog_items)::int m, (select count(*) from public.master_catalog_variants)::int mv, (select count(*) from public.catalog_product_variants)::int cv, (select count(*) from public.product_market_price_current)::int prices, (select count(*) from public.master_market_price_sources)::int sources, (select count(*) from public.master_catalog_identifiers)::int ids, (select count(*) from public.product_identifiers)::int pids, (select count(*) from public.tcg_card_details)::int facts"), before, "a second run changes no counts");
@@ -406,6 +475,7 @@ try {
   equal([third.sets_added, third.products_added], [1, 1], "a set TCGCSV starts listing is picked up by the daily run");
   equal([(await item(250001)).catalog_item_type, Number((await item(250001)).market_price)], ["card", 0.2]);
   ok(requested.includes(`https://tcgcsv.com/tcgplayer/3/${PERFECT_ORDER}/prices`), "the daily run still refreshes prices for every set in the catalog");
+  ok(requested.includes(`https://tcgcsv.com/tcgplayer/85/${JP_151}/prices`), "Japanese sets included, from their own category");
   equal(Number((await item(684397)).market_price), 0.08, "and applies them");
 
   requested.length = 0;
@@ -481,6 +551,119 @@ try {
     where pc.market_source = 'TCGCSV' and m.catalog_item_type = 'card' and jsonb_typeof(pc.raw_source->'product') = 'object'
       and not public.catalog_tcgcsv_is_card(public.catalog_tcgcsv_extended_data(pc.raw_source->'product'))
       and not public.catalog_is_single_card(pc.card_number, pc.rarity)`)).n, 0, "no sealed product is left filed as a card");
+
+  // ---- Other games (20261129030000_catalog_games.sql), applied to a catalog that holds Pokémon already. ----
+  const counts = async () => one(`select (select count(*) from public.catalog_search_lightweight)::int light,
+    (select count(*) from public.catalog_search_all_languages)::int all_languages,
+    (select count(*) from public.product_catalog)::int pc, (select count(*) from public.master_catalog_items)::int m`);
+  const beforeGames = await counts();
+  const lightColumns = await columns("catalog_search_lightweight");
+  const languageColumns = await columns("catalog_search_all_languages");
+  const lightRows = await all("select * from public.catalog_search_lightweight order by id");
+  const gamesMigration = await readFile(new URL("../supabase/migrations/20261129030000_catalog_games.sql", import.meta.url), "utf8");
+  await db.query(gamesMigration);
+  equal(await counts(), beforeGames, "the migration changes no row and no view's row count");
+  equal(await all("select * from public.catalog_search_lightweight order by id"), lightRows, "the older view shows exactly the rows it showed");
+  equal([await columns("catalog_search_lightweight"), await columns("catalog_search_all_languages")], [lightColumns, languageColumns], "the older views keep their columns");
+  equal(await columns("catalog_search_all_games"), [...languageColumns, "game"], "the new view has the same columns, then game");
+  equal(await all("select game, count(*)::int n from public.master_catalog_items group by 1"), [{ game: "pokemon", n: beforeGames.m }], "every item there is Pokémon");
+  equal((await all("select category_id from public.catalog_tcgcsv_categories where enabled order by 1")).map((row) => row.category_id), [3, 68, 71, 85],
+    "Pokémon's two categories, One Piece and Lorcana are on");
+  equal((await one("select count(*)::int n from public.catalog_tcgcsv_categories where not enabled")).n, 10, "the other ten games are listed, off");
+  await db.query(gamesMigration);
+  equal(await counts(), beforeGames, "running it again changes nothing");
+
+  // What TCGCSV serves for Lorcana (category 71) and One Piece (68): real products, trimmed.
+  const LORCANA_1 = 22937; // The First Chapter
+  const OP_01 = 3188; // Romance Dawn
+  const gameProduct = (categoryId, groupId, productId, name, fields = {}) => ({ ...product(groupId, productId, name, fields), categoryId });
+  tcgcsv.otherGroups["71"] = [{ groupId: LORCANA_1, name: "The First Chapter", abbreviation: "1", isSupplemental: false, publishedOn: "2023-08-18T00:00:00", modifiedOn: "2026-11-19T20:46:38.76", categoryId: 71 }];
+  tcgcsv.otherGroups["68"] = [{ groupId: OP_01, name: "Romance Dawn", abbreviation: "OP01", isSupplemental: false, publishedOn: "2022-12-02T00:00:00", modifiedOn: "2026-11-25T20:35:31.87", categoryId: 68 }];
+  tcgcsv.products[LORCANA_1] = [
+    gameProduct(71, LORCANA_1, 485360, "Scar - Mastermind", { Rarity: "Rare", Number: "158/204", InkType: "Sapphire", CardType: "Character", "Cost Ink": "6", Strength: "5", Willpower: "4", "Lore Value": "2" }),
+    gameProduct(71, LORCANA_1, 485361, "Stitch - Rock Star", { Rarity: "Super Rare", Number: "23/204", InkType: "Amber", CardType: "Character" }),
+    gameProduct(71, LORCANA_1, 485100, "Disney Lorcana: The First Chapter Booster Box"),
+    gameProduct(71, LORCANA_1, 485101, "Disney Lorcana: The First Chapter Booster Pack"),
+    gameProduct(71, LORCANA_1, 485102, "Disney Lorcana: The First Chapter Illumineer's Trove"),
+    gameProduct(71, LORCANA_1, 485103, "Mickey Mouse - Brave Little Tailor Puzzle Insert (Top Left)", { Rarity: "None" }),
+  ];
+  tcgcsv.prices[LORCANA_1] = [
+    price(485360, "Normal", 0.9), price(485360, "Cold Foil", 3.4), price(485361, "Normal", 6.5),
+    price(485100, "Normal", 210), price(485101, "Normal", 9.75), price(485102, "Normal", 160),
+  ];
+  tcgcsv.products[OP_01] = [
+    gameProduct(68, OP_01, 453500, "Monkey.D.Luffy (001)", { Rarity: "L", Number: "OP01-001", Color: "Red", CardType: "Leader", Power: "5000" }),
+    gameProduct(68, OP_01, 453501, "Romance Dawn Booster Box"),
+  ];
+  tcgcsv.prices[OP_01] = [price(453500, "Normal", 2.1), price(453500, "Foil", 4.2), price(453501, "Normal", 300)];
+  // And a Pokémon box listed on the same day: filed exactly as before.
+  tcgcsv.products[DELTA_REIGN].push(product(DELTA_REIGN, 726700, "Delta Reign Booster Box"));
+  tcgcsv.prices[DELTA_REIGN].push(price(726700, "Normal", 150));
+
+  requested.length = 0;
+  const gamesRun = await run("public.catalog_price_refresh(0, false)");
+  equal(requested.filter((url) => url.endsWith("/groups")).sort(),
+    ["https://tcgcsv.com/tcgplayer/3/groups", "https://tcgcsv.com/tcgplayer/68/groups", "https://tcgcsv.com/tcgplayer/71/groups", "https://tcgcsv.com/tcgplayer/85/groups"],
+    "the run reads the set list of every category that is on, and of no other");
+  ok(requested.includes(`https://tcgcsv.com/tcgplayer/71/${LORCANA_1}/products`) && requested.includes(`https://tcgcsv.com/tcgplayer/71/${LORCANA_1}/prices`), "a Lorcana set is read from category 71");
+  equal([gamesRun.sets_added, gamesRun.groups_failed], [2, 0], "the Lorcana and One Piece sets are new to the catalog");
+  const master = async (productId) => one(`select m.* from public.master_catalog_items m join public.product_catalog pc on pc.id = m.legacy_product_catalog_id
+    where pc.market_source = 'TCGCSV' and pc.external_product_id = $1`, [String(productId)]);
+  const scar = await item(485360);
+  const scarMaster = await master(485360);
+  equal([scar.category, scar.product_line, scar.language, scar.set_name, scar.set_code, scar.card_number, scar.rarity, scar.catalog_item_type, scar.price_subtype, Number(scar.market_price), Number(scar.recommended_market_value)],
+    ["Disney Lorcana", "Disney Lorcana", "English", "The First Chapter", "1", "158/204", "Rare", "card", "Normal", 0.9, 0.9], "a Lorcana card is filed with its game, set, number and price");
+  equal([scarMaster.game, scarMaster.series, scarMaster.language, String(scarMaster.release_date?.toISOString?.().slice(0, 10) ?? scarMaster.release_date)],
+    ["lorcana", "Disney Lorcana", "English", "2023-08-18"], "its catalog item says Lorcana and keeps the set's release date");
+  equal(await all("select variant_name from public.master_catalog_variants where catalog_item_id = $1 order by 1", [scarMaster.id]), [{ variant_name: "Cold Foil" }, { variant_name: "Normal" }], "with both printings");
+  ok(await factsRow(485360), "a Lorcana card has its card facts row like any other card");
+  const lorcanaPacks = async (productId) => { const row = await item(productId); return [row.catalog_item_type, row.sealed_product_type, Number(row.pack_count)]; };
+  equal([await lorcanaPacks(485100), await lorcanaPacks(485101), await lorcanaPacks(485102), await lorcanaPacks(485103)],
+    [["sealed", "booster_display_box", 0], ["sealed", "booster_pack", 1], ["sealed", "other", 0], ["sealed", "other", 0]],
+    "a Lorcana box does not borrow Pokémon's 36 packs; a pack is one; a puzzle insert is not a card");
+  const luffy = await master(453500);
+  equal([luffy.game, luffy.series, luffy.card_number, luffy.catalog_item_type, (await item(453500)).category], ["one-piece", "One Piece", "OP01-001", "card", "One Piece"], "a One Piece card is filed as One Piece");
+  const pokemonBox = await item(726700);
+  equal([pokemonBox.category, pokemonBox.product_line, (await master(726700)).game, (await master(726700)).series, (await master(726700)).release_date, Number(pokemonBox.pack_count), pokemonBox.language],
+    ["Pokemon", "Pokemon", "pokemon", "Pokemon", null, 36, "English"], "a Pokémon product added after the change is filed exactly as before");
+
+  // Search: the older views show Pokémon only; the new one shows every game, and says which.
+  const afterGames = await counts();
+  equal([afterGames.light, afterGames.all_languages], [beforeGames.light + 1, beforeGames.all_languages + 1], "the older views gained the one Pokémon box and nothing else");
+  equal(await all("select distinct category from public.catalog_search_lightweight union select distinct category from public.catalog_search_all_languages"), [{ category: "Pokemon" }], "they show Pokémon only");
+  equal((await one("select count(*)::int n from public.catalog_search_all_languages where tcgplayer_product_id in ('485360', '453500')")).n, 0, "a Lorcana or One Piece card never reaches an older build");
+  equal(await all("select game, category, count(*)::int n from public.catalog_search_all_games group by 1, 2 order by 1"),
+    [{ game: "lorcana", category: "Disney Lorcana", n: 6 }, { game: "one-piece", category: "One Piece", n: 2 }, { game: "pokemon", category: "Pokemon", n: afterGames.all_languages }],
+    "the new view has every game, with the game's name as the category");
+  equal((await one("select market_price::float8 p, language, set_name from public.catalog_search_all_games where tcgplayer_product_id = '485360'")),
+    { p: 0.9, language: "English", set_name: "The First Chapter" }, "a Lorcana card is found with its price");
+  equal(await all("select game, game_name, set_name, set_code, release_date::text, card_count, sealed_count from public.catalog_game_sets order by game"),
+    [{ game: "lorcana", game_name: "Disney Lorcana", set_name: "The First Chapter", set_code: "1", release_date: "2023-08-18", card_count: 2, sealed_count: 4 },
+      { game: "one-piece", game_name: "One Piece", set_name: "Romance Dawn", set_code: "OP01", release_date: "2022-12-02", card_count: 1, sealed_count: 1 }],
+    "each game's sets are listed with their counts, Pokémon's are not");
+
+  // A second run adds nothing; the next daily run re-prices every game's sets.
+  const gamesBefore = await counts();
+  const gamesAgain = await run("public.catalog_price_refresh(0, false)");
+  equal([gamesAgain.products_added, gamesAgain.groups_failed, await counts()], [0, 0, gamesBefore], "a second run adds nothing");
+  tcgcsv.prices[LORCANA_1][0] = price(485360, "Normal", 1.1);
+  requested.length = 0;
+  await run("public.catalog_price_refresh(null, false)");
+  ok(requested.includes(`https://tcgcsv.com/tcgplayer/71/${LORCANA_1}/prices`) && requested.includes(`https://tcgcsv.com/tcgplayer/3/${PERFECT_ORDER}/prices`), "the daily run prices every game's sets, Pokémon's included");
+  equal(Number((await item(485360)).market_price), 1.1, "and applies them");
+  ok(!requested.some((url) => url.startsWith("https://tcgcsv.com/tcgplayer/1/")), "a game that is off (Magic) is never asked for");
+
+  // Turning a game on is one line; the next run reads its set list.
+  await db.query("update public.catalog_tcgcsv_categories set enabled = true where game = 'magic'");
+  const FOUNDATIONS = 23874;
+  tcgcsv.otherGroups["1"] = [{ groupId: FOUNDATIONS, name: "Foundations", abbreviation: "FDN", isSupplemental: false, publishedOn: "2024-11-15T00:00:00", modifiedOn: "2026-11-25T20:00:00", categoryId: 1 }];
+  tcgcsv.products[FOUNDATIONS] = [gameProduct(1, FOUNDATIONS, 594000, "Llanowar Elves", { Rarity: "C", Number: "0227" })];
+  tcgcsv.prices[FOUNDATIONS] = [price(594000, "Normal", 0.25)];
+  requested.length = 0;
+  await run("public.catalog_price_refresh(0, false)");
+  ok(requested.includes("https://tcgcsv.com/tcgplayer/1/groups"), "a game turned on is read by the next run");
+  equal([(await master(594000)).game, (await item(594000)).category], ["magic", "Magic: The Gathering"], "and its cards are filed under it");
+  equal(await counts().then((c) => [c.light, c.all_languages]), [afterGames.light, afterGames.all_languages], "the older views still show Pokémon only");
   console.log(`catalog new sets: ${checks} checks passed`);
 } finally {
   await db.end().catch(() => {});

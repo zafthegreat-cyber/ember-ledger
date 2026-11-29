@@ -60,6 +60,8 @@ import { COLLECTIBLE_GAMES, assignCollectibleGame, getRecordGame, getRecordGameL
 import { POKEMON_SETS } from "../data/pokemonSetCatalog.js";
 import { buildCollectionSetRows } from "../utils/collectionSets.mjs";
 import { createSetCatalogItemSeed, setCatalogKey, setCatalogKind } from "../utils/setCatalog.mjs";
+import { createGameSetCatalogLoader, gameSetsAsKnownSets, gamesWithSets, readGameSets } from "../services/gameCatalog.mjs";
+import { loadSetCatalog } from "../services/setCatalogLoader.mjs";
 import { cardVersionOf } from "../utils/cardVersions.mjs";
 import { createCollectionSetsNavigation } from "../utils/collectionSetsNavigation.mjs";
 import { recordNotePresentation } from "../utils/recordNotes.mjs";
@@ -450,7 +452,7 @@ function collectionNavigationPosition(opener) {
 
 function createAuthorizationLifetime(identity) { let active=false;return {identity,isAuthorized:()=>active,update:value=>{active=value;}}; }
 
-export function CollectionWorkspace({ items = [], catalogProducts = EMPTY_CATALOG, initialView = "collection", onViewChange, onChangePurpose, onSellItem, featureControls = EMPTY_FEATURE_CONTROLS, experiencePresentation, resolveItemImage = recordImage, portfolioScope = "", portfolioFeatures = EMPTY_FEATURE_CONTROLS, onLockedFeature, onEditLegacyItem, ownerSession }) {
+export function CollectionWorkspace({ catalogClient = null, items = [], catalogProducts = EMPTY_CATALOG, initialView = "collection", onViewChange, onChangePurpose, onSellItem, featureControls = EMPTY_FEATURE_CONTROLS, experiencePresentation, resolveItemImage = recordImage, portfolioScope = "", portfolioFeatures = EMPTY_FEATURE_CONTROLS, onLockedFeature, onEditLegacyItem, ownerSession }) {
   const presentation = experiencePresentation || resolveExperiencePresentation();
   const valueLabel = presentation.showBusinessTools || presentation.showAdminTools ? "Projected resale" : "Estimated value";
   const { state, error, saveRecord, removeRecord, confirmation, repository } = useBusinessRepository();
@@ -536,7 +538,24 @@ export function CollectionWorkspace({ items = [], catalogProducts = EMPTY_CATALO
   const heldItems = visible.filter((item) => item.ownedItemPurpose === OWNED_ITEM_PURPOSES.HOLD);
   const unassigned = allItems.filter((item) => item.ownedItemPurpose === OWNED_ITEM_PURPOSES.UNASSIGNED);
   const grading = visible.filter(isGradedCopy);
-  const setRows = useMemo(() => buildCollectionSetRows({ items: personalCollectionItems, catalogProducts, knownSets: POKEMON_COLLECTION_SETS }), [personalCollectionItems, catalogProducts]);
+  // Nov 29 2026: other games' sets come from the database (Pokémon's ship with the app). A game's
+  // sets join the list when that game is chosen or the collection holds one of its items, so a
+  // Pokémon-only collection shows the sets it showed before.
+  const [gameSets, setGameSets] = useState(EMPTY_CATALOG);
+  useEffect(() => {
+    if (view !== "sets" || !catalogClient) return undefined;
+    let live = true;
+    readGameSets(catalogClient).then((rows) => { if (live) setGameSets(gameSetsAsKnownSets(rows)); }).catch(() => {});
+    return () => { live = false; };
+  }, [view, catalogClient]);
+  const catalogGames = useMemo(() => gamesWithSets(gameSets.map((set) => ({ game: set.tcgGame, set_name: set.name }))), [gameSets]);
+  const collectedGames = useMemo(() => new Set(personalCollectionItems.map((item) => getRecordGame(item))), [personalCollectionItems]);
+  const knownSets = useMemo(() => {
+    const shown = gameSets.filter((set) => set.tcgGame === setBrowserState.game || collectedGames.has(set.tcgGame));
+    return shown.length ? [...POKEMON_COLLECTION_SETS, ...shown] : POKEMON_COLLECTION_SETS;
+  }, [gameSets, setBrowserState.game, collectedGames]);
+  const loadGameSetCatalog = useMemo(() => gameSets.length ? createGameSetCatalogLoader({ supabase: catalogClient, sets: gameSets, fallback: loadSetCatalog }) : undefined, [gameSets, catalogClient]);
+  const setRows = useMemo(() => buildCollectionSetRows({ items: personalCollectionItems, catalogProducts, knownSets }), [personalCollectionItems, catalogProducts, knownSets]);
   useEffect(() => { setRowsRef.current = setRows; }, [setRows]);
   useEffect(() => {
     if (view !== "sets") return undefined;
@@ -641,7 +660,7 @@ export function CollectionWorkspace({ items = [], catalogProducts = EMPTY_CATALO
       features={portfolioFeatures}
       onLockedFeature={onLockedFeature}
     /> : null}
-    {view === "sets" ? <CollectionSets onPreviewMissingWishlist={lifecycleActions.previewWants} onAddMissingToWishlist={lifecycleActions.addWants} existingWishlistProducts={state.manualLifecycles.filter(record=>record.type==="wish")} preferenceScope={portfolioScope} onReviewCatalogMatch={reviewCatalogMatch} canMatchRecord={record => record.provenanceManaged !== true && (record._recordOrigin !== "legacy" || Boolean(onEditLegacyItem))} rows={setRows} viewState={setBrowserState} onViewStateChange={setSetBrowserState} onOpenSet={(row) => { setOpenerRef.current = row.id; setNavigationRef.current?.open({ setId: row.id }); }} onBack={() => setNavigationRef.current?.back()} onOpenItem={(item) => setNavigationRef.current?.open({ setId: setBrowserState.selectedId, itemId: String(item.id), origin: item._recordOrigin })} onAddItem={(row) => setForm({ type: "collection", seed: { setName: row.name, tcgGame: row.gameId === "unspecified" && row.gameName !== "Game not recorded" ? row.gameName : row.gameId } })} onAddCatalogItem={(row, product) => setForm({ type: "collection", draftScope: `set-catalog.${portfolioScope}.${row.key}.${setCatalogKey(product)}.${cardVersionOf(product) || "unrecorded"}.${product.graded === true ? "graded" : "raw"}`, seed: product.graded === true ? gradedCopySeed({...product,setName:row.name,tcgGame:row.gameId},{catalogProduct:true}) : createSetCatalogItemSeed(row, product) })} onAddManualItem={() => setForm({ type: "collection", seed: setBrowserState.game !== "all" ? { tcgGame: setBrowserState.game } : {} })} resolveItemImage={resolveItemImage} showValues={portfolioFeatures.value === true && !portfolioViewState.hidden} binderTools={<ManualLifecycles ownerSession={ownerSession} key="sets" types={["binder", "assignment", "setPlan"]} title="Binder organization & set coverage" />} /> : null}
+    {view === "sets" ? <CollectionSets loadCatalog={loadGameSetCatalog} catalogGames={catalogGames} onPreviewMissingWishlist={lifecycleActions.previewWants} onAddMissingToWishlist={lifecycleActions.addWants} existingWishlistProducts={state.manualLifecycles.filter(record=>record.type==="wish")} preferenceScope={portfolioScope} onReviewCatalogMatch={reviewCatalogMatch} canMatchRecord={record => record.provenanceManaged !== true && (record._recordOrigin !== "legacy" || Boolean(onEditLegacyItem))} rows={setRows} viewState={setBrowserState} onViewStateChange={setSetBrowserState} onOpenSet={(row) => { setOpenerRef.current = row.id; setNavigationRef.current?.open({ setId: row.id }); }} onBack={() => setNavigationRef.current?.back()} onOpenItem={(item) => setNavigationRef.current?.open({ setId: setBrowserState.selectedId, itemId: String(item.id), origin: item._recordOrigin })} onAddItem={(row) => setForm({ type: "collection", seed: { setName: row.name, tcgGame: row.gameId === "unspecified" && row.gameName !== "Game not recorded" ? row.gameName : row.gameId } })} onAddCatalogItem={(row, product) => setForm({ type: "collection", draftScope: `set-catalog.${portfolioScope}.${row.key}.${setCatalogKey(product)}.${cardVersionOf(product) || "unrecorded"}.${product.graded === true ? "graded" : "raw"}`, seed: product.graded === true ? gradedCopySeed({...product,setName:row.name,tcgGame:row.gameId},{catalogProduct:true}) : createSetCatalogItemSeed(row, product) })} onAddManualItem={() => setForm({ type: "collection", seed: setBrowserState.game !== "all" ? { tcgGame: setBrowserState.game } : {} })} resolveItemImage={resolveItemImage} showValues={portfolioFeatures.value === true && !portfolioViewState.hidden} binderTools={<ManualLifecycles ownerSession={ownerSession} key="sets" types={["binder", "assignment", "setPlan"]} title="Binder organization & set coverage" />} /> : null}
     {view === "wishlist" ? <section><SectionHeader title="On hold" description="Cards and products you own and set aside with the purpose “Hold”." />{heldItems.length ? <div className="everyday-record-list">{cardsFor(heldItems)}</div> : <EmptyState title="Nothing on hold">Open an item in your collection and set its purpose to “Hold” to keep it here. Cards you want but don’t own go in Wanted items below.</EmptyState>}</section> : null}
     {view === "grading" ? <section><SectionHeader title="Grading" description="Recorded grading candidates and graded items only." />{grading.length ? <div className="everyday-record-list">{cardsFor(grading)}</div> : <EmptyState title="No grading records">Add grading company, grade, or a graded classification to an item.</EmptyState>}</section> : null}
     {view === "wishlist" ? <ManualLifecycles ownerSession={ownerSession} key="wishlist" types={["wish"]} title="Wanted items & exact matches" /> : null}

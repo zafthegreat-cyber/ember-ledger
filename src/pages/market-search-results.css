@@ -23,3 +23,8 @@
 
 /* A98: old prices are called out. */
 .market-v4-result-stale { color: #b45309; font-weight: 600; }
+
+/* Nov 29 2026: the game the Market search reads. */
+.market-v4-game-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 10px; min-width: 0; }
+.market-v4-game-choice label { color: var(--text-secondary); font-size: 14px; font-weight: 700; }
+.market-v4-game-choice select { min-height: 44px; min-width: 0; max-width: 100%; padding: 0 12px; border: 1px solid var(--cb-line-strong, var(--cb-line)); border-radius: 12px; color: var(--cb-ink, var(--cb-text)); background: var(--cb-control, var(--cb-panel-strong)); font: inherit; font-size: 15px; }

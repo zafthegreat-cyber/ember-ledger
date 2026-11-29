@@ -161,7 +161,7 @@ function standInCamera() {
     await expect(last).toContainText("PSA 10", { timeout: READ_TIMEOUT });
     await expect(last).toContainText("Pikachu");
     await expect(rows).toHaveCount(3);
-    await expect(rows.nth(2).locator(".card-scan-details__pill")).toHaveText([/^Printing/, /^PSA 10/]);
+    await expect(rows.nth(2).locator(".card-scan-details__pill")).toHaveText([/^Printing/, /^PSA 10/, /^English/]);
     await expect(last.getByRole("button", { name: /^One more copy of/ })).toHaveCount(0);
     await scan.locator(".card-camera-frame").evaluate((element) => element.scrollIntoView({ block: "start" }));
     await page.screenshot({ path: path.join(output, "slab.png") });
@@ -189,7 +189,7 @@ function standInCamera() {
     // Nov 27 2026 (owner: "very simple"): condition, printing and grading are one tap away on each card.
     step = "Condition, printing and grading change in a tap or two";
     const pill = (row, text) => row.locator(".card-scan-details__pill", { hasText: text });
-    await expect(rows.first().locator(".card-scan-details__pill")).toHaveText([/^Near Mint/, /^Printing/, /^Not graded/]);
+    await expect(rows.first().locator(".card-scan-details__pill")).toHaveText([/^Near Mint/, /^Printing/, /^Not graded/, /^English/]);
     await pill(rows.first(), "Near Mint").click();
     await rows.first().getByRole("radiogroup", { name: /^Condition of/ }).getByRole("radio", { name: "Lightly Played" }).click();
     await rows.first().getByRole("button", { name: "Use Lightly Played for the other card" }).click();
@@ -201,17 +201,23 @@ function standInCamera() {
     await rows.nth(1).getByRole("radiogroup", { name: /^Grading company for/ }).getByRole("radio", { name: "PSA" }).click();
     await rows.nth(1).getByRole("radiogroup", { name: /^Grade of/ }).getByRole("radio", { name: "10", exact: true }).click();
     await rows.nth(1).getByRole("button", { name: "Done", exact: true }).click();
-    await expect(rows.nth(1).locator(".card-scan-details__pill")).toHaveText([/^Printing/, /^PSA 10/]);
+    await expect(rows.nth(1).locator(".card-scan-details__pill")).toHaveText([/^Printing/, /^PSA 10/, /^English/]);
     // The slab's certificate number was read from its label.
     await pill(rows.nth(2), "PSA 10").click();
     await expect(rows.nth(2).getByLabel("Certificate number (optional)")).toHaveValue("84512367");
     await rows.nth(2).getByRole("button", { name: "Done", exact: true }).click();
-    await expect(rows.nth(2).locator(".card-scan-details__pill")).toHaveText([/^Printing/, /^PSA 10/]);
+    await expect(rows.nth(2).locator(".card-scan-details__pill")).toHaveText([/^Printing/, /^PSA 10/, /^English/]);
     for (const box of await rows.first().locator(".card-scan-details__pill").evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()))) {
       assert.ok(box.width >= 44 && box.height >= 44, "Touch target is at least 44px");
     }
+    // Nov 28 2026 (non-English cards): the fourth pill is the card's language, changed in one tap.
+    step = "The card's language changes in one tap";
+    await pill(rows.first(), "English").click();
+    await rows.first().getByRole("radiogroup", { name: /^Language of/ }).getByRole("radio", { name: "Japanese", exact: true }).click();
+    await expect(pill(rows.first(), "Japanese")).toBeVisible();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "No sideways scroll with four pills");
     await page.screenshot({ path: path.join(output, "card-details.png") });
-    console.log("PASS continuous scan: auto-take, background reads, same card x2, Undo, drift ignored, One more, second copy, slab read from its label (once), unreadable card adds nothing, one-tap condition, printing and grade");
+    console.log("PASS continuous scan: auto-take, background reads, same card x2, Undo, drift ignored, One more, second copy, slab read from its label (once), unreadable card adds nothing, one-tap condition, printing, grade and language");
   } catch (error) {
     await page.screenshot({ path: path.join(output, "failure.png"), fullPage: true }).catch(() => {});
     const text = await page.locator(".add-anything-card-page-review").innerText().catch(() => "");
