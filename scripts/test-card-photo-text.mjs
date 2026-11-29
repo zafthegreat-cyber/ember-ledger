@@ -126,7 +126,7 @@ test("a chosen photo whose card the straight-on finder misses is looked at with 
   const has = (piece, why) => assert.ok(reader.includes(piece), `${why}: missing "${piece}"`);
   // Owner's photos of one card lying on a mat, turned 2 to 21 degrees, often sideways.
   assert.equal(CARD_PHOTO_READER.photoMaxTilt, 20);
-  has("const lying = framed || jam || found ? null : findCardInView(grey, thumb.width, thumbHeight, { maxTilt: CARD_PHOTO_READER.photoMaxTilt });", "only when the straight-on finder found nothing");
+  has("const lying = framed || jam || found ? null : findLyingCard(grey, thumb.width, thumbHeight);", "only when the straight-on finder found nothing");
   has("const cut = captureRect({ padded: whole, frame: whole, card: view });", "cut with the camera's own margin and slant");
   has("const sideways = Boolean(found?.sideways || lying?.sideways);", "a card found lying sideways is read both ways up");
   has("const upright = uprightCard(source, card, turn, S.uprightMaxSide);", "the strips are cut from the straightened card");

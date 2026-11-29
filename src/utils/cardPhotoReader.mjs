@@ -10,7 +10,7 @@ import { validateProductPhotoFile, PRODUCT_PHOTO_LIMITS } from "./productPhotoLo
 import { findCardClues, isGenericCardWord, parseCardPhotoText } from "./cardPhotoText.mjs";
 import { isKnownCardName } from "./cardNameSnap.mjs";
 import { findSlabInCardText, parseSlabLabel } from "./slabLabelText.mjs";
-import { captureRect, findCardInView } from "./cardCameraAssist.mjs";
+import { CAMERA_ASSIST, captureRect, findCardInView } from "./cardCameraAssist.mjs";
 
 export const CARD_PHOTO_READER = Object.freeze({
   timeoutMs: 120_000,
@@ -252,6 +252,22 @@ const toPng = (canvas) => new Promise((resolve, reject) => canvas.toBlob((blob) 
   .then((blob) => blob.arrayBuffer()).then((buffer) => new Uint8Array(buffer));
 
 /**
+ * Pure: the camera's finder run on a whole photo's small grey copy (Nov 28 2026). It looks first
+ * within the camera's own slant limit, which it is tuned for. The wider photo limit is tried only
+ * when that finds nothing, or finds a card at its limit (turned further than it allows); the wider
+ * answer is then kept only if it agrees on sideways or upright. Allowed 20 degrees from the start,
+ * the finder took part of a sideways card, standing upright, for the card in one owner's photo,
+ * and missed a card held in a hand in another.
+ */
+export function findLyingCard(grey, width, height) {
+  const near = findCardInView(grey, width, height, { maxTilt: CAMERA_ASSIST.maxTilt });
+  if (near && Math.abs(near.tilt) < CAMERA_ASSIST.maxTilt - 1) return near;
+  const wide = findCardInView(grey, width, height, { maxTilt: CARD_PHOTO_READER.photoMaxTilt });
+  if (!near) return wide;
+  return wide && Boolean(wide.sideways) === Boolean(near.sideways) ? wide : near;
+}
+
+/**
  * The card the camera's finder found in a whole photo (findCardInView's answer), cut out with
  * the camera's own margin and turned straight by its slant (Nov 28 2026). A sideways card stays
  * sideways here; it is then read both ways up like any other.
@@ -358,7 +374,7 @@ export async function prepareCardCrops(file, { framed = false, staged = false } 
   // degrees; 16 of 63 read nothing): the straight-on finder misses a turned card. The camera's
   // finder looks along turned lines too. The card it finds is cut out and turned straight, then
   // read as a card that fills the picture. Photos the straight-on finder handles are unchanged.
-  const lying = framed || jam || found ? null : findCardInView(grey, thumb.width, thumbHeight, { maxTilt: CARD_PHOTO_READER.photoMaxTilt });
+  const lying = framed || jam || found ? null : findLyingCard(grey, thumb.width, thumbHeight);
   // A slightly tilted card has slanted edges; keep a small margin so the name is not cut off.
   const pad = 0.015;
   const box = jam ? { x: 0, y: jam.top, w: 1, h: jam.bottom - jam.top } : found ? { x: Math.max(0, found.x - pad), y: Math.max(0, found.y - pad), w: Math.min(1, found.w + pad * 2), h: Math.min(1, found.h + pad * 2) } : { x: 0, y: 0, w: 1, h: 1 };
