@@ -1,37 +1,4 @@
 /* Hearth */
-.hearth-dashboard-final,
-.hearth-mockup-rebuild,
-.command-hearth {
-  gap: 14px;
-}
-
-.hearth-daily-command-center,
-.hearth-mockup-recent {
-  padding: 14px;
-}
-
-.hearth-next-best-step {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-  padding: 14px;
-  border: 1px solid color-mix(in srgb, var(--et-accent) 30%, var(--et-border));
-  border-radius: var(--et-radius-md);
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--et-accent) 13%, var(--et-card)), color-mix(in srgb, var(--et-accent-2) 8%, var(--et-card)));
-}
-
-.hearth-next-best-step span {
-  color: var(--et-accent);
-  font-size: 0.72rem;
-  font-weight: 900;
-  text-transform: uppercase;
-}
-
-.hearth-next-best-step h3 {
-  font-size: 1.25rem;
-}
 
 .hearth-next-step-actions {
   display: flex;
@@ -52,14 +19,6 @@
     color-mix(in srgb, var(--et-surface) 82%, transparent);
 }
 
-.hearth-smart-sparks-header {
-  align-items: flex-start;
-}
-
-.hearth-smart-sparks-header h3 {
-  font-size: 1.05rem;
-}
-
 .hearth-smart-sparks-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
@@ -77,36 +36,6 @@
   border: 1px solid var(--et-border);
   border-radius: var(--et-radius-sm);
   background: color-mix(in srgb, var(--et-card) 86%, transparent);
-}
-
-.hearth-smart-spark-copy {
-  min-width: 0;
-  display: grid;
-  gap: 5px;
-}
-
-.hearth-smart-spark-meta {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  justify-content: space-between;
-}
-
-.hearth-smart-spark-meta span,
-.hearth-smart-spark-meta small {
-  min-width: 0;
-  color: var(--et-accent);
-  font-size: 0.67rem;
-  font-weight: 900;
-  line-height: 1.15;
-  text-transform: uppercase;
-}
-
-.hearth-smart-spark-meta small {
-  color: var(--et-muted);
-  text-align: right;
-  text-transform: none;
 }
 
 .hearth-smart-spark-card h3 {
@@ -130,20 +59,6 @@
   padding-inline: 11px;
   justify-self: start;
   font-size: 0.76rem;
-}
-
-.hearth-dashboard-pulse-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  min-width: 0;
-}
-
-.hearth-daily-command-grid,
-.command-hearth-main-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
 }
 
 .hearth-daily-command-card {
@@ -183,31 +98,6 @@
 .hearth-mockup-recent-list {
   display: grid;
   gap: 8px;
-}
-
-.command-hearth-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 14px;
-}
-
-.command-hearth-title-block {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.command-hearth-status-stack {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.command-hearth-priority-grid,
-.command-hearth-action-grid {
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
 }
 
 /* Route-specific product hierarchy */

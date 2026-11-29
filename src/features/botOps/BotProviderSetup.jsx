@@ -1,10 +1,10 @@
 import { useId, useRef, useState } from "react";
 import { EmptyState, PrimaryButton, RecordCard, SecondaryButton, SectionHeader, StatusBadge } from "../../components/operations/OperationsUI.jsx";
 import { getBotProviderDiscovery } from "./providerDiscovery.js";
+import { words } from "./labels.js";
 
 const PRIORITY_PROVIDERS = ["POLAR", "SNIPED", "SWOOPER"];
 const providerKey = (provider) => provider.providerKey || provider.key;
-const words = (value) => String(value || "Unknown").replaceAll("_", " ").toLowerCase().replace(/(^|\s)\S/g, (letter) => letter.toUpperCase());
 const emptyDraft = () => ({ friendlyName: "", runtimeLabel: "", version: "" });
 
 function reviewedLabel(value) {

@@ -5,19 +5,14 @@ import { ACCOUNT_OPS_RETAILER_PRESETS } from "../accountOps/retailerDirectory.js
 import { formatMoneyForDisplay, minorUnitsToMajorString, parseMajorMoney } from "../intelligence/money.js";
 import { listBotProviders } from "./providerRegistry.js";
 import { buildBotTracking, filterBotTasks, isArchived, manualStageLabel, providerLabel, retailerLabel } from "./tracking.js";
+import { dateLabel, words } from "./labels.js";
 import "./bot-tracking.css";
 
 const MANUAL_STAGES = ["DRAFT", "READY", "PAUSED", "STOPPED", "UNKNOWN"];
 const IDENTIFIERS = [{ value: "sku", label: "SKU / product code" }, { value: "tcin", label: "Target TCIN" }, { value: "upc", label: "UPC / barcode" }, { value: "canonicalProductId", label: "Catalog product ID" }];
 const EMPTY_FILTERS = Object.freeze({ query: "", provider: "", installationId: "", groupId: "", retailerId: "", stage: "", attentionOnly: false, includeArchived: false });
 const PROVIDER_KEYS = listBotProviders().map((provider) => provider.providerKey);
-const words = (value) => String(value || "Unknown").replaceAll("_", " ").toLowerCase().replace(/(^|\s)\S/g, (letter) => letter.toUpperCase());
 const attentionLabel = (entry) => typeof entry === "string" ? entry : entry?.label || entry?.message || "Needs review";
-
-function dateLabel(value) {
-  if (!value || !Number.isFinite(Date.parse(value))) return "Not recorded";
-  return new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
-}
 
 function recordTitle(row) {
   return row.target?.title || "Product reference unavailable";

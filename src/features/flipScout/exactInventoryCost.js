@@ -112,10 +112,6 @@ export function inventorySaleAccountingProjection(sale = {}, state = {}) {
   return managedSaleReconciliationProjection(sale, reconciliation.events);
 }
 
-export function hasExactInventoryCost(item) {
-  return exactUnitCosts(item) !== null;
-}
-
 export function inventoryRecordCostMajorUnits(item = {}) {
   const exact = exactUnitCosts(item);
   if (exact) return sum(exact) / 100;

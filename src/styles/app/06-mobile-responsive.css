@@ -9,10 +9,6 @@
     grid-template-columns: minmax(150px, 190px) minmax(190px, 1fr) auto;
   }
 
-  .topbar-workspace-chip {
-    display: none !important;
-  }
-
   .et-mockup-page,
   .spark-mockup-rebuild,
   .hearth-daily-command-grid,
@@ -201,10 +197,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .hearth-dashboard-pulse-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .et-mockup-action-card,
   .quick-action-card,
   .global-search-destination-card,
@@ -320,16 +312,6 @@
     width: calc(100vw - 16px);
     bottom: 8px;
     border-radius: 20px;
-  }
-
-  .mobile-dock-item,
-  .mobile-dock-add {
-    min-height: 50px;
-  }
-
-  .mobile-dock-item b,
-  .mobile-dock-add b {
-    font-size: 0.62rem;
   }
 }
 

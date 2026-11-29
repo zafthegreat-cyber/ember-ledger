@@ -348,7 +348,7 @@ export default function MultiDestinationContent({ scope }) {
             </div>
             {multiDestinationStep === "destination" ? (
               <div className="market-add-inline-destination-actions" aria-label="Market add destination choices">
-                <button type="button" className={multiDestinationForm.destinations.vault && !multiDestinationForm.destinations.forge && !multiDestinationForm.destinations.wishlist ? "active" : ""} onClick={() => applyDestinationPreset("vault")}>Add to Vault</button>
+                <button type="button" className={multiDestinationForm.destinations.vault && !multiDestinationForm.destinations.forge && !multiDestinationForm.destinations.wishlist ? "active" : ""} onClick={() => applyDestinationPreset("vault")}>Add to Collection</button>
                 <button type="button" className={multiDestinationForm.destinations.forge && !multiDestinationForm.destinations.vault ? "active" : ""} disabled={!activeForgeWorkspace} onClick={() => applyDestinationPreset("forge")}>Add to Business</button>
                 <button type="button" className={multiDestinationForm.destinations.vault && multiDestinationForm.destinations.forge ? "active" : ""} disabled={!activeForgeWorkspace} onClick={() => applyDestinationPreset("both")}>Add to both</button>
               </div>
@@ -586,7 +586,7 @@ export default function MultiDestinationContent({ scope }) {
                       }));
                       setMultiDestinationMatchSearchOpen(false);
                     }}>
-                      Add wishlist item
+                     Add wants list item
                     </button>
                     <button type="button" className="secondary-button" onClick={() => {
                       const query = String(multiDestinationCatalogQuery || multiDestinationForm.itemName || multiDestinationForm.upcSku || "").trim();
@@ -775,10 +775,10 @@ export default function MultiDestinationContent({ scope }) {
           ) : null}
           {marketAddFlowActive ? (
             <div className="market-add-destination-presets" aria-label="Common Market add destinations">
-              <button type="button" className={multiDestinationForm.destinations.vault && !multiDestinationForm.destinations.forge && !multiDestinationForm.destinations.wishlist ? "active" : ""} onClick={() => applyDestinationPreset("vault")}>Add to Vault</button>
+              <button type="button" className={multiDestinationForm.destinations.vault && !multiDestinationForm.destinations.forge && !multiDestinationForm.destinations.wishlist ? "active" : ""} onClick={() => applyDestinationPreset("vault")}>Add to Collection</button>
               <button type="button" className={multiDestinationForm.destinations.forge && !multiDestinationForm.destinations.vault ? "active" : ""} disabled={!activeForgeWorkspace} onClick={() => applyDestinationPreset("forge")}>Add to Business</button>
               <button type="button" className={multiDestinationForm.destinations.vault && multiDestinationForm.destinations.forge ? "active" : ""} disabled={!activeForgeWorkspace} onClick={() => applyDestinationPreset("both")}>Add to both</button>
-              <button type="button" className={multiDestinationForm.destinations.wishlist || multiDestinationForm.destinations.tidetradr ? "active" : ""} onClick={() => applyDestinationPreset("watch")}>Wishlist / Watch</button>
+              <button type="button" className={multiDestinationForm.destinations.wishlist || multiDestinationForm.destinations.tidetradr ? "active" : ""} onClick={() => applyDestinationPreset("watch")}>Wants / Watch</button>
             </div>
           ) : null}
           <div className={`destination-checkbox-grid ${fieldError("destination") ? "has-error" : ""}`}>
@@ -802,7 +802,7 @@ export default function MultiDestinationContent({ scope }) {
         <>
         {multiDestinationForm.destinations.vault ? (
           <section className="flow-form-section destination-settings">
-            <h3>Vault Settings</h3>
+            <h3>Collection Settings</h3>
             <div className="flow-form-grid">
               {renderDestinationWorkspaceField("vault", "Vault Workspace")}
               <Field label="Quantity for Vault" fieldId="vault-quantity" error={fieldError("vault-quantity")}>
@@ -849,9 +849,9 @@ export default function MultiDestinationContent({ scope }) {
 
         {multiDestinationForm.destinations.wishlist ? (
           <section className="flow-form-section destination-settings">
-            <h3>Wishlist Settings</h3>
+            <h3>Wants Settings</h3>
             <p className="compact-subtitle">
-              Wishlist quantity is wanted quantity only. It does not count as owned Vault inventory or collection value.
+             Wants quantity is wanted quantity only. It does not count as owned Vault inventory or collection value.
             </p>
             <div className="flow-form-grid">
               {renderDestinationWorkspaceField("wishlist", "Wishlist Workspace")}
@@ -1006,7 +1006,7 @@ export default function MultiDestinationContent({ scope }) {
         {!selectedDestinationOptions.length ? (
           <section className="flow-form-section destination-settings">
             <h3>No destination selected</h3>
-            <p className="compact-subtitle">Go back to Choose Where and select Business, Vault, Wishlist, or Market Watch before adding details.</p>
+            <p className="compact-subtitle">Go back to Choose Where and select Business, Vault, Wants, or Product Research before adding details.</p>
           </section>
         ) : null}
         </>
@@ -1085,14 +1085,14 @@ export default function MultiDestinationContent({ scope }) {
               ) : null}
               {multiDestinationForm.destinations.vault ? (
                 <div className="wizard-summary-card">
-                  <span>Vault</span>
+                  <span>Collection</span>
                   <strong>Qty {multiDestinationForm.vault.quantity || 1}</strong>
                   <small>{[vaultStatusLabel(multiDestinationForm.vault.vaultStatus), multiDestinationForm.vault.purchaserName ? `Owner ${multiDestinationForm.vault.purchaserName}` : "", multiDestinationForm.vault.storageLocation, multiDestinationForm.vault.unitCost ? `Cost ${money(Number(multiDestinationForm.vault.unitCost))}` : ""].filter(Boolean).join(" | ")}</small>
                 </div>
               ) : null}
               {multiDestinationForm.destinations.wishlist ? (
                 <div className="wizard-summary-card">
-                  <span>Wishlist</span>
+                  <span>Wants</span>
                   <strong>{multiDestinationForm.wishlist.priority || "Medium"} priority</strong>
                   <small>{[multiDestinationForm.wishlist.quantity ? `Wanted ${multiDestinationForm.wishlist.quantity}` : "", multiDestinationForm.wishlist.targetPrice ? `Target ${money(Number(multiDestinationForm.wishlist.targetPrice))}` : "", multiDestinationForm.wishlist.desiredCondition || "Any condition"].filter(Boolean).join(" | ")}</small>
                 </div>

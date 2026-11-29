@@ -190,7 +190,6 @@ export default function MenuDrawerContent({ scope }) {
     setPasswordResetMessage,
     setPersonalForgeEnabled,
     setProfileForm,
-    setScoutStoresMode,
     setScoutView,
     setVaultToast,
     setWorkspaceForm,
@@ -535,7 +534,7 @@ export default function MenuDrawerContent({ scope }) {
                 <div className="drawer-links workspace-settings-panel">
                   <div className="drawer-info-card">
                     <strong>Current collection</strong>
-                    <p className="compact-subtitle">Vault, Wishlist, Business, dashboard stats, Market Watch, and listings are filtered to this collection. Archived collections are hidden here by default.</p>
+                    <p className="compact-subtitle">Vault, Wants, Business, dashboard stats, Product Research, and listings are filtered to this collection. Archived collections are hidden here by default.</p>
                     <div className="settings-active-workspace-card">
                       <span>Active workspace</span>
                       <strong>{activeWorkspace?.name || "My Personal Space"}</strong>
@@ -553,7 +552,7 @@ export default function MenuDrawerContent({ scope }) {
                     <dl className="drawer-status-list">
                       <div><dt>Type</dt><dd>{workspaceTypeLabel(activeWorkspace?.type)}</dd></div>
                       <div><dt>Workspace role</dt><dd>{workspaceRoleLabel(activeWorkspaceRole)}</dd></div>
-                      <div><dt>Vault items</dt><dd>{vaultItems.length}</dd></div>
+                      <div><dt>collection items</dt><dd>{vaultItems.length}</dd></div>
                       <div><dt>Business items</dt><dd>{forgeInventoryItems.length}</dd></div>
                     </dl>
                     <div className="drawer-inline-actions">
@@ -567,7 +566,7 @@ export default function MenuDrawerContent({ scope }) {
                     <div className="settings-section-grid compact">
                       <article className="settings-section-card">
                         <strong>Personal workspace</strong>
-                        <span>Private collection space for personal Vault, wishlist, and optional Personal Business Workspace records.</span>
+                        <span>Private collection space for personal Vault, wants list, and optional Personal Business Workspace records.</span>
                       </article>
                       <article className="settings-section-card">
                         <strong>Code 3 TCG workspace</strong>
@@ -935,7 +934,7 @@ export default function MenuDrawerContent({ scope }) {
                         </button>
                       ))}
                       <button type="button" className="drawer-link" onClick={() => runMenuAction(openWishlistIsoSurface)}>
-                        <strong>Wishlist / ISO</strong>
+                        <strong>Wants / ISO</strong>
                         <small>Local wanted-item planning. No automatic matching or seller offers.</small>
                       </button>
                       <button type="button" className="drawer-link" onClick={() => runMenuAction(openCollectorEventPlannerSurface)}>
@@ -1048,7 +1047,7 @@ export default function MenuDrawerContent({ scope }) {
                       <div><dt>Store data</dt><dd>{scoutBackendSync.loaded ? "Cloud + local fallback" : scoutBackendSync.loading ? "Loading watched stores" : "Open Restocks or Regional Stores to load"}</dd></div>
                     </dl>
                     <div className="drawer-inline-actions">
-                      <button type="button" className="drawer-link" onClick={() => runMenuAction(() => { setActiveTab("scout"); setScoutView("stores"); setScoutStoresMode("map"); })}>Open Store Directory</button>
+                      <button type="button" className="drawer-link" onClick={() => runMenuAction(() => { setActiveTab("scout"); setScoutView("stores"); })}>Open Store Directory</button>
                       <button type="button" className="secondary-button" onClick={() => runMenuAction(() => { setActiveTab("scout"); setScoutView("alerts"); })}>Open Store Watch Notes</button>
                     </div>
                   </div>

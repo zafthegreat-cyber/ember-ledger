@@ -17,7 +17,7 @@ import {
   BOT_TASK_MODES,
   BOT_TASK_STATUSES,
 } from "./constants.js";
-import { assertSafeBotOpsInput, safeBotOpsClone } from "./security.js";
+import { assertSafeBotOpsInput } from "./security.js";
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9._:-]{0,199}$/i;
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
@@ -422,10 +422,3 @@ export const BOT_OPS_RECORD_NORMALIZERS = Object.freeze({
   activity: normalizeBotActivity,
 });
 
-export const BOT_OPS_RECORD_TYPES = RECORD_TYPES;
-
-export function normalizeBotOpsRecord(collection, input, options) {
-  const normalizer = BOT_OPS_RECORD_NORMALIZERS[collection];
-  if (!normalizer) throw new BotOpsValidationError("UNKNOWN_COLLECTION", `Unknown Bot Operations collection: ${collection}.`);
-  return safeBotOpsClone(normalizer(input, options));
-}

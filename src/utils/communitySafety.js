@@ -151,15 +151,6 @@ export function validateTidepoolCommentDraft(body = "", options = {}) {
   return "";
 }
 
-/** One place to ask "would this public text be blocked, and why" for UI hints. */
-export function describeCommunitySafetyIssue(text = "", options = {}) {
-  const value = String(text || "");
-  if (!value.trim()) return "";
-  const copyError = validateCommunityCopy([value], options);
-  if (copyError) return copyError;
-  return detectTidepoolSafetyReviewReason({ body: value }) || "";
-}
-
 export function isOfficialCommunityUsername(username = "") {
   const normalized = normalizePublicUsername(username);
   return normalized === OFFICIAL_ADMIN_USERNAMES.ember || normalized === OFFICIAL_ADMIN_USERNAMES.tide;

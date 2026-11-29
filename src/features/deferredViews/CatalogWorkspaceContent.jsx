@@ -100,7 +100,7 @@ export default function CatalogWorkspaceContent({ scope }) {
             <section className="panel">
               <h2>Shared Pokemon Product Catalog</h2>
               <p>
-                Market Watch Catalog is the shared product and value system for Business, Restocks, Vault, and Deal Finder.
+               Product Research Catalog is the shared product and value system for Business, Restocks, Vault, and Deal Finder.
               </p>
               <p>
                 Market values are labeled Live, Cached, Manual, or Estimated. Estimated values stay labeled until live or cached sources are connected.

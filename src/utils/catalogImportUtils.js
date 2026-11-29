@@ -39,20 +39,6 @@ export function normalizeImportedCatalogItem(row = {}, source = "manual") {
   };
 }
 
-export function mergeImportedCatalogData(existingCatalog = [], importedCatalog = []) {
-  const byKey = new Map();
-  existingCatalog.forEach((item) => {
-    const key = String(item.id || `${item.catalogType}-${item.name}-${item.setName}-${item.cardNumber || item.productType}`).toLowerCase();
-    byKey.set(key, item);
-  });
-  importedCatalog.forEach((item) => {
-    const normalized = normalizeImportedCatalogItem(item, item.source || "import");
-    const key = String(normalized.id || `${normalized.catalogType}-${normalized.name}-${normalized.setName}-${normalized.cardNumber || normalized.productType}`).toLowerCase();
-    byKey.set(key, { ...(byKey.get(key) || {}), ...normalized });
-  });
-  return [...byKey.values()];
-}
-
 export function flagCatalogDuplicates(catalog = []) {
   const seenUpc = new Map();
   const seenNames = new Map();

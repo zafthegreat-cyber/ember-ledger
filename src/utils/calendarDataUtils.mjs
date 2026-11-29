@@ -1,4 +1,3 @@
-import { buildDropRadarPredictions } from "./dropRadarUtils.mjs";
 
 export const CALENDAR_CONFIDENCE_LABELS = {
   confirmed: "Confirmed",
@@ -150,24 +149,6 @@ export function normalizeDropCalendarEvent(drop = {}) {
     verified: isConfirmed,
     sortWeight: isConfirmed ? 0 : 1,
   };
-}
-
-export function buildDropCalendarEvents({ stores = [], reports = [], trainingRestocks = [], restockIntel = [], todayKey = "", addDays = null } = {}) {
-  const predictions = buildDropRadarPredictions({ stores, reports, trainingRestocks, restockIntel });
-  return predictions.map((prediction) => {
-    const dayOffset = Number.isFinite(Number(prediction.dayDistance)) ? Number(prediction.dayDistance) : 7;
-    const dateKey = todayKey && typeof addDays === "function" ? addDays(todayKey, Math.min(Math.max(dayOffset, 0), 7)) : todayKey;
-    return normalizeDropCalendarEvent({
-      ...prediction,
-      dateKey,
-      store: prediction.store,
-      timeWindow: prediction.nextLikelyWindow,
-      source: "Restock reports / admin training",
-      sourceLabel: "Restock reports / admin training",
-      visibility: prediction.confidenceKey === "needs-data" ? "admin_only" : "public",
-      adminOnly: prediction.confidenceKey === "needs-data",
-    });
-  });
 }
 
 export function filterCalendarEventsForViewer(events = [], { admin = false } = {}) {

@@ -317,7 +317,7 @@ export default function MarketPage(props) {
                     <div className="market-v4-result-actions">
                       <button type="button" onClick={() => openCatalogDetails(product.id || product.productId)}>Details</button>
                       <button type="button" onClick={() => applyCatalogProductToDeal(product.productId || product.id)}>Compare</button>
-                      <button type="button" onClick={() => openMarketProductAddFlow(product, "market-result", { defaultDestination: "vault" })}>Add to Vault</button>
+                      <button type="button" onClick={() => openMarketProductAddFlow(product, "market-result", { defaultDestination: "vault" })}>Add to Collection</button>
                     </div>
                   </article>
                   );

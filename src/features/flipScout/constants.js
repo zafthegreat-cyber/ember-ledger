@@ -53,16 +53,6 @@ export const DEAL_STATUSES = [
 
 export const LISTING_TYPES = ["Fixed price", "Auction", "Best offer", "Local pickup", "Mixed", "Unknown"];
 
-export const RECOMMENDATION_LABELS = [
-  "Exceptional Deal",
-  "Strong Buy",
-  "Worth an Offer",
-  "Fair Price",
-  "Personal Collection Only",
-  "Pass",
-  "Insufficient Information",
-];
-
 export const CONFIDENCE_LEVELS = ["Low", "Medium", "High"];
 export const RISK_LEVELS = ["Low", "Medium", "High", "Unknown"];
 

@@ -685,76 +685,6 @@
 }
 
 /* Hearth: the approved reference remains the master anatomy. */
-.hearth-v4-shell {
-  width: min(100%, 1600px);
-  min-height: calc(100dvh - 24px);
-  margin: 0 auto;
-  color: var(--cb-text);
-  background: var(--cb-frame);
-  border: 1px solid var(--cb-line-strong);
-  border-radius: 24px;
-  box-shadow: var(--cb-shadow);
-  overflow: hidden;
-}
-
-.hearth-v4-desktop {
-  position: relative;
-  display: grid;
-  grid-template-columns: 188px minmax(0, 1fr);
-  min-height: calc(100dvh - 26px);
-  padding: 14px;
-  gap: 14px;
-  background: transparent;
-}
-
-.hearth-v4-nav {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  padding: 18px 12px 14px;
-  background: rgba(4, 19, 30, 0.74);
-  border: 1px solid var(--cb-line);
-  border-radius: var(--cb-radius);
-}
-
-.app-theme-light .hearth-v4-nav {
-  background: rgba(255, 253, 248, 0.88);
-}
-
-.hearth-v4-nav-brand {
-  display: grid;
-  min-height: 76px;
-  grid-template-columns: 48px minmax(0, 1fr);
-  align-items: center;
-  padding: 4px 6px 18px;
-  gap: 10px;
-  color: var(--cb-ink);
-  border-bottom: 1px solid var(--cb-line);
-}
-
-.hearth-v4-nav-brand img {
-  width: 48px;
-  height: 48px;
-}
-
-.hearth-v4-nav-brand strong {
-  font-family: var(--et-font-display);
-  font-size: 15px;
-}
-
-.hearth-v4-nav-brand em {
-  color: var(--cb-teal);
-  font-style: normal;
-}
-
-.hearth-v4-nav-brand small {
-  display: block;
-  margin-top: 5px;
-  color: var(--cb-orange);
-  font-family: var(--et-font-ui);
-  font-size: 9px;
-  text-transform: uppercase;
-}
 
 .hearth-v4-nav-list {
   display: grid;
@@ -799,37 +729,6 @@
   font-size: 14px;
 }
 
-.hearth-v4-nav-guard {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  align-items: start;
-  margin-top: auto;
-  padding: 14px 10px;
-  gap: 8px;
-  color: var(--cb-text);
-  text-align: left;
-  background: rgba(40, 167, 160, 0.09);
-  border: 1px solid var(--cb-line-cool);
-  border-radius: 7px;
-}
-
-.hearth-v4-nav-guard small,
-.hearth-v4-nav-guard b {
-  display: block;
-}
-
-.hearth-v4-nav-guard b {
-  color: var(--cb-ink);
-  font-size: 11px;
-}
-
-.hearth-v4-nav-guard small {
-  margin-top: 4px;
-  color: var(--cb-muted);
-  font-size: 10px;
-  line-height: 1.35;
-}
-
 .hearth-v4-nav-actions {
   position: absolute;
   z-index: 2;
@@ -858,102 +757,14 @@
   width: 17px;
 }
 
-.hearth-v4-nav-actions .hearth-v4-nav-primary,
-.hearth-v4-hero-actions .hearth-v4-primary-action {
-  color: #fff;
-  background: var(--cb-orange);
-  border-color: var(--cb-orange);
-}
-
 .hearth-v4-stage {
   min-width: 0;
   padding: 2px;
   background: transparent;
 }
 
-.hearth-v4-hero {
-  display: grid;
-  gap: 10px;
-  padding: 2px 0 10px;
-  border-bottom: 0;
-}
-
-.hearth-v4-heading {
-  padding-right: 420px;
-}
-
-.hearth-v4-heading h1 {
-  font-size: 42px;
-}
-
-.hearth-v4-heading p {
-  max-width: 800px;
-  margin-top: 6px;
-  font-size: 12px;
-}
-
 .hearth-v4-hero-actions {
   display: none;
-}
-
-.hearth-v4-status-strip {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.hearth-v4-status-strip > * {
-  display: grid;
-  min-width: 0;
-  min-height: 54px;
-  grid-template-columns: 24px minmax(0, 1fr);
-  align-items: center;
-  padding: 8px 10px;
-  gap: 1px 7px;
-  color: var(--cb-text);
-  text-align: left;
-  background: var(--cb-panel);
-  border: 1px solid var(--cb-line);
-  border-radius: 7px;
-}
-
-.hearth-v4-status-strip svg {
-  grid-row: 1 / 3;
-  width: 18px;
-  color: var(--cb-teal);
-}
-
-.hearth-v4-status-strip b,
-.hearth-v4-status-strip small {
-  display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.hearth-v4-status-strip b {
-  color: var(--cb-ink);
-  font-size: 10px;
-}
-
-.hearth-v4-status-strip small {
-  color: var(--cb-muted);
-  font-size: 8px;
-}
-
-.hearth-v4-work-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 2.2fr) minmax(280px, 0.9fr);
-  gap: 10px;
-  margin-top: 10px;
-}
-
-.hearth-v4-work-main,
-.hearth-v4-right-rail {
-  display: grid;
-  min-width: 0;
-  align-content: start;
-  gap: 10px;
 }
 
 .hearth-v4-panel,
@@ -1011,28 +822,6 @@
   line-height: 1.15;
 }
 
-.hearth-v4-plan-ctas {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.hearth-v4-plan-ctas button,
-.hearth-v4-link-button {
-  min-height: 34px;
-  color: var(--cb-ink);
-  background: transparent;
-  border: 1px solid var(--cb-line);
-  border-radius: 6px;
-}
-
-.hearth-v4-plan-ctas .hearth-v4-primary-cta {
-  color: #fff;
-  background: var(--cb-orange);
-  border-color: var(--cb-orange);
-}
-
 .hearth-v4-map-card {
   min-height: 322px;
   padding: 9px;
@@ -1042,10 +831,6 @@
 .hearth-v4-map-card .scout-tile-map,
 .hearth-v4-map-card .scout-tile-map-viewport {
   min-height: 256px;
-}
-
-.hearth-v4-right-rail .hearth-v4-panel {
-  padding: 10px;
 }
 
 .hearth-v4-row-list {
@@ -1081,76 +866,6 @@
 .hearth-v4-row-list small {
   color: var(--cb-muted);
   font-size: 8px;
-}
-
-.hearth-v4-spark-grid,
-.hearth-v4-beacon-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0;
-  margin-top: 8px;
-}
-
-.hearth-v4-beacon-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.hearth-v4-spark-grid > *,
-.hearth-v4-beacon-grid > * {
-  min-width: 0;
-  padding: 8px 5px;
-  color: var(--cb-text);
-  text-align: center;
-  background: transparent;
-  border: 0;
-  border-right: 1px solid var(--cb-line);
-}
-
-.hearth-v4-spark-grid > *:last-child,
-.hearth-v4-beacon-grid > *:last-child {
-  border-right: 0;
-}
-
-.hearth-v4-spark-grid b,
-.hearth-v4-spark-grid small,
-.hearth-v4-beacon-grid b,
-.hearth-v4-beacon-grid small {
-  display: block;
-}
-
-.hearth-v4-spark-grid b,
-.hearth-v4-beacon-grid b {
-  margin-top: 4px;
-  color: var(--cb-ink);
-  font-size: 13px;
-}
-
-.hearth-v4-spark-grid small,
-.hearth-v4-beacon-grid small {
-  margin-top: 2px;
-  color: var(--cb-muted);
-  font-size: 8px;
-}
-
-.hearth-v4-lower-grid {
-  display: grid;
-  grid-template-columns: 1.05fr 1.2fr 1.2fr 1fr;
-  gap: 10px;
-  margin-top: 10px;
-}
-
-.hearth-v4-lower-grid > * {
-  min-height: 156px;
-  padding: 10px;
-  overflow: hidden;
-}
-
-.hearth-v4-route-connections {
-  display: none;
-}
-
-.hearth-v4-phone {
-  display: none;
 }
 
 /* Vault command surface */
@@ -2066,19 +1781,6 @@ html body .app-command-shell .scout-command-board-v5 .command-board-v4-hero-copy
   font-size: 20px;
 }
 
-.you-v4-quick-links {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.you-v4-quick-links > * {
-  min-height: 90px;
-  padding: 10px;
-  color: var(--cb-text);
-  text-align: left;
-}
-
 /* Light mode is intentionally separate, not a pale filter over dark mode. */
 .app-theme-light .command-board-v4,
 .app-theme-light .hearth-v4-shell {
@@ -2249,10 +1951,6 @@ html body .app-command-shell .scout-command-board-v5 .command-board-v4-hero-copy
     font-size: 34px;
   }
 
-  .hearth-v4-heading {
-    padding-right: 0;
-  }
-
   .hearth-v4-nav-actions {
     display: none;
   }
@@ -2303,14 +2001,6 @@ html body .app-command-shell .scout-command-board-v5 .command-board-v4-hero-copy
   .scout-command-real-map,
   .scout-command-real-map .scout-tile-map-viewport {
     min-height: 230px;
-  }
-
-  .hearth-v4-lower-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .hearth-v4-lower-grid > :last-child {
-    display: none;
   }
 
   .vault-command-board-grid {
@@ -2643,61 +2333,6 @@ html body .app-command-shell .scout-command-board-v5 .command-board-v4-hero-copy
   }
 
   /* Hearth phone follows the approved mobile board instead of shrinking desktop. */
-  .hearth-v4-desktop {
-    display: none;
-  }
-
-  .hearth-v4-phone {
-    display: flex;
-    min-height: 100dvh;
-    flex-direction: column;
-    padding: 0 10px 88px;
-    gap: 9px;
-    background: var(--cb-frame);
-  }
-
-  .hearth-v4-phone-header {
-    position: sticky;
-    z-index: 50;
-    top: 0;
-    display: flex;
-    min-height: 66px;
-    align-items: center;
-    justify-content: space-between;
-    background: color-mix(in srgb, var(--cb-frame) 92%, transparent);
-    border-bottom: 1px solid var(--cb-line);
-    backdrop-filter: blur(14px);
-  }
-
-  .hearth-v4-phone-brand {
-    display: grid;
-    grid-template-columns: 38px minmax(0, 1fr);
-    align-items: center;
-    gap: 8px;
-  }
-
-  .hearth-v4-phone-brand img {
-    width: 38px;
-    height: 38px;
-  }
-
-  .hearth-v4-phone-brand strong {
-    color: var(--cb-ink);
-    font-family: var(--et-font-display);
-    font-size: 12px;
-  }
-
-  .hearth-v4-phone-brand em {
-    color: var(--cb-teal);
-    font-style: normal;
-  }
-
-  .hearth-v4-phone-brand small {
-    display: block;
-    color: var(--cb-orange);
-    font-family: var(--et-font-ui);
-    font-size: 7px;
-  }
 
   .hearth-v4-phone-actions {
     display: flex;
@@ -2735,43 +2370,6 @@ html body .app-command-shell .scout-command-board-v5 .command-board-v4-hero-copy
     display: none;
   }
 
-  .hearth-v4-phone-quick-add {
-    display: inline-flex;
-    min-height: 38px;
-    align-items: center;
-    justify-content: center;
-    padding: 0 12px;
-    gap: 6px;
-    color: #fff;
-    background: var(--cb-orange);
-    border: 1px solid var(--cb-orange);
-    border-radius: 7px;
-    font-size: 10px;
-    font-weight: 800;
-  }
-
-  .hearth-v4-phone-plan {
-    order: 1;
-    padding: 11px;
-  }
-
-  .hearth-v4-phone-plan h2 {
-    font-size: 20px;
-  }
-
-  .hearth-v4-phone-plan .hearth-v4-plan-actions {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .hearth-v4-phone-plan .hearth-v4-plan-actions button {
-    display: flex;
-    min-height: 74px;
-    flex-direction: column;
-    justify-content: center;
-    padding: 6px 4px;
-    text-align: center;
-  }
-
   .hearth-v4-phone-map-card {
     order: 2;
     min-height: 310px;
@@ -2781,84 +2379,6 @@ html body .app-command-shell .scout-command-board-v5 .command-board-v4-hero-copy
   .hearth-v4-phone-map-card .scout-tile-map,
   .hearth-v4-phone-map-card .scout-tile-map-viewport {
     min-height: 255px;
-  }
-
-  .hearth-v4-phone-two-up {
-    order: 3;
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 9px;
-  }
-
-  .hearth-v4-phone .hearth-v4-beacon-card {
-    order: 4;
-  }
-
-  .hearth-v4-phone .hearth-v4-vault-card {
-    order: 5;
-  }
-
-  .hearth-v4-phone .hearth-v4-watch-card {
-    order: 6;
-  }
-
-  .hearth-v4-phone .hearth-v4-watch-card ~ *:not(.hearth-v4-phone-dock) {
-    display: none;
-  }
-
-  .hearth-v4-phone .hearth-v4-panel,
-  .hearth-v4-phone .hearth-v4-map-card {
-    padding: 10px;
-  }
-
-  .hearth-v4-phone-dock {
-    position: fixed;
-    z-index: 100;
-    right: 8px;
-    bottom: max(8px, env(safe-area-inset-bottom));
-    left: 8px;
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    min-height: 64px;
-    padding: 6px;
-    gap: 2px;
-    background: rgba(5, 24, 36, 0.96);
-    border: 1px solid var(--cb-line);
-    border-radius: 18px;
-    box-shadow: 0 14px 35px rgba(0, 0, 0, 0.42);
-    backdrop-filter: blur(16px);
-  }
-
-  .app-theme-light .hearth-v4-phone-dock {
-    background: rgba(255, 252, 246, 0.96);
-  }
-
-  .hearth-v4-phone-dock button {
-    display: flex;
-    min-width: 0;
-    min-height: 50px;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    gap: 4px;
-    color: var(--cb-muted);
-    background: transparent;
-    border: 0;
-    border-radius: 10px;
-  }
-
-  .hearth-v4-phone-dock button.active {
-    color: var(--cb-orange);
-    background: rgba(255, 120, 40, 0.08);
-  }
-
-  .hearth-v4-phone-dock svg {
-    width: 20px;
-  }
-
-  .hearth-v4-phone-dock b {
-    font-size: 8px;
   }
 
   .vault-command-board-grid,
@@ -3011,28 +2531,6 @@ html body .app-command-shell .scout-command-board-v5 .command-board-v4-hero-copy
   box-shadow: var(--cb-card-shadow);
 }
 
-.you-v4-profile-identity {
-  display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-}
-
-.you-v4-profile-mark {
-  display: grid;
-  width: 42px;
-  height: 42px;
-  place-items: center;
-  color: var(--cb-teal);
-  background: color-mix(in srgb, var(--cb-teal) 10%, transparent);
-  border: 1px solid var(--cb-line-cool);
-  border-radius: 7px;
-}
-
-.you-v4-profile-mark svg {
-  width: 22px;
-}
-
 .you-v4-profile-identity h2,
 .you-v4-panel-heading h2,
 .you-v4-access-copy h2 {
@@ -3050,26 +2548,6 @@ html body .app-command-shell .scout-command-board-v5 .command-board-v4-hero-copy
   font-size: 10px;
 }
 
-.you-v4-profile-metrics {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 7px;
-  margin-top: 11px;
-}
-
-.you-v4-profile-metrics article {
-  min-width: 0;
-  min-height: 70px;
-  padding: 9px;
-  background: var(--cb-panel-strong);
-  border: 1px solid var(--cb-line);
-  border-radius: 6px;
-}
-
-.you-v4-profile-metrics :where(span, strong, small) {
-  display: block;
-}
-
 .you-v4-profile-metrics span,
 .you-v4-panel-heading > div > span,
 .you-v4-access-steps small {
@@ -3079,48 +2557,10 @@ html body .app-command-shell .scout-command-board-v5 .command-board-v4-hero-copy
   text-transform: uppercase;
 }
 
-.you-v4-profile-metrics strong {
-  margin-top: 5px;
-  overflow: hidden;
-  color: var(--cb-ink);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.you-v4-profile-metrics small {
-  margin-top: 3px;
-  overflow: hidden;
-  color: var(--cb-muted);
-  font-size: 8px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .you-v4-profile-actions {
   display: flex;
   gap: 7px;
   margin-top: 10px;
-}
-
-.you-v4-control-rail {
-  display: grid;
-  align-content: start;
-  gap: 8px;
-}
-
-.you-v4-control-rail > article {
-  box-shadow: none;
-}
-
-.you-v4-control-rail h3 {
-  margin-top: 6px;
-  font-size: 18px;
-}
-
-.you-v4-control-rail p {
-  margin-top: 5px;
-  font-size: 9px;
 }
 
 .you-v4-safety-list {
@@ -3158,57 +2598,6 @@ html body .app-command-shell .scout-command-board-v5 .command-board-v4-hero-copy
   gap: 12px;
 }
 
-.you-v4-quick-links {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.you-v4-quick-links button {
-  display: grid;
-  min-width: 0;
-  min-height: 82px;
-  align-content: start;
-  gap: 6px;
-  padding: 9px;
-  color: var(--cb-text);
-  text-align: left;
-  background: var(--cb-panel-strong);
-  border: 1px solid var(--cb-line);
-  border-radius: 6px;
-}
-
-.you-v4-quick-links button:hover {
-  border-color: var(--cb-line-cool);
-}
-
-.you-v4-quick-links button > span {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--cb-orange);
-  font-size: 8px;
-  font-weight: 800;
-  text-transform: uppercase;
-}
-
-.you-v4-quick-links svg {
-  width: 14px;
-}
-
-.you-v4-quick-links strong {
-  color: var(--cb-ink);
-  font-family: var(--et-font-display);
-  font-size: 14px;
-  line-height: 1.08;
-}
-
-.you-v4-quick-links small {
-  color: var(--cb-teal);
-  font-size: 8px;
-}
-
 .you-v4-access-panel {
   display: grid;
   grid-template-columns: minmax(220px, 0.85fr) minmax(0, 2.15fr);
@@ -3217,58 +2606,6 @@ html body .app-command-shell .scout-command-board-v5 .command-board-v4-hero-copy
   background:
     linear-gradient(110deg, color-mix(in srgb, var(--cb-teal) 8%, transparent), transparent 48%),
     var(--cb-panel);
-}
-
-.you-v4-access-copy {
-  padding-right: 10px;
-  border-right: 1px solid var(--cb-line);
-}
-
-.you-v4-access-copy .command-board-v4-secondary-action {
-  margin-top: 10px;
-}
-
-.you-v4-access-steps {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 7px;
-}
-
-.you-v4-access-steps article {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  align-items: start;
-  gap: 7px;
-  padding: 9px;
-  background: var(--cb-panel-strong);
-  border: 1px solid var(--cb-line);
-  border-radius: 6px;
-}
-
-.you-v4-access-steps article > span {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  place-items: center;
-  color: var(--cb-ink);
-  background: color-mix(in srgb, var(--cb-teal) 12%, transparent);
-  border: 1px solid var(--cb-line-cool);
-  border-radius: 50%;
-  font-size: 10px;
-  font-weight: 800;
-}
-
-.you-v4-access-steps strong {
-  display: block;
-  margin-top: 4px;
-  color: var(--cb-ink);
-  font-size: 10px;
-  line-height: 1.2;
-}
-
-.you-v4-access-steps p {
-  margin-top: 3px;
-  font-size: 8px;
 }
 
 /* Spark: impact dashboard first, longer review flows on their own board state. */
@@ -3682,12 +3019,6 @@ html body .app-command-shell .scout-command-board-v5 .command-board-v4-hero-copy
     grid-template-columns: 1fr;
   }
 
-  .you-v4-access-copy {
-    padding: 0 0 10px;
-    border-right: 0;
-    border-bottom: 1px solid var(--cb-line);
-  }
-
   .spark-v4-proof-grid,
   .spark-v4-side-rail,
   .spark-v4-activity-grid {
@@ -3709,15 +3040,6 @@ html body .app-command-shell .scout-command-board-v5 .command-board-v4-hero-copy
   .you-v4-control-rail > :nth-child(n + 2),
   .spark-v4-side-rail > :nth-child(n + 2) {
     display: none;
-  }
-
-  .you-v4-profile-identity {
-    grid-template-columns: 36px minmax(0, 1fr);
-  }
-
-  .you-v4-profile-identity > .trust-badge {
-    grid-column: 1 / -1;
-    width: fit-content;
   }
 
   .you-v4-profile-metrics,
@@ -3750,16 +3072,6 @@ html body .app-command-shell .scout-command-board-v5 .command-board-v4-hero-copy
 
   .you-v4-access-panel {
     display: block;
-  }
-
-  .you-v4-access-copy {
-    padding: 0 0 10px;
-    border-right: 0;
-    border-bottom: 1px solid var(--cb-line);
-  }
-
-  .you-v4-access-steps {
-    margin-top: 10px;
   }
 
   .spark-v4-main-stack > * + * {
@@ -3864,94 +3176,6 @@ html body .app-command-shell .scout-command-board-v5 .command-board-v4-hero-copy
 
 .command-board-v4-status-strip small {
   display: none;
-}
-
-/* Hearth uses the same shell as every other primary route. */
-.hearth-command-board .command-board-v4-body {
-  padding-top: 10px;
-}
-
-.hearth-v4-command-content {
-  display: grid;
-  min-width: 0;
-  gap: 10px;
-}
-
-.hearth-command-board .hearth-v4-work-grid {
-  display: grid !important;
-  grid-template-columns: minmax(0, 2.25fr) minmax(270px, 0.9fr) !important;
-  margin: 0 !important;
-  gap: 10px !important;
-}
-
-.hearth-command-board .hearth-v4-work-main,
-.hearth-command-board .hearth-v4-right-rail {
-  display: grid !important;
-  min-width: 0 !important;
-  align-content: start !important;
-  gap: 9px !important;
-}
-
-.hearth-command-board .hearth-v4-right-rail {
-  position: static !important;
-  inset: auto !important;
-  width: auto !important;
-  height: auto !important;
-  max-height: none !important;
-  grid-column: auto !important;
-  grid-row: auto !important;
-  margin: 0 !important;
-  transform: none !important;
-}
-
-.hearth-command-board .hearth-v4-map-card {
-  position: relative !important;
-  min-height: 340px !important;
-  height: 340px !important;
-  margin: 0 !important;
-  padding: 9px !important;
-  overflow: hidden !important;
-  border-radius: 7px !important;
-}
-
-.hearth-command-board .hearth-v4-map-card .scout-tile-map,
-.hearth-command-board .hearth-v4-map-card .scout-tile-map-canvas {
-  height: 218px !important;
-  min-height: 218px !important;
-}
-
-.hearth-command-board .hearth-v4-right-rail .hearth-v4-panel {
-  position: static !important;
-  min-height: 0 !important;
-  margin: 0 !important;
-  padding: 10px !important;
-  transform: none !important;
-}
-
-.hearth-command-board .hearth-v4-family-card {
-  min-height: 158px !important;
-}
-
-.hearth-command-board .hearth-v4-spark-card,
-.hearth-command-board .hearth-v4-beacon-card {
-  min-height: 82px !important;
-}
-
-.hearth-command-board .hearth-v4-lower-grid {
-  display: grid !important;
-  grid-template-columns: 1.05fr 1.15fr 1.12fr 1fr !important;
-  margin: 0 !important;
-  gap: 10px !important;
-}
-
-.hearth-command-board .hearth-v4-lower-grid > * {
-  position: static !important;
-  min-height: 154px !important;
-  height: 154px !important;
-  margin: 0 !important;
-  padding: 10px !important;
-  transform: none !important;
-  overflow: hidden !important;
 }
 
 /* Real map canvas and drag contract. */
@@ -4571,28 +3795,6 @@ html body .app-command-shell .scout-command-board-v5 .command-board-v4-hero-copy
 }
 
 @media (min-width: 701px) and (max-width: 1180px) {
-  .hearth-command-board .hearth-v4-work-grid {
-    grid-template-columns: minmax(0, 1.8fr) minmax(225px, 0.8fr) !important;
-  }
-
-  .hearth-command-board .hearth-v4-map-card {
-    min-height: 300px !important;
-    height: 300px !important;
-  }
-
-  .hearth-command-board .hearth-v4-map-card .scout-tile-map,
-  .hearth-command-board .hearth-v4-map-card .scout-tile-map-canvas {
-    height: 188px !important;
-    min-height: 188px !important;
-  }
-
-  .hearth-command-board .hearth-v4-lower-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-  }
-
-  .hearth-command-board .hearth-v4-lower-grid > :last-child {
-    display: none !important;
-  }
 
   .vault-v4-dashboard .vault-command-board-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -4625,36 +3827,6 @@ html body .app-command-shell .scout-command-board-v5 .command-board-v4-hero-copy
   }
 
   .command-board-v4-status-strip {
-    display: none !important;
-  }
-
-  .hearth-command-board .hearth-v4-work-grid,
-  .hearth-command-board .hearth-v4-work-main,
-  .hearth-command-board .hearth-v4-right-rail {
-    display: block !important;
-  }
-
-  .hearth-command-board .hearth-v4-map-card {
-    position: relative !important;
-    min-height: 338px !important;
-    height: 338px !important;
-    margin: 0 !important;
-    overflow: hidden !important;
-  }
-
-  .hearth-command-board .hearth-v4-right-rail {
-    margin-top: 9px;
-  }
-
-  .hearth-command-board .hearth-v4-right-rail > * + * {
-    margin-top: 9px !important;
-  }
-
-  .hearth-command-board .hearth-v4-right-rail > :nth-child(n + 2) {
-    display: none !important;
-  }
-
-  .hearth-command-board .hearth-v4-lower-grid {
     display: none !important;
   }
 
@@ -4751,10 +3923,6 @@ html body .app-command-shell .scout-command-board-v5 .command-board-v4-hero-copy
 .you-v4-command-content,
 .spark-v4-command-content {
   align-items: start;
-}
-
-.hearth-command-board .hearth-v4-work-main {
-  grid-template-rows: max-content !important;
 }
 
 @media (min-width: 701px) and (max-width: 1180px) {
@@ -5181,10 +4349,6 @@ html body .app-command-shell .scout-command-board-v5 .command-board-v4-hero-copy
     min-height: 0;
   }
 
-  .hearth-v4-command-content {
-    grid-template-rows: max-content max-content !important;
-  }
-
   .vault-v4-dashboard .vault-command-overview-card {
     padding: 10px !important;
   }
@@ -5510,14 +4674,6 @@ html body .app-command-shell .scout-command-board-v5 .command-board-v4-hero-copy
   .you-command-center-card .you-v4-operations-panel,
   .you-command-center-card .you-v4-access-panel {
     display: none !important;
-  }
-
-  .you-command-center-card .you-v4-profile-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  }
-
-  .you-command-center-card .you-v4-control-rail > article {
-    padding: 10px !important;
   }
 
   .scout-command-board-v5 .scout-command-workspace {

@@ -21,6 +21,7 @@ import BotTaskTracker from "./BotTaskTracker.jsx";
 import BotTrackingOverview from "./BotTrackingOverview.jsx";
 import BotTrackingActivity from "./BotTrackingActivity.jsx";
 import { buildBotTracking, isArchived, providerLabel, retailerLabel } from "./tracking.js";
+import { dateLabel, words } from "./labels.js";
 import "./bot-operations.css";
 
 const SECTIONS = Object.freeze([
@@ -49,15 +50,6 @@ const EMPTY_SNAPSHOT = Object.freeze({
   checkoutEvidence: [],
   activity: [],
 });
-
-function words(value) {
-  return String(value || "Unknown").replaceAll("_", " ").toLowerCase().replace(/(^|\s)\S/g, (letter) => letter.toUpperCase());
-}
-
-function dateLabel(value) {
-  if (!value || !Number.isFinite(Date.parse(value))) return "Not recorded";
-  return new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
-}
 
 function statusTone(value) {
   const normalized = String(value || "").toUpperCase();

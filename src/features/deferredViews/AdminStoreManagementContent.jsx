@@ -17,7 +17,6 @@ export default function AdminStoreManagementContent({ scope, args = [] }) {
     resetAdminStoreDraft,
     saveAdminStoreManagementDraft,
     setActiveTab,
-    setScoutStoresMode,
     setScoutView,
     startAdminStoreDraft,
     suggestions,
@@ -35,7 +34,7 @@ export default function AdminStoreManagementContent({ scope, args = [] }) {
             <h3>Store Management</h3>
             <p>Manage store records, nicknames, city/state/area data, active status, reportable status, and family-friendly partner fields. {STORE_PARTNER_NO_GUARANTEE_COPY}</p>
           </div>
-          <button type="button" className="secondary-button" onClick={() => { setActiveTab("scout"); setScoutView("stores"); setScoutStoresMode("map"); }}>Open Stores</button>
+          <button type="button" className="secondary-button" onClick={() => { setActiveTab("scout"); setScoutView("stores"); }}>Open Stores</button>
         </div>
         <div className="cards mini-cards admin-store-summary-cards">
           <div className="card"><p>Total Stores</p><h2>{summary.totalStores}</h2></div>

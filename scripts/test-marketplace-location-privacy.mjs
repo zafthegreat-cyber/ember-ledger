@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import { createRequire } from "node:module";
+import { cardLanguagePrice, titleWithCardLanguage } from "../src/utils/cardLanguage.mjs";
 const appSource = fs.readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
 
 // Exercise actual draft creation/editing handlers with private location fixtures.
@@ -28,6 +29,7 @@ function draftHarness(privateLocation) {
   const ctx = vm.createContext({
     locationSettings: Object.freeze({ manualLocation: privateLocation, trackingEnabled: true }),
     catalogProducts: [], getTideTradrMarketInfo: () => ({}), catalogTitle: (product) => product.name,
+    titleWithCardLanguage, cardLanguagePrice,
     catalogImage: (product) => product?.imageUrl || "", marketplaceForm: {},
     currentUserProfile: { userId: "synthetic-owner" }, currentPublicUsername: () => "synthetic-collector", publicProfileLabel: () => "Synthetic collector",
     normalizeListingStatus: (status) => status, makeId: () => "synthetic-new-listing",

@@ -24,11 +24,6 @@
   gap: var(--space-2);
 }
 
-.everyday-toolbar {
-  display: flex;
-  justify-content: flex-end;
-}
-
 .everyday-tabs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -247,26 +242,6 @@
   background: var(--surface-secondary);
 }
 
-.owned-item-placeholder {
-  display: grid;
-  place-items: center;
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.owned-item-card__body,
-.owned-item-card__heading > div {
-  min-width: 0;
-}
-
-.owned-item-card__heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
 .owned-item-card h3,
 .owned-item-card p {
   margin: 0;
@@ -329,7 +304,6 @@
   .owned-item-card { grid-template-columns: 64px minmax(0, 1fr); }
   .owned-item-card > img,
   .owned-item-placeholder { width: 64px; }
-  .owned-item-card__heading { display: grid; }
   .owned-item-card dl { grid-template-columns: 1fr; }
   .everyday-record-card { grid-template-columns: 60px minmax(0, 1fr); }
   .everyday-record-card > img,
@@ -356,17 +330,8 @@
 .everyday-more-menu button { min-height: 44px; padding: 8px 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-primary); text-align: left; }
 .everyday-more-menu button:hover,
 .everyday-more-menu button:focus-visible { background: var(--surface-secondary); }
-.everyday-review-queue { min-height: 44px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--status-warning); background: transparent; color: var(--status-warning); font-weight: 800; text-align: left; }
 .app.app-command-shell .everyday-workspace { width: min(1180px, 100%); margin-inline: auto; gap: 24px; padding: 36px clamp(20px, 3vw, 40px) 112px; }
 .app.app-command-shell .everyday-workspace > .ops-page-header { display: flex; border: 0; padding: 0 0 8px; margin: 0; }
-.everyday-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; }
-.everyday-toolbar .ops-field { min-width: 0; }
-.everyday-collection-summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.everyday-collection-summary .everyday-metrics { display: flex; flex-wrap: wrap; gap: 12px; border: 0; background: transparent; }
-.app.app-command-shell .everyday-collection-summary .ops-metric-card { display: grid; align-content: center; gap: 4px; min-height: 0; min-width: 100px; padding: 12px 16px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--surface-inset); box-shadow: none; }
-.app.app-command-shell .everyday-collection-summary .ops-metric-card > strong { order: -1; font: 600 25px/1.2 var(--font-display); letter-spacing: -.035em; }
-.everyday-collection-summary .ops-metric-card > span { font-family: var(--font-mono); font-size: 11px; font-weight: 400; }
-.everyday-collection-summary .everyday-more-menu > summary { min-height: 44px; padding-inline: 16px; }
 .collection-content { min-width: 0; }
 .collection-empty { display: grid; justify-items: center; align-content: center; min-height: 310px; gap: 20px; padding: 32px; background: var(--surface-primary); border: 1px solid var(--border-subtle); border-radius: 12px; box-shadow: var(--shadow-panel); }
 .collection-empty-mark { position: relative; width: 72px; height: 88px; display: grid; place-items: center; border: 1px solid var(--edge-accent); border-radius: 8px; background: var(--surface-inset); color: var(--action-primary); rotate: -7deg; }
@@ -474,16 +439,6 @@ html body .app.app-command-shell[data-theme] .business-inventory-view > .everyda
   .collection-empty { padding: 28px 20px; min-height: 290px; }
 }
 @media (max-width: 420px) {
-  .everyday-collection-summary { gap: 10px; }
-  .everyday-collection-summary .everyday-metrics:has(.ops-metric-card:nth-child(2)) {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    flex: 1;
-    min-width: 0;
-    gap: 8px;
-  }
-  .app.app-command-shell .everyday-collection-summary .ops-metric-card { min-width: 0; padding: 12px 10px; }
-  .app.app-command-shell .everyday-collection-summary .ops-metric-card > strong { font-size: 22px; overflow-wrap: anywhere; }
   .app.app-command-shell .everyday-record-card { grid-template-columns: 56px minmax(0, 1fr) auto; gap: 10px; padding: 12px; }
   .everyday-record-card > img, .everyday-record-placeholder { width: 56px; }
   .everyday-record-card dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }

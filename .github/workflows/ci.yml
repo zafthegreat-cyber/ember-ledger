@@ -124,6 +124,78 @@ jobs:
           node --no-warnings scripts/test-code3-branding.mjs
           node --no-warnings scripts/test-code3-client-security.mjs
           node scripts/test-scout-lint-regressions.cjs
+      # Nov 29 2026 (cleanup): node tests that were written but never listed in CI or package.json.
+      # They need no build, browser or database; together they take about 25 seconds.
+      - name: More node suites
+        run: >
+          node --no-warnings --test
+          scripts/test-app-improvements.mjs
+          scripts/test-backup-digest-security.mjs
+          scripts/test-beta-readiness-sync-safety.mjs
+          scripts/test-box-surface.mjs
+          scripts/test-business-inventory-search.mjs
+          scripts/test-card-versions.mjs
+          scripts/test-catalog-image-presentation.mjs
+          scripts/test-catalog-item-display.mjs
+          scripts/test-catalog-motion.mjs
+          scripts/test-catalog-search-presentation.mjs
+          scripts/test-cloud-review-presentation.mjs
+          scripts/test-collection-copy-groups.mjs
+          scripts/test-collection-filter-refinement.mjs
+          scripts/test-collection-portfolio.mjs
+          scripts/test-collection-sets-navigation.mjs
+          scripts/test-collection-sets-ui.mjs
+          scripts/test-collector-ui-scrub.mjs
+          scripts/test-community-gateway.mjs
+          scripts/test-community-reports.mjs
+          scripts/test-detail-ui-refinement.mjs
+          scripts/test-easy-nationwide.mjs
+          scripts/test-face-projection-visibility.mjs
+          scripts/test-free-stock-report-guidance.mjs
+          scripts/test-graded-copies.mjs
+          scripts/test-hosted-account-deletion.mjs
+          scripts/test-import-review-safety.mjs
+          scripts/test-inspection-box-fit.mjs
+          scripts/test-inspection-motion.mjs
+          scripts/test-legacy-catalog-identity.mjs
+          scripts/test-legacy-quote-edit.mjs
+          scripts/test-marketplace-location-privacy.mjs
+          scripts/test-native-phone-preflight.mjs
+          scripts/test-phone-motion-control.mjs
+          scripts/test-play-manifest.mjs
+          scripts/test-private-image-security.mjs
+          scripts/test-product-inspection.mjs
+          scripts/test-product-photo-lookup-ui.mjs
+          scripts/test-product-photo-lookup.mjs
+          scripts/test-public-app-invite.mjs
+          scripts/test-readable-text-sizing.mjs
+          scripts/test-regional-store-normalization.mjs
+          scripts/test-restock-account-ui-100.mjs
+          scripts/test-restock-detail-items.mjs
+          scripts/test-restock-details-history.mjs
+          scripts/test-restock-feed-presentation.mjs
+          scripts/test-restock-next-presentation.mjs
+          scripts/test-restock-next-ui.mjs
+          scripts/test-restock-review-ui-scrub.mjs
+          scripts/test-restock-shortcuts.mjs
+          scripts/test-scout-verification-status.mjs
+          scripts/test-sealed-photo-completion.mjs
+          scripts/test-set-catalog-ui.mjs
+          scripts/test-set-catalog.mjs
+          scripts/test-stock-proof-references.mjs
+          scripts/test-store-directory-persistence.mjs
+          scripts/test-store-observation-presentation.mjs
+          scripts/test-ui-100-home-alerts-scanner.mjs
+          scripts/test-ui100-collection.mjs
+          scripts/test-ui100-inventory.mjs
+          scripts/test-ui100-legacy-edit-runtime.mjs
+          scripts/test-ui100-screenshot.mjs
+          scripts/test-ui101-account-import-followup.mjs
+          scripts/test-ui101-alerts-account.mjs
+          scripts/test-ui101-app-integrations.mjs
+          scripts/test-ui101-inventory-import-business.mjs
+          scripts/test-ui200-collection.mjs
+          scripts/test-wrapper-geometry.mjs
       - name: Catalog new sets (Postgres)
         run: node --no-warnings scripts/test-catalog-new-sets-postgres.mjs
       - name: Build

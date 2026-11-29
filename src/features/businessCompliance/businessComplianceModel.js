@@ -199,20 +199,6 @@ export function sortDeadlines(deadlines, now = new Date()) {
   });
 }
 
-export function newSetupItem(seed = {}) {
-  return {
-    id: safeId("setup"),
-    title: "",
-    category: "Other",
-    status: "not_started",
-    agency: "",
-    reference: "",
-    completedDate: "",
-    notes: "",
-    ...seed,
-  };
-}
-
 export function newDeadline(seed = {}) {
   return {
     id: safeId("deadline"),

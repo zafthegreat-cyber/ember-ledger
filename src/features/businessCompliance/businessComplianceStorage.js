@@ -32,10 +32,3 @@ export function saveBusinessCompliance(state) {
   return normalized;
 }
 
-export function resetBusinessCompliance() {
-  const next = createInitialBusinessComplianceState();
-  if (canUseStorage()) {
-    try { window.localStorage.setItem(BUSINESS_COMPLIANCE_STORAGE_KEY, JSON.stringify(next)); } catch { /* best effort */ }
-  }
-  return next;
-}

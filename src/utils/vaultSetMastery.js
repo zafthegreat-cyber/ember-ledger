@@ -526,10 +526,6 @@ export function groupItemsBySet(items = [], catalogProducts = [], knownSets = []
   return [...groups.values()].filter((group) => group.items.length || group.catalogProducts.length);
 }
 
-export function groupCatalogItemsBySet(catalogProducts = [], knownSets = []) {
-  return groupItemsBySet([], catalogProducts, knownSets);
-}
-
 export function getSetCatalogItems(setRef = {}, catalogProducts = []) {
   return catalogProducts.filter((product) =>
     classifyItemAsSingleOrSealed(product) === "single" &&

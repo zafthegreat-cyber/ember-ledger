@@ -7,14 +7,6 @@ export const RETAILER_DROP_SOURCE_TYPES = [
   "unavailable",
 ];
 
-export const RETAILER_DROP_SOURCE_STATUSES = [
-  "connected",
-  "missing-key",
-  "manual-only",
-  "unavailable",
-  "error",
-];
-
 export const RETAILER_DROP_CONFIDENCE_LEVELS = [
   "confirmed",
   "likely",
