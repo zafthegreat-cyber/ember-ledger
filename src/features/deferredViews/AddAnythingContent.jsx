@@ -9,6 +9,7 @@ import { PrivateReceiptImage, PrivateStorageImage } from "../../components/Priva
 import { rankAdaptivePageItems } from "../../utils/adaptivePageItems";
 import { resolveExperiencePresentation } from "../../utils/experiencePresentation.js";
 import { createFlipScoutRepository } from "../flipScout/storageRepository";
+import { addDestinationNote } from "../../utils/addDestination.mjs";
 
 // App owns state, authority and handlers; only this existing renderer is deferred.
 export default function AddAnythingContent({ scope }) {
@@ -105,6 +106,12 @@ export default function AddAnythingContent({ scope }) {
     const searchResults = searchQuery ? getCatalogPickerResults(searchQuery, 8) : [];
     const upcResults = upcQuery ? findCatalogProductsByBarcode(catalogProducts, upcQuery).slice(0, 24) : [];
     const sellerQuickAddActive = quickAddSellerToolsEnabled();
+    // #58 (Nov 29 2026): say which workspace this adds to and where new items go.
+    const destinationLine = (
+      <p className="add-anything-destination" data-add-destination="true">
+        {addDestinationNote({ workspaceName: activeWorkspace?.name, businessName: activeForgeWorkspace?.name, sellerTools: sellerQuickAddActive && Boolean(activeForgeWorkspace) })}
+      </p>
+    );
     const presentation = experiencePresentation || resolveExperiencePresentation();
     const familyVisible = presentation.showAdminTools || (typeof showFamilyExperience === "boolean" ? showFamilyExperience : presentation.showFamilyTools);
     const destinationOptions = [
@@ -537,6 +544,7 @@ export default function AddAnythingContent({ scope }) {
       return (
         <div className="add-anything-flow add-anything-card-page-review">
           {renderFlowHeader("Scan cards", "Scan one card or a whole stack. Each card is matched with its price. Check the list, then tap Save.")}
+          {destinationLine}
           {scanLookupStale ? (
             <div className="flow-inline-message is-warning" role="alert">
               <p>Code 3 TCG was updated while this page was open, so it can't look cards up. Refresh to keep scanning.</p>
@@ -1016,6 +1024,7 @@ export default function AddAnythingContent({ scope }) {
 
     return (
       <div className="add-anything-flow add-anything-entry" data-collector-short-list={collectorShortList ? "true" : undefined}>
+        {destinationLine}
         {collectorShortList ? null : reportRestockChoice}
         <div className="add-anything-option-grid">
           {entryOptions.map((option) => (

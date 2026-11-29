@@ -75,3 +75,6 @@ html body .app[data-theme] .flow-modal[data-flow="addActionSheet"] .add-anything
 /* Nov 27 2026: Remove beside Change was a 22px ghost link; every button in a row is a 44px target. */
 .app .quick-add-card-scan-row .quick-add-row-actions button { min-height: 44px; padding-inline: 14px; }
 .quick-add-card-scan-more > summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
+
+/* #58 (Nov 29 2026): which workspace the Add sheet adds to, and where new items go. */
+.flow-modal[data-flow="addActionSheet"] .add-anything-destination { margin: 0 0 12px; color: var(--text-secondary, inherit); font-size: 0.875rem; line-height: 1.45; overflow-wrap: anywhere; }

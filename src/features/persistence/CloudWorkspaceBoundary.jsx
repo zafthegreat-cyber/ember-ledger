@@ -16,6 +16,7 @@ import { confirmAccountOperation, consumeAccountConfirmation } from "../../servi
 import WorkspaceRecoverySignIn from "./WorkspaceRecoverySignIn.jsx";
 import WorkspaceSupportDetails from "./WorkspaceSupportDetails.jsx";
 import WorkspaceSyncNotice from "./WorkspaceSyncNotice.jsx";
+import { useSlowWait } from "../../components/useSlowWait.js";
 import { requestCloudSyncReview } from "./useCloudSyncReviewNavigation.js";
 import PublicPrivacyRoute from "../privacy/PublicPrivacyRoute.jsx";
 import { publicPrivacyRoute } from "../../config/privacyPolicy.js";
@@ -56,6 +57,14 @@ function isTransientVerifyError(error) {
 }
 const networkError = (stage) => Object.assign(new Error("Code 3 TCG could not reach the server to check your sign-in. Your saved records are unchanged. Check your connection, then retry."), { stage, code: "VERIFY_NETWORK" });
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// #51 (Nov 29 2026): the account check can take two 15-second tries. After 10 seconds say so and
+// offer the same safe retry the error screen uses; checking only reads, so reloading is safe.
+function SlowAccountCheck() {
+  const slow = useSlowWait(true);
+  if (!slow) return null;
+  return <><p role="status">This is taking longer than usual. Your records and drafts on this device are safe.</p><button type="button" onClick={() => window.location.reload()}>Try again</button></>;
+}
 
 function WorkspaceLease({ children, onError }) {
   const [ready, setReady] = useState(false);
@@ -351,7 +360,7 @@ function ProtectedCloudWorkspaceBoundary({ children, client = supabase, configur
   if (screen.phase === "ready") return <CloudWorkspaceContext.Provider value={value}><WorkspaceLease onError={fail}>{children}
     <WorkspaceSyncNotice status={syncState} ownerId={screen.user.id} onLoadNewer={value.loadNewer} onReviewChanges={requestCloudSyncReview} />
   </WorkspaceLease></CloudWorkspaceContext.Provider>;
-  if (screen.phase === "checking" || screen.phase === "operation") return <WorkspaceScreen title={screen.phase === "operation" ? "Protecting and updating your records" : "Checking your account"}><p>Please keep this page open.</p></WorkspaceScreen>;
+  if (screen.phase === "checking" || screen.phase === "operation") return <WorkspaceScreen title={screen.phase === "operation" ? "Protecting and updating your records" : "Checking your account"}><p>Please keep this page open.</p>{screen.phase === "checking" ? <SlowAccountCheck /> : null}</WorkspaceScreen>;
   return <WorkspaceScreen title={screen.phase === "claim" ? "Keep your existing records" : screen.phase === "switch" ? "Open this account’s records" : storageFailure(screen.code) ? "Device storage needs attention" : screen.code === "RECOVERY_REQUIRED" ? "Your saved records need recovery" : "Your records are safe"}>
     {screen.phase === "claim" ? <><p>This browser has saved records or drafts that haven’t been linked to an account. Confirm that they belong to <strong>{screen.user.email}</strong> before saving a cloud copy.</p><p>Your original device copy will be retained.</p><button type="button" onClick={() => runExclusive(async ({ user, assertCurrent }) => { await claimWorkspaceOwner({ storage: localStorage, ownerId: user.id, confirmed: true, assertCurrent }); await switchSessionDraftOwner({ storage: sessionStorage, ownerId: user.id, confirmed: true, assertCurrent }); })}>These are my records</button></>
       : screen.phase === "switch" ? <><p>This browser’s current records or drafts belong to a different account. We’ll retain that account’s device copy before opening <strong>{screen.user.email}</strong>.</p><button type="button" onClick={() => runExclusive(async ({ user, assertCurrent }) => { if (!readWorkspaceBinding(localStorage)) await claimWorkspaceOwner({ storage: localStorage, ownerId: user.id, confirmed: true, assertCurrent }); else await switchWorkspaceOwner({ storage: localStorage, ownerId: user.id, confirmed: true, assertCurrent }); await switchSessionDraftOwner({ storage: sessionStorage, ownerId: user.id, assertCurrent }); })}>Preserve and switch accounts</button></>

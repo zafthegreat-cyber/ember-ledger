@@ -141,3 +141,27 @@ html:root body .app.app-command-shell[data-theme] .home-layout .ops-page-header 
   html:root body .app.app-command-shell[data-theme] .collection-sets-controls > .collection-sets-tabs { gap: 0 12px; }
   html:root body .app.app-command-shell[data-theme] .collection-sets-tabs > button { font-size: 14px !important; }
 }
+
+/*
+ * #60 (Nov 29 2026): long page titles, eyebrows (the small line above a title) and the store
+ * breadcrumb stay readable at narrow widths and with Larger text. Placed after 19-holo-tech;
+ * its selectors outrank the earlier title rules. Earlier files size the page title in px with !important, so the Larger text setting
+ * (root font-size 118%) never reached it. These sizes match Standard text and grow with Larger.
+ */
+html:root body .app[data-theme] :is(.ops-page-header, .ops-section-header) > div,
+html:root body .app[data-theme] :is(.ops-page-header, .ops-section-header) :is(h1, h2, p, .ops-eyebrow),
+html:root body .app[data-theme] .scout-store-record-breadcrumb {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+:root[data-text-size="larger"] body .app.app-command-shell[data-theme] .ops-page-header h1 {
+  font-size: clamp(1.75rem, 8.4vw, 2.375rem) !important;
+  line-height: 1.12 !important;
+}
+
+:root[data-text-size="larger"] body .app.app-command-shell[data-theme] .home-layout .ops-page-header h1 {
+  font-size: 1.5rem !important;
+}

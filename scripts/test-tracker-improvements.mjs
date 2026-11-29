@@ -12,6 +12,9 @@ import { buildPublicCommunityProfile } from "../src/utils/communityProfile.js";
 import { deviceStorageStatus, estimateDeviceStorage, worseStorageStatus, storageQuotaStatus } from "../src/utils/storageQuota.js";
 import { applyBarcodeLookup, chooseBarcodeProduct, tallyBarcode, uniqueBarcodeCandidates } from "../src/utils/scannerExtras.mjs";
 import { catalogPrintingChoice, catalogVariantIdForPrinting, wantsSpanSeveralPrintings } from "../src/utils/cardPrintings.mjs";
+import { UNSAVED_FORM_PROMPT, quickAddHasDraft, scannedRowsToSave, warnBeforeUnload } from "../src/utils/unsavedDraft.mjs";
+import { addDestinationNote } from "../src/utils/addDestination.mjs";
+import { createRestockDetailsHistory } from "../src/utils/restockDetailsHistory.mjs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -397,5 +400,191 @@ describe("#23 and #77 bulk changes show what changes and how to put it back befo
     assert.ok(screen.includes("to mark returned</QuietButton>"));
     assert.ok(screen.includes("You can undo this here right after."));
     assert.ok(screen.includes("service.undoPurchaseReturned(record.id)"));
+  });
+});
+
+describe("#54 warn before navigation discards an unsaved form", () => {
+  it("counts scanned rows the same way saving them does", () => {
+    assert.equal(scannedRowsToSave([{ cardName: "" }, { cardName: " Pikachu " }, { cardNumber: "25/102" }, { matchedProduct: { id: "x" } }, null]).length, 3);
+    assert.equal(scannedRowsToSave(undefined).length, 0);
+  });
+  it("an Add sheet with only navigation or a search is not a draft", () => {
+    assert.equal(quickAddHasDraft(null), false);
+    assert.equal(quickAddHasDraft({ screen: "search", query: "charizard", cardScanRows: [{ id: "row-1", cardName: "", cardNumber: "" }] }), false);
+  });
+  it("scanned rows, a typed item, an unsaved receipt or restock screenshot are drafts", () => {
+    assert.equal(quickAddHasDraft({ cardScanRows: [{ cardName: "Pikachu" }] }), true);
+    assert.equal(quickAddHasDraft({ manualItemName: "Booster box" }), true);
+    assert.equal(quickAddHasDraft({ receiptTotal: "12.50" }), true);
+    assert.equal(quickAddHasDraft({ scoutScanItems: "Prismatic ETB" }), true);
+  });
+  it("a receipt or report already saved is not a draft any more", () => {
+    assert.equal(quickAddHasDraft({ receiptTotal: "12.50", receiptSaved: { id: "r1" } }), false);
+    assert.equal(quickAddHasDraft({ scoutScanItems: "Prismatic ETB", scoutScanSavedReport: { id: "s1" } }), false);
+  });
+  it("the page-close warning asks the browser to confirm", () => {
+    let prevented = false;
+    const event = { preventDefault: () => { prevented = true; }, returnValue: undefined };
+    warnBeforeUnload(event);
+    assert.equal(prevented, true);
+    assert.equal(event.returnValue, "");
+    assert.doesNotThrow(() => warnBeforeUnload(undefined));
+  });
+  it("one plain prompt says how to keep editing", () => {
+    assert.match(UNSAVED_FORM_PROMPT, /Cancel to keep editing/);
+  });
+  it("App wiring: Back asks, Cancel puts the history entry back, reload warns, Add sheet counts", () => {
+    const app = read("src/App.jsx");
+    assert.ok(app.includes("onEffectCloseFlow({ fromBack: true });"));
+    assert.ok(!app.includes("onEffectCloseFlow({ force: true });"));
+    assert.ok(app.includes("if (options.fromBack && typeof window !== \"undefined\") {"));
+    assert.ok(app.includes("emberTideFlowModal: modal.id }, \"\", window.location.href);"));
+    assert.ok(app.includes("window.addEventListener(\"beforeunload\", warnBeforeUnload);"));
+    assert.ok(app.includes("if (type === \"addActionSheet\") return quickAddHasDraft(quickAddWizard);"));
+    assert.ok(!app.includes("window.confirm(\"Discard changes?\")"));
+  });
+});
+
+describe("#58 global Add shows the workspace and where records go", () => {
+  it("collectors see the workspace and that new items go to Collect", () => {
+    assert.equal(addDestinationNote({ workspaceName: "Family shelf" }), "Adding to Family shelf. New items go to Collect.");
+    assert.equal(addDestinationNote({}), "Adding to your collection. New items go to Collect.");
+  });
+  it("sellers are told they pick Collect or Sell, and which business gets items to sell", () => {
+    assert.equal(addDestinationNote({ workspaceName: "Personal", businessName: "Personal", sellerTools: true }), "Adding to Personal. You pick Collect or Sell for each item.");
+    assert.equal(addDestinationNote({ workspaceName: "Personal", businessName: "Card Shop LLC", sellerTools: true }), "Adding to Personal. You pick Collect or Sell for each item; items to sell go to Card Shop LLC.");
+  });
+  it("the line sits at the top of the Add sheet and the Scan cards screen", () => {
+    const sheet = read("src/features/deferredViews/AddAnythingContent.jsx");
+    assert.ok(sheet.includes("addDestinationNote({ workspaceName: activeWorkspace?.name, businessName: activeForgeWorkspace?.name, sellerTools: sellerQuickAddActive && Boolean(activeForgeWorkspace) })"));
+    assert.equal(sheet.split("{destinationLine}").length - 1, 2);
+  });
+});
+
+describe("#59 fewer repeated admin notices; the real role stays clear", () => {
+  it("the admin bar keeps the actual role and says less", () => {
+    const app = read("src/App.jsx");
+    assert.ok(app.includes("Actual role: {actualAdminRole}"));
+    assert.ok(app.includes("\"Preview only: your role, plan and records don't change.\""));
+    assert.ok(!app.includes("Previewing the user experience. Your actual plan, permissions, and records stay unchanged."));
+  });
+  it("a preview looks different from the real admin view", () => {
+    const css = read("src/styles/app/admin-display-controls.css");
+    assert.ok(css.includes(".app .admin-mode-control-bar.is-regular {"));
+    assert.ok(css.includes("border-style: dashed;"));
+    assert.ok(css.includes(".app .admin-mode-control-bar.is-editing {"));
+  });
+  it("admin-only screens say it once, not on every card", () => {
+    const market = read("src/features/deferredViews/MarketSourceControlsContent.jsx");
+    assert.equal((market.match(/>[^<]*admin[- ]only/gi) || []).length, 1, "only the badge says it");
+    for (const file of ["src/features/deferredViews/BetaReviewContent.jsx", "src/features/deferredViews/BetaUsersContent.jsx"]) {
+      assert.ok(!/<p>Admin-only /.test(read(file)), `${file} repeats "Admin-only" in a description`);
+    }
+  });
+});
+
+describe("#60 long titles stay readable at narrow widths and with Larger text", () => {
+  const css = read("src/styles/app/20-panel-fixes.css");
+  it("titles, eyebrows and the store breadcrumb wrap long words at any width", () => {
+    assert.ok(css.includes("html:root body .app[data-theme] :is(.ops-page-header, .ops-section-header) :is(h1, h2, p, .ops-eyebrow),"));
+    assert.ok(css.includes("html:root body .app[data-theme] .scout-store-record-breadcrumb {"));
+    assert.ok(css.includes("overflow-wrap: anywhere;"));
+  });
+  it("the page title grows with Larger text (rem, not px)", () => {
+    assert.ok(css.includes(":root[data-text-size=\"larger\"] body .app.app-command-shell[data-theme] .ops-page-header h1 {"));
+    assert.ok(css.includes("font-size: clamp(1.75rem, 8.4vw, 2.375rem) !important;"));
+  });
+  it("the new rules outrank the px title rule in 19-holo-tech", () => {
+    // :root[attr] body .app.app-command-shell[data-theme] .ops-page-header h1 = (0,6,2)
+    // html:root body .app.app-command-shell[data-theme] .ops-page-header h1 = (0,5,3)
+    const specificity = (classes, types) => classes * 100 + types;
+    assert.ok(specificity(6, 2) > specificity(5, 3));
+    assert.ok(read("src/App.css").indexOf("20-panel-fixes.css") > read("src/App.css").indexOf("19-holo-tech.css"));
+  });
+});
+
+describe("#55 Back from a Collect card returns to the list where it was", () => {
+  // Same steps as CollectionWorkspace's two effects and its close handler, run against the real
+  // history controller and a browser history whose Back arrives later (as browsers do).
+  function collectModel() {
+    const entries = [{ state: { emberTideRoute: true }, url: "http://127.0.0.1/vault/collection" }];
+    const listeners = new Set(), queue = [];
+    let index = 0;
+    const target = {
+      location: { get href() { return entries[index].url; } },
+      crypto: { randomUUID: () => "collect" },
+      history: {
+        get state() { return entries[index].state; },
+        pushState(state, _title, url) { entries.splice(index + 1); entries.push({ state: structuredClone(state), url }); index += 1; },
+        replaceState(state, _title, url) { entries[index] = { state: structuredClone(state), url }; },
+        back() { queue.push(() => { if (index > 0) { index -= 1; for (const fn of [...listeners]) fn(); } }); },
+      },
+      addEventListener: (_type, fn) => listeners.add(fn),
+      removeEventListener: (_type, fn) => listeners.delete(fn),
+      setTimeout: () => 0,
+      clearTimeout: () => {},
+    };
+    const ui = { selected: null, product: null, dismissing: false, navigation: null };
+    const isOpen = () => Boolean(ui.selected || ui.product);
+    let wasOpen = false;
+    let controller = null;
+    function sync() {
+      const open = isOpen();
+      if (open === wasOpen) return;
+      wasOpen = open;
+      if (open) { controller.open({ type: "collection-detail" }); return; }
+      ui.dismissing = true;
+      if (!controller.dismiss()) ui.dismissing = false;
+    }
+    controller = createRestockDetailsHistory({
+      target,
+      historyKey: "code3CollectionDetail",
+      resolveReport: (payload) => (payload?.type === "collection-detail" ? payload : null),
+      onOpen: () => {},
+      onClose: () => {
+        if (ui.dismissing) { ui.dismissing = false; if (isOpen()) controller.open({ type: "collection-detail" }); return; }
+        if (!isOpen()) return;
+        if (ui.product) ui.navigation = "grid-return";
+        ui.selected = null; ui.product = null; sync();
+      },
+    });
+    const flush = () => { while (queue.length) queue.shift()(); };
+    const browserBack = () => { target.history.back(); flush(); };
+    return { ui, sync, flush, browserBack, entries, get index() { return index; } };
+  }
+
+  it("opening a card adds one entry; Back closes it and restores the grid position", () => {
+    const m = collectModel();
+    m.ui.product = { key: "pikachu" }; m.sync();
+    assert.equal(m.entries.length, 2);
+    assert.ok(m.entries[1].state.code3CollectionDetail);
+    assert.equal(m.entries[1].url, m.entries[0].url, "the URL stays Collect's");
+    m.ui.selected = { id: "copy-1" }; m.sync();
+    assert.equal(m.entries.length, 2, "a copy opened from a card shares the card's entry");
+    m.browserBack();
+    assert.equal(m.ui.product, null);
+    assert.equal(m.ui.selected, null);
+    assert.equal(m.ui.navigation, "grid-return");
+    assert.equal(m.index, 0, "still on Collect, not the page before it");
+  });
+
+  it("an in-page Back removes the entry, and a card opened right after keeps its own", () => {
+    const m = collectModel();
+    m.ui.product = { key: "pikachu" }; m.sync();
+    m.ui.product = null; m.sync();
+    m.ui.product = { key: "eevee" }; m.sync();
+    m.flush();
+    assert.deepEqual(m.ui.product, { key: "eevee" }, "the new card stays open");
+    assert.ok(m.entries[m.index].state.code3CollectionDetail, "the new card has a history entry");
+    m.browserBack();
+    assert.equal(m.ui.product, null);
+    assert.equal(m.index, 0);
+  });
+
+  it("CollectionWorkspace wires it for Collect, not for Sets", () => {
+    const page = read("src/pages/EverydayWorkspaces.jsx");
+    assert.ok(page.includes("const collectionDetailOpen = view !== \"sets\" && Boolean(selected || selectedProduct);"));
+    assert.ok(page.includes("historyKey: \"code3CollectionDetail\","));
+    assert.ok(page.includes("if (!controller.dismiss()) collectionDetailDismissRef.current = false;"));
   });
 });

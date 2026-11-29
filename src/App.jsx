@@ -29,6 +29,7 @@ import { compactSavedStores } from "./utils/storeDirectoryPersistence.js";
 import { isBlockedAuthor, useBlockedUsers } from "./utils/blockedUsers.js";
 import { cardNameForChoice, catalogCardQueryMatchesRow, getCatalogCollectorQuery, getCatalogPageProducts, pickScannedCard, settleScanMatch } from "./utils/catalogResultIdentity.mjs";
 import { mergeScannedCardRows, scannedRowTwin, undoScannedCardRow } from "./utils/cardScanRows.mjs";
+import { UNSAVED_FORM_PROMPT, quickAddHasDraft, warnBeforeUnload } from "./utils/unsavedDraft.mjs";
 import SocialSignInButtons, { ConnectedSignIns } from "./features/auth/SocialSignIn.jsx";
 import EmailConfirmationHelp, { SignupFieldPrivacy } from "./features/auth/EmailConfirmationHelp.jsx";
 import MemberStartGuide from "./features/auth/MemberStartGuide.jsx";
@@ -9496,7 +9497,7 @@ export default function App() {
   }
 
   function closeFeedbackDialog(force = false) {
-    if (!force && feedbackSubmitState.status !== "success" && feedbackFormHasDraft() && !window.confirm("Discard changes?")) {
+    if (!force && feedbackSubmitState.status !== "success" && feedbackFormHasDraft() && !window.confirm(UNSAVED_FORM_PROMPT)) {
       return false;
     }
     setFeedbackDialog(null);
@@ -13284,7 +13285,7 @@ export default function App() {
 
   function cancelVaultEdit(force = false) {
     if (!force && isEditingVaultItem()) {
-      const leave = window.confirm("You have unsaved changes. Leave without saving?");
+      const leave = window.confirm(UNSAVED_FORM_PROMPT);
       if (!leave) return false;
     }
     setEditingItemId(null);
@@ -19992,6 +19993,8 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
     if (type === "sparkKidPack") return formsDiffer(sparkKidPackDraft, flowModalBaselineRef.current.sparkKidPack || BLANK_SPARK_KID_PACK_DRAFT);
     if (type === "sparkEventSupport") return formsDiffer(sparkEventSupportDraft, flowModalBaselineRef.current.sparkEventSupport || BLANK_SPARK_EVENT_SUPPORT_DRAFT);
     if (type === "collectorEventPlanner") return formsDiffer(collectorEventDraft, flowModalBaselineRef.current.collectorEventPlanner || BLANK_COLLECTOR_EVENT_PLAN);
+    // #54 (Nov 29 2026): scanned card rows, a typed item or an unsaved receipt in the Add sheet.
+    if (type === "addActionSheet") return quickAddHasDraft(quickAddWizard);
     return false;
   }
 
@@ -20130,7 +20133,12 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
   function closeFlowModal(options = {}) {
     const modal = activeFlowModal;
     if (!modal) return true;
-    if (!options.force && isFlowModalDirty(modal.type) && !window.confirm("Discard changes?")) {
+    if (!options.force && isFlowModalDirty(modal.type) && !window.confirm(UNSAVED_FORM_PROMPT)) {
+      // #54: Back already took the form's history entry away. Put it back so the form stays
+      // open and the next Back asks again.
+      if (options.fromBack && typeof window !== "undefined") {
+        window.history.pushState({ ...(window.history.state || {}), emberTideFlowModal: modal.id }, "", window.location.href);
+      }
       return false;
     }
     scoutStoreReportReturnRef.current = null;
@@ -44893,7 +44901,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         setActiveFlowModal(null);
         return;
       }
-      onEffectCloseFlow({ force: true });
+      // #54: Back asks before an unsaved form is thrown away (closeFlowModal keeps it on Cancel).
+      onEffectCloseFlow({ fromBack: true });
     };
     window.addEventListener("popstate", handlePopState);
     return () => {
@@ -44905,6 +44914,14 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       }
     };
   }, [activeFlowModal?.id, flowModalOpen]);
+
+  // #54 (Nov 29 2026): closing or reloading the tab asks while a form holds unsaved changes.
+  const unsavedFormOpen = (flowModalOpen && isFlowModalDirty()) || isEditingVaultItem();
+  useEffect(() => {
+    if (!unsavedFormOpen || typeof window === "undefined") return undefined;
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+  }, [unsavedFormOpen]);
 
   useEffect(() => {
     if (!showInventoryScanner || typeof window === "undefined") return undefined;
@@ -47889,8 +47906,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
             <strong>{adminViewingAsAdmin ? "Admin Mode active" : experiencePresentation.isPreview ? experiencePresentation.previewTierLabel + " · " + experiencePresentation.personaLabel + " preview" : "Regular preview active"}</strong>
             <small>
               {adminViewingAsAdmin
-                ? "Your full administration view. Switch to Regular to try each plan."
-                : "Previewing the user experience. Your actual plan, permissions, and records stay unchanged."}
+                ? "Full admin view. Switch to Regular to try each plan."
+                : "Preview only: your role, plan and records don't change."}
             </small>
           </div>
           <div className="admin-mode-controls">

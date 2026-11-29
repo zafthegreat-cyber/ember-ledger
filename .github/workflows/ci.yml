@@ -178,6 +178,7 @@ jobs:
           scripts/test-store-directory-persistence.mjs
           scripts/test-store-observation-presentation.mjs
           scripts/test-tracker-improvements.mjs
+          scripts/test-tracker-ui.mjs
           scripts/test-ui-100-home-alerts-scanner.mjs
           scripts/test-ui100-collection.mjs
           scripts/test-ui100-inventory.mjs

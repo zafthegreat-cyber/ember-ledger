@@ -2,7 +2,8 @@ import SaleSavedReceipt from '../components/SaleSavedReceipt.jsx';
 import { createCollectionLifecycleActions } from '../features/manualLifecycles/collectionActions.js';
 import { OWNER_SESSION_STATES } from '../services/ownerSession.js';
 import useRecordConfirmation from '../components/useRecordConfirmation.jsx';
-import { Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createRestockDetailsHistory } from "../utils/restockDetailsHistory.mjs";
 import WorkspaceTabs, { WorkspaceTabPanel } from "../components/operations/WorkspaceTabs.jsx";
 import { businessRecordMatchesQuery } from "../utils/businessInventorySearch.mjs";
 import { presentAmount } from "../utils/recordPresentation.mjs";
@@ -633,6 +634,44 @@ export function CollectionWorkspace({ mapCatalogRow = sameCatalogRow, catalogCli
     setNavigationRef.current = controller;
     return () => { controller.destroy(); setNavigationRef.current = null; };
   }, [view, portfolioScope]);
+  // #55 (Nov 29 2026): a card or copy opened from Collect gets a browser history entry, so the
+  // browser's Back (and the phone's) returns to the list where it was instead of leaving Collect.
+  // Sets keeps its own history (collectionSetsNavigation); in-page Back buttons still go back one step.
+  const collectionDetailOpen = view !== "sets" && Boolean(selected || selectedProduct);
+  const collectionDetailHistoryRef = useRef(null);
+  const collectionDetailDismissRef = useRef(false);
+  const onCollectionDetailHistoryClose = useEffectEvent(() => {
+    if (collectionDetailDismissRef.current) {
+      // The entry was removed because an in-page Back closed the detail. A card opened while
+      // that was happening still gets its own entry.
+      collectionDetailDismissRef.current = false;
+      if (collectionDetailOpen) collectionDetailHistoryRef.current?.open({ type: "collection-detail" });
+      return;
+    }
+    if (!selected && !selectedProduct) return;
+    if (selectedProduct) collectionNavigationRef.current = { kind: "grid-return" };
+    setSelected(null);
+    setSelectedProduct(null);
+  });
+  useEffect(() => {
+    if (view === "sets" || typeof window === "undefined") return undefined;
+    const controller = createRestockDetailsHistory({
+      target: window,
+      historyKey: "code3CollectionDetail",
+      resolveReport: (payload) => (payload?.type === "collection-detail" ? payload : null),
+      onOpen: () => {},
+      onClose: () => onCollectionDetailHistoryClose(),
+    });
+    collectionDetailHistoryRef.current = controller;
+    return () => { controller.destroy(); collectionDetailHistoryRef.current = null; };
+  }, [view]);
+  useEffect(() => {
+    const controller = collectionDetailHistoryRef.current;
+    if (!controller) return;
+    if (collectionDetailOpen) { controller.open({ type: "collection-detail" }); return; }
+    collectionDetailDismissRef.current = true;
+    if (!controller.dismiss()) collectionDetailDismissRef.current = false;
+  }, [collectionDetailOpen]);
   const secondaryDestinations = [{ key: "sets", label: "Sets & Binders" }, { key: "wishlist", label: "Wishlist" }, featureControls.grading !== false ? { key: "grading", label: "Grading" } : null].filter(Boolean);
   const collectionMoreItems = [...secondaryDestinations, ...(unassigned.length ? [{ key: "unassigned", label: `Unassigned Review (${unassigned.length})` }] : [])];
   const changeView = (next) => { setSelected(null); setSelectedProduct(null); setGradingEdit(null); setSetBrowserState((current) => ({ ...current, selectedId: "" })); setView(next); onViewChange?.(next); };

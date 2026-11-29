@@ -111,7 +111,7 @@ export default function BetaReviewContent({ scope }) {
             <div className="compact-card-header">
               <div>
                 <h3>User Management</h3>
-                <p>Admin-only profile access queue. Approvals update real backend beta fields; private Vault/Business data is not exposed here.</p>
+                <p>Profile access queue. Approvals update real beta fields; private Collect and Sell records are not shown here.</p>
               </div>
               <input value={userManagementSearch} onChange={(event) => setUserManagementSearch(event.target.value)} placeholder="Search name or email" />
             </div>
@@ -202,7 +202,7 @@ export default function BetaReviewContent({ scope }) {
             <div className="compact-card-header">
               <div>
                 <h3>Beta Access Requests</h3>
-                <p>Approve, deny, waitlist, or reset requests. Supabase Shoreline rows appear first; local fallback access rows stay admin-only.</p>
+                <p>Approve, deny, waitlist, or reset requests. Supabase Shoreline rows appear first; local fallback access rows stay here.</p>
               </div>
               <span className="status-badge">{betaAccessRows.length} total</span>
             </div>
@@ -418,7 +418,7 @@ export default function BetaReviewContent({ scope }) {
             <div className="compact-card-header">
               <div>
                 <h3>Receipts Needing Review</h3>
-                <p>Admin-only view of receipt drafts, duplicate warnings, and review states available from the current Phase 2 receipt data.</p>
+                <p>Receipt drafts, duplicate warnings and review states from the current receipt data.</p>
               </div>
               <span className="status-badge">{receiptsNeedingReview.length} need review</span>
             </div>

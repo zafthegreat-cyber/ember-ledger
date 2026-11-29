@@ -4,7 +4,7 @@ Requested October 25, 2026. This is an app-wide implementation backlog, starting
 with shared controls used in Market, Vault and item entry. The existing feature
 train and June UI review describe earlier work; this list tracks a new pass.
 
-Status: **43 verified complete; 2 in progress; 55 queued.**
+Status: **52 verified complete; 2 in progress; 46 queued.**
 Items are refinements to inspect and implement, not claims that every existing
 feature is absent. Verify the current behavior before changing each queued item.
 Local implementation and verification are authorized. Production deployment,
@@ -94,16 +94,16 @@ when the stated outcome is implemented and its relevant check passes.
 
 | # | Priority | Improvement and acceptance outcome | Status |
 |---|---|---|---|
-| 51 | P1 | Offer a recoverable startup timeout with clear retry state and no loss of local drafts. | Queued |
-| 52 | P2 | Keep the most common context-specific actions easy to find without another large dashboard panel. | Queued |
-| 53 | P2 | Make recently visited areas private to the active account and easy to clear. | Queued |
-| 54 | P1 | Warn before navigation discards an unsaved form, with a route to keep editing. | Queued |
-| 55 | P2 | Restore list position, selected tab and filters when returning from an item detail. | Queued |
+| 51 | P1 | Offer a recoverable startup timeout with clear retry state and no loss of local drafts. | Complete |
+| 52 | P2 | Keep the most common context-specific actions easy to find without another large dashboard panel. | Complete |
+| 53 | P2 | Make recently visited areas private to the active account and easy to clear. | Complete |
+| 54 | P1 | Warn before navigation discards an unsaved form, with a route to keep editing. | Complete |
+| 55 | P2 | Restore list position, selected tab and filters when returning from an item detail. | Complete |
 | 56 | P1 | Move keyboard focus to the new page heading after an app route change. | Complete |
-| 57 | P1 | Avoid briefly presenting an incorrect beta-access state while the real account profile is loading. | Queued |
-| 58 | P2 | Make global Add show the active workspace and intended record destination. | Queued |
-| 59 | P2 | Reduce repeated administration notices while keeping the actual account role clear. | Queued |
-| 60 | P2 | Keep long page titles and breadcrumbs readable at narrow widths and large text sizes. | Queued |
+| 57 | P1 | Avoid briefly presenting an incorrect beta-access state while the real account profile is loading. | Complete |
+| 58 | P2 | Make global Add show the active workspace and intended record destination. | Complete |
+| 59 | P2 | Reduce repeated administration notices while keeping the actual account role clear. | Complete |
+| 60 | P2 | Keep long page titles and breadcrumbs readable at narrow widths and large text sizes. | Complete |
 
 ## Batch 7: family access, Tidepool and The Spark
 
@@ -1041,3 +1041,34 @@ Each item was checked against `main` first. Tests: `scripts/test-tracker-improve
   `deploy-readiness.cjs`. **#92** was already done; a regression test was added.
 - Not changed here: #16 (catalog search counts) waits on the "Add Disney Lorcana" search
   rework; #82 and #99 belong to the "Make the app faster" work.
+
+### November 29 (night): tracker batch 2, navigation (#51-#55, #57-#60)
+
+Each item was checked against `main` first. Tests: `scripts/test-tracker-improvements.mjs` and
+`scripts/test-tracker-ui.mjs` (rendered, jsdom), both in the CI node suites.
+
+- **#51 Start-up waits.** The account check ("Checking your account", up to two 15-second
+  tries) and the profile check ("Opening your account") now say "This is taking longer than
+  usual" after 10 seconds and offer a retry; before, the profile check kept Retry disabled for
+  as long as it hung. `src/components/useSlowWait.js`; records and drafts are untouched.
+- **#52 Already done:** one primary header action per page, the Add sheet ranks actions by
+  persona with More, and the menu has Quick add and shortcuts.
+- **#53 Already done:** the menu's Recently visited list is kept per account and workspace
+  (`code3.menu.v1:<profile>:<workspace>`) with Clear recent history; there is no saved global
+  search history.
+- **#54 Unsaved forms.** The browser's Back on a form with changes now asks first (it used to
+  close the form and lose the text); Cancel keeps the form and the next Back asks again.
+  Closing or reloading the tab warns while a form has changes. The Add sheet counts scanned
+  card rows, a typed item and an unsaved receipt as changes. One wording everywhere:
+  `src/utils/unsavedDraft.mjs`.
+- **#55 Back from a Collect card.** Opening a card or copy from Collect adds a browser history
+  entry, so Back (browser or phone) returns to the grid at the same place instead of leaving
+  Collect. Sets already had this.
+- **#57 Already done:** a neutral "Opening your account" shows while the profile loads.
+- **#58 Add shows where things go.** The Add sheet and Scan cards say which workspace they add
+  to and whether new items go to Collect or you pick Collect or Sell
+  (`src/utils/addDestination.mjs`).
+- **#59 Admin notices.** The admin bar keeps "Actual role" and says less; a preview has a dashed
+  edge and Edit Mode marks the bar. "Admin only" is said once per admin screen, not on every card.
+- **#60 Long titles.** Page titles, eyebrows and the store breadcrumb wrap long words at any
+  width, and the page title now grows with Larger text (it was sized in px).

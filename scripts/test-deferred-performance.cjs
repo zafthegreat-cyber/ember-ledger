@@ -63,7 +63,18 @@ const results = [];
       await expect(itemName).toHaveValue("Synthetic retained deferred draft");
       page.off("dialog", keepDraft);
       assert.equal(discardPrompts, 1, "One Escape asks \"Discard changes?\" once, not twice.");
-      await page.goBack(); await expect(intake).toHaveCount(0);
+      // #54 (Nov 29 2026): Back on a typed form asks first. Cancel keeps the form and its text;
+      // the next Back asks again, and OK closes it without saving.
+      let backPrompts = 0;
+      const keepOnBack = (dialog) => { backPrompts += 1; dialog.dismiss().catch(() => {}); };
+      page.on("dialog", keepOnBack); await page.goBack();
+      await expect(itemName).toHaveValue("Synthetic retained deferred draft");
+      page.off("dialog", keepOnBack);
+      assert.equal(backPrompts, 1, "Back on an unsaved form asks before discarding it.");
+      const leaveOnBack = (dialog) => { backPrompts += 1; dialog.accept().catch(() => {}); };
+      page.on("dialog", leaveOnBack); await page.goBack(); await expect(intake).toHaveCount(0);
+      page.off("dialog", leaveOnBack);
+      assert.equal(backPrompts, 2, "After Cancel, the next Back asks again.");
       assert.equal(await recordBytes(), before, "Unsubmitted draft and browser Back write no records.");
       record("Cold intake preserves dirty draft on cancellation and Back closes without save");
 
