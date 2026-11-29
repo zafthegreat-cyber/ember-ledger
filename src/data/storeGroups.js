@@ -24,8 +24,8 @@ export const STORE_GROUP_ORDER = [
   "Other",
 ];
 
-// Virginia names are kept for existing callers; regions for every directory
-// state (VA, MD, DC, NC) live in storeStates.js.
+// Virginia names are kept for existing callers; every directory state and its
+// regions (VA, MD, DC and NC have regions) live in storeStates.js.
 export const STORE_COUNTRY = "United States";
 export const VIRGINIA_STORE_COUNTRY = STORE_COUNTRY;
 export const VIRGINIA_STORE_STATE = storeStateName("VA");

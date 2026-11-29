@@ -87,7 +87,11 @@ const STORE_CHAIN_PATTERNS = [
   "Hobby Lobby",
   "Michaels",
   "Kohl's",
+  "Meijer",
 ];
+
+// Every row that is not one of the chains above but is kept is a local shop.
+const LOCAL_SHOP_CHAIN = "Local Game / Card Store";
 
 const STORE_DIRECTORY_SOURCE_LABELS = {
   directory_match: "Directory match",
@@ -849,29 +853,96 @@ async function syncTcgCsvCatalog({ fetcher = fetchJson, pause = sleep, now = () 
   };
 }
 
-function normalizeChainName(value = "") {
-  const text = String(value || "").trim();
-  const lower = normalizeSearch(text);
-  if (lower.includes("walmart")) return "Walmart";
-  if (lower.includes("target")) return "Target";
-  if (lower.includes("best buy")) return "Best Buy";
-  if (lower.includes("barnes")) return "Barnes & Noble";
-  if (lower.includes("gamestop") || lower.includes("game stop")) return "GameStop";
-  if (lower.includes("sam")) return "Sam's Club";
-  if (lower.includes("bj")) return "BJ's Wholesale Club";
-  if (lower.includes("costco")) return "Costco";
-  if (lower.includes("five below")) return "Five Below";
-  if (lower.includes("dollar general")) return "Dollar General";
-  if (lower.includes("family dollar")) return "Family Dollar";
-  if (lower.includes("dollar tree")) return "Dollar Tree";
-  if (lower.includes("kohl")) return "Kohl's";
-  if (lower.includes("michaels")) return "Michaels";
-  if (lower.includes("hobby lobby")) return "Hobby Lobby";
-  if (lower.includes("dick")) return "DICK'S Sporting Goods";
-  if (lower.includes("walgreens")) return "Walgreens";
-  if (lower.includes("cvs")) return "CVS";
-  if (/card|collectible|comic|hobby|game/.test(lower)) return "Local Game / Card Store";
-  return text;
+// Chains are told apart by whole words in the brand, operator or name tag
+// (normalized: "Sam's Club" -> "sam s club"), never by a few letters, so
+// "Samaritan House" is not Sam's Club and "Cardenas Markets" is not a card shop.
+// A chain is only that chain when the OpenStreetMap shop type fits it: a
+// "Target Sports" gun shop or a Walmart's own pharmacy is not the store.
+const CHAIN_RULES = [
+  { chain: "Walmart", pattern: /\bwal ?mart\b/, alsoNamed: /\bneighborhood market\b|\bsupercenter\b/, shops: ["supermarket", "department_store", "general", "variety_store", "wholesale", "convenience"] },
+  { chain: "Target", pattern: /\btarget\b/, alsoNamed: /\bsupertarget\b/, shops: ["department_store", "supermarket", "general", "variety_store"] },
+  { chain: "Best Buy", pattern: /\bbest buy\b/, shops: ["electronics", "computer", "department_store", "appliance"] },
+  { chain: "Barnes & Noble", pattern: /\bbarnes (and )?noble\b/, shops: ["books", "stationery"] },
+  { chain: "GameStop", pattern: /\bgame ?stop\b/, shops: ["video_games", "games", "electronics", "toys", "computer"] },
+  { chain: "Sam's Club", pattern: /\bsam s club\b|\bsams club\b/, alsoNamed: /^sam s$/, shops: ["wholesale", "supermarket", "department_store"] },
+  { chain: "BJ's Wholesale Club", pattern: /\bbj s\b|\bbjs\b/, shops: ["wholesale", "supermarket", "department_store"] },
+  { chain: "Costco", pattern: /\bcostco\b/, shops: ["wholesale", "supermarket", "department_store"] },
+  { chain: "Five Below", pattern: /\bfive below\b/, shops: ["variety_store", "department_store", "discount", "gift", "toys", "general"] },
+  { chain: "Dollar General", pattern: /\bdollar general\b/, alsoNamed: /\bdg market\b/, shops: ["variety_store", "convenience", "discount", "general", "supermarket", "department_store"] },
+  { chain: "Family Dollar", pattern: /\bfamily dollar\b/, shops: ["variety_store", "convenience", "discount", "general", "supermarket", "department_store"] },
+  { chain: "Dollar Tree", pattern: /\bdollar tree\b/, shops: ["variety_store", "convenience", "discount", "general", "supermarket", "department_store"] },
+  { chain: "Kohl's", pattern: /\bkohl s\b|\bkohls\b/, shops: ["department_store", "clothes"] },
+  { chain: "Michaels", pattern: /\bmichaels\b/, alsoNamed: /\bmichael s\b/, shops: ["craft", "art", "frame", "hobby"] },
+  { chain: "Hobby Lobby", pattern: /\bhobby lobby\b/, shops: ["craft", "art", "frame", "hobby", "department_store"] },
+  { chain: "DICK'S Sporting Goods", pattern: /\bdick ?s (sporting|house of sport)\b|^dick s$/, shops: ["sports", "outdoor", "department_store"] },
+  { chain: "Walgreens", pattern: /\bwalgreens?\b/, alsoNamed: /\bduane reade\b/, shops: ["chemist", "pharmacy", "convenience", "variety_store", "health"], pharmacy: true },
+  { chain: "CVS", pattern: /\bcvs\b/, alsoNamed: /\blongs drugs\b/, shops: ["chemist", "pharmacy", "convenience", "variety_store", "health"], pharmacy: true },
+  { chain: "Meijer", pattern: /\bmeijer\b/, shops: ["supermarket", "department_store", "general"] },
+];
+
+// Departments and services inside a chain store, or chain sites that are not
+// shops. Pharmacy chains keep "Pharmacy" (it is their store name).
+const CHAIN_SUB_DEPARTMENT_WORDS = /\b(pharmacy|garden cent(er|re)|auto( care)? cent(er|re)|auto care|tires?|vision cent(er|re)|optical|eye care|fuel( station)?|gas( station)?|pick ?up|photo|money cent(er|re)|bakery|deli|liquor|wine|clinic|minuteclinic|portrait|distribution|fulfil?lment|corporate|headquarters|offices?|parking|car wash|food court|tech cent(er|re)|optometr\w*)\b/;
+const PHARMACY_CHAIN_SITE_WORDS = /\b(distribution|fulfil?lment|bulk|corporate|headquarters|offices?|clinic|minuteclinic|parking|warehouse)\b/;
+
+// OpenStreetMap shop types that are themselves game, card or comic shops.
+const LOCAL_SHOP_TYPES = ["games", "video_games", "comics", "anime"];
+// Shop types kept only when the name says games, cards or comics ("hobby"
+// also covers model trains, dance supplies and stamp shops; "collector" is
+// where most sports-card and card shops are mapped).
+const GENERAL_SHOP_TYPES = ["toys", "books", "department_store", "supermarket", "variety_store", "chemist", "craft", "sports", "wholesale", "collector", "hobby"];
+const LOCAL_SHOP_WORDS = /\b(cards?|collectibles?|comics?|hobby|hobbies|hobbytown|games?|gaming|gamers?|tcg|ccg|pokemon)\b/;
+// Server-side prefilter for the same words (Overpass has no word boundaries;
+// the exact check above runs on every row that comes back).
+const LOCAL_SHOP_NAME_PREFILTER = "card|collect|comic|hobb|game|gaming|tcg|ccg|pokemon|pokémon";
+
+// Rows that are places, not shops: streets named "Walmart Way", bus stops,
+// parking, fuel stations, offices, shooting ranges named for targets.
+const NOT_A_SHOP_KEYS = ["highway", "railway", "public_transport", "route", "landuse", "leisure", "place", "boundary", "natural", "waterway", "aeroway", "power", "office", "man_made", "military", "tourism", "historic", "emergency", "healthcare", "club", "parking", "craft", "sport", "advertising", "disused:shop", "was:shop"];
+
+function shopTypes(tags = {}) {
+  return String(tags.shop || "").toLowerCase().split(";").map((value) => value.trim()).filter(Boolean);
+}
+
+// True when the element is a place where things are sold (or has nothing that
+// says otherwise, like a node tagged only with a chain's name and brand).
+function isShopElement(tags = {}) {
+  if (shopTypes(tags).some((type) => !["no", "vacant", "disused"].includes(type))) return true;
+  if (tags.amenity) return tags.amenity === "pharmacy";
+  return !NOT_A_SHOP_KEYS.some((key) => tags[key]);
+}
+
+function chainRuleFor(value = "") {
+  const text = normalizeSearch(value);
+  return text ? CHAIN_RULES.find((rule) => rule.pattern.test(text)) || null : null;
+}
+
+function isLocalCardShop(tags = {}) {
+  const types = shopTypes(tags);
+  if (types.some((type) => LOCAL_SHOP_TYPES.includes(type))) return true;
+  if (!types.some((type) => GENERAL_SHOP_TYPES.includes(type))) return false;
+  return LOCAL_SHOP_WORDS.test(normalizeSearch(`${tags.name || ""} ${tags.brand || ""}`));
+}
+
+// Which chain a tagged element is, "Local Game / Card Store", or "" when it is
+// neither (the row is then dropped). The brand tag wins over the name.
+function storeChainForTags(tags = {}) {
+  const name = tags.name || tags.brand || tags.operator || "";
+  const rule = chainRuleFor(tags.brand) || chainRuleFor(tags.operator) || chainRuleFor(name);
+  if (rule) {
+    const types = shopTypes(tags);
+    const nameText = normalizeSearch(name);
+    const fitsShop = types.length
+      ? types.some((type) => rule.shops.includes(type))
+      : !tags.amenity || (rule.pharmacy && tags.amenity === "pharmacy");
+    const department = rule.pharmacy ? PHARMACY_CHAIN_SITE_WORDS.test(nameText) : CHAIN_SUB_DEPARTMENT_WORDS.test(nameText);
+    // A brand or operator tag alone is not enough when the shop goes by another
+    // name: "Paper Source" (Barnes & Noble), "Community Pharmacy" (Walgreens),
+    // college bookstores, or a mistagged cinema shop. Known store formats stay.
+    const namedOtherwise = Boolean(tags.name) && !rule.pattern.test(nameText) && !rule.alsoNamed?.test(nameText);
+    if (fitsShop && !department && !namedOtherwise) return rule.chain;
+  }
+  return isLocalCardShop(tags) ? LOCAL_SHOP_CHAIN : "";
 }
 
 function storeAddress(tags = {}) {
@@ -885,7 +956,8 @@ function storeCity(tags = {}) {
 function osmStoreFromElement(element = {}, defaultState = "Virginia") {
   const tags = element.tags || {};
   const name = tags.name || tags.brand || tags.operator || "";
-  const chain = normalizeChainName(tags.brand || tags.operator || name);
+  // "" for anything that is not a shop or not a chain / local card shop; such rows are dropped.
+  const chain = isShopElement(tags) ? storeChainForTags(tags) : "";
   const lat = element.lat ?? element.center?.lat ?? "";
   const lon = element.lon ?? element.center?.lon ?? "";
   const store = {
@@ -940,13 +1012,45 @@ function osmStoreFromElement(element = {}, defaultState = "Virginia") {
   return { ...store, aliases, searchAliases: aliases, search_aliases: aliases };
 }
 
+// A kept row is one of the chains or a local game / card shop (osmStoreFromElement
+// has already decided which, from the element's tags).
 function isRelevantOsmStore(store = {}) {
-  const chainText = normalizeSearch(store.chain || store.retailer || "");
-  const nameText = normalizeSearch(`${store.name || ""} ${store.storeName || ""}`);
-  const categoryText = normalizeSearch((store.categories || []).join(" "));
-  const knownChain = STORE_CHAIN_PATTERNS.some((pattern) => chainText === normalizeSearch(pattern));
-  const localGameStore = /card|collectible|comic|hobby|game/.test(`${chainText} ${nameText} ${categoryText}`);
-  return knownChain || localGameStore;
+  const chain = String(store.chain || store.retailer || "");
+  return chain === LOCAL_SHOP_CHAIN || STORE_CHAIN_PATTERNS.includes(chain);
+}
+
+// One store mapped twice (a point and its building outline, or two points) is
+// one row: same chain, or same local shop name, within about 150 m. The row
+// with the fuller address wins; nothing is merged across chains.
+function dedupeNearbyStores(stores = [], meters = 150) {
+  const cell = meters / 111_000;
+  const buckets = new Map();
+  const kept = [];
+  const filled = (store) => ["address", "city", "zip", "phone"].filter((key) => store[key]).length;
+  const sorted = [...stores].sort((a, b) => filled(b) - filled(a) || String(a.id).localeCompare(String(b.id)));
+  for (const store of sorted) {
+    const lat = Number(store.latitude);
+    const lon = Number(store.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || (!lat && !lon)) { kept.push(store); continue; }
+    const key = store.chain === LOCAL_SHOP_CHAIN ? `${store.chain}|${normalizeSearch(store.name)}` : store.chain;
+    const gy = Math.floor(lat / cell);
+    const gx = Math.floor(lon / cell);
+    let duplicate = false;
+    for (let dy = -1; dy <= 1 && !duplicate; dy += 1) {
+      for (let dx = -1; dx <= 1 && !duplicate; dx += 1) {
+        for (const other of buckets.get(`${key}|${gy + dy}|${gx + dx}`) || []) {
+          const dLat = (lat - other.lat) * 111_000;
+          const dLon = (lon - other.lon) * 111_000 * Math.cos((lat * Math.PI) / 180);
+          if (Math.hypot(dLat, dLon) <= meters) { duplicate = true; break; }
+        }
+      }
+    }
+    if (duplicate) continue;
+    const bucketKey = `${key}|${gy}|${gx}`;
+    buckets.set(bucketKey, [...(buckets.get(bucketKey) || []), { lat, lon }]);
+    kept.push(store);
+  }
+  return kept;
 }
 
 // stateName limits seeds to one state; files without a state count as Virginia.
@@ -1017,22 +1121,59 @@ function mergeStores(seedStores = [], osmStores = []) {
   );
 }
 
-function overpassQuery(stateCode = "VA") {
-  const chainRegex = STORE_CHAIN_PATTERNS.map((chain) => chain.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+// Chain names as Overpass should match them: apostrophes may be curly or
+// missing ("Kohl’s", "Sams Club"). Loose on purpose; storeChainForTags decides.
+const OVERPASS_CHAIN_NAMES = "Target|Wal.?mart|Game ?Stop|Barnes|Best Buy|Costco|Sam.?s Club|BJ.?s|Walgreens|CVS|Dollar General|Family Dollar|Dollar Tree|Five Below|Dick.?s|Hobby Lobby|Michaels|Kohl.?s|Meijer";
+
+// Asks only for elements that can pass the filters above: anything named or
+// branded like a chain, every game / comic / hobby shop, and general shops
+// whose name or brand mentions games, cards or comics.
+// With a box ([south, west, north, east]) only that part of the state is asked for.
+function overpassQuery(stateCode = "VA", box = null) {
+  const general = GENERAL_SHOP_TYPES.join("|");
+  const where = box ? `(area.searchArea)(${box.join(",")})` : "(area.searchArea)";
   return `
-[out:json][timeout:180];
+[out:json][timeout:300];
 area["ISO3166-2"="US-${stateCode}"][admin_level=4]->.searchArea;
 (
-  nwr["name"~"${chainRegex}",i](area.searchArea);
-  nwr["brand"~"${chainRegex}",i](area.searchArea);
-  nwr["shop"~"games|toys|books|department_store|supermarket|variety_store|chemist|craft|sports|wholesale",i](area.searchArea);
+  nwr["name"~"${OVERPASS_CHAIN_NAMES}",i]${where};
+  nwr["brand"~"${OVERPASS_CHAIN_NAMES}",i]${where};
+  nwr["shop"]["operator"~"${OVERPASS_CHAIN_NAMES}",i]${where};
+  nwr["shop"~"${LOCAL_SHOP_TYPES.join("|")}",i]${where};
+  nwr["shop"~"${general}",i]["name"~"${LOCAL_SHOP_NAME_PREFILTER}",i]${where};
+  nwr["shop"~"${general}",i]["brand"~"${LOCAL_SHOP_NAME_PREFILTER}",i]${where};
 );
 out center tags;
 `;
 }
 
-async function syncStateStores(stateName = "Virginia", { timeoutMs = FETCH_TIMEOUT_MS, fetcher = fetchJson } = {}) {
+// A big state's query can run past Overpass's 300 s limit (Texas and Florida did,
+// Nov 28 2026), so it can be asked for in parts: a grid over the state's rough box,
+// padded 2 degrees so nothing at the edge is missed. The state area still decides
+// what is in the state; a store on a line between two parts comes back twice and
+// is kept once.
+function stateQueryBoxes(bounds, parts = 1) {
+  if (!Array.isArray(bounds) || parts <= 1) return [null];
+  const [south, west, north, east] = [bounds[0] - 2, bounds[1] - 2, bounds[2] + 2, bounds[3] + 2];
+  const columns = Math.ceil(Math.sqrt(parts));
+  const rows = Math.ceil(parts / columns);
+  const boxes = [];
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      boxes.push([
+        south + ((north - south) * row) / rows,
+        west + ((east - west) * column) / columns,
+        south + ((north - south) * (row + 1)) / rows,
+        west + ((east - west) * (column + 1)) / columns,
+      ].map((value) => Number(value.toFixed(4))));
+    }
+  }
+  return boxes;
+}
+
+async function syncStateStores(stateName = "Virginia", { timeoutMs = FETCH_TIMEOUT_MS, fetcher = fetchJson, parts = 1 } = {}) {
   const { getStoreDirectoryState } = await import("../src/data/storeStates.js");
+  const { US_STATE_BOUNDS } = await import("../src/data/usStates.js");
   const state = getStoreDirectoryState(stateName);
   if (!state) throw new Error("Choose a valid US state or DC before importing stores.");
   stateName = state.name;
@@ -1042,18 +1183,24 @@ async function syncStateStores(stateName = "Virginia", { timeoutMs = FETCH_TIMEO
     return { stores: mergeStores(seedStores, []), importedFromOverpass: 0, overpassError: "" };
   }
   try {
-    const body = new URLSearchParams({ data: overpassQuery(stateCode) });
-    const payload = await fetcher("https://overpass-api.de/api/interpreter", {
-      method: "POST",
-      body,
-      signal: AbortSignal.timeout(timeoutMs),
-      headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-    }, 2);
-    if (!Array.isArray(payload?.elements) || payload.remark) throw new Error("The store directory response was incomplete. Cached stores were kept.");
-    const osmStores = payload.elements
+    const boxes = stateQueryBoxes(US_STATE_BOUNDS[stateCode], parts);
+    const elements = new Map();
+    for (const [index, box] of boxes.entries()) {
+      const body = new URLSearchParams({ data: overpassQuery(stateCode, box) });
+      const payload = await fetcher(process.env.OVERPASS_URL || "https://overpass-api.de/api/interpreter", {
+        method: "POST",
+        body,
+        signal: AbortSignal.timeout(timeoutMs),
+        headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+      }, 2, { part: index + 1, parts: boxes.length });
+      if (!Array.isArray(payload?.elements) || payload.remark) throw new Error("The store directory response was incomplete. Cached stores were kept.");
+      for (const element of payload.elements) elements.set(`${element.type}/${element.id}`, element);
+    }
+    const matchedStores = [...elements.values()]
       .map((element) => osmStoreFromElement(element, stateName))
       .filter((store) => store.name && store.chain && (store.latitude || store.longitude || store.address))
       .filter(isRelevantOsmStore);
+    const osmStores = dedupeNearbyStores(matchedStores);
     if (!osmStores.length) throw new Error("The store directory returned no usable locations. Cached stores were kept.");
     return { stores: mergeStores(seedStores, osmStores), importedFromOverpass: osmStores.length, overpassError: "" };
   } catch (error) {
@@ -1335,6 +1482,10 @@ module.exports = {
   osmStoreFromElement,
   isRelevantOsmStore,
   overpassQuery,
+  stateQueryBoxes,
+  storeChainForTags,
+  dedupeNearbyStores,
+  LOCAL_SHOP_CHAIN,
   readExistingStoreSeeds,
   syncStateStores,
 };

@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, mkdtemp, writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { test } from "node:test";
 import vm from "node:vm";
 import { parse } from "espree";
 import { build } from "esbuild";
 import { US_STATES } from "../src/data/usStates.js";
-import { STORE_DIRECTORY_STATES, detectStoreStateFromText, normalizeStoreStateCode, storeStateFromZip, storeRegionsForState } from "../src/data/storeStates.js";
+import { STORE_DIRECTORY_STATES, detectStoreStateFromText, normalizeStoreStateCode, storeStateFromZip, storeRegionsForState, storeStatesNear } from "../src/data/storeStates.js";
 import { normalizeImportedStore, dedupeStoresByChainAddress } from "../src/utils/storeImportUtils.js";
 import { normalizeStoreAreaFields, matchesRegionalAreaFilters } from "../src/utils/regionalBrowsingUtils.js";
 import { isOpenAccessState } from "../src/utils/onboardingGuidance.js";
@@ -96,17 +100,56 @@ test("nationwide manual location survives the deployed notes format and account-
   }
 });
 
-test("states without bundled stores load empty without fetching an undefined URL or Virginia fallback", async () => {
+test("a chosen Restocks area loads the states around it, and only those", () => {
+  assert.deepEqual(storeStatesNear(30.27, -97.74, 25), ["TX"]);
+  assert.deepEqual([...storeStatesNear(38.9, -77.03, 25)].sort(), ["DC", "MD", "VA"]);
+  assert.deepEqual(storeStatesNear(36.16, -86.78, 5), ["TN"]);
+  assert.deepEqual(storeStatesNear(21.3, -157.85, 100), ["HI"]);
+  assert.deepEqual(storeStatesNear(61.2, -149.9, 50), ["AK"]);
+  assert.ok(storeStatesNear(40.71, -74.0, 100).length <= 6);
+  assert.deepEqual(storeStatesNear(Number.NaN, -77, 25), []);
+  const app = readFileSync("src/App.jsx", "utf8");
+  assert.match(app, /const storeSeedStates = \[\.\.\.new Set\(\[storeDirectoryState, \.\.\.restockAreaStates\]\)\];/);
+  assert.doesNotMatch(app, /activeTab === "adminReview" \? STORE_DIRECTORY_STATE_CODES/, "admin review must not load all 51 directories at once");
+  assert.match(readFileSync("src/pages/Scout.jsx", "utf8"), /storeStatesNear\(area\.lat, area\.lng, nearbyPreference\.radius\)/);
+});
+
+test("every state and DC loads its own bundled stores on demand, one state file at a time", async () => {
+  const folder = await mkdtemp(resolve(tmpdir(), "code3-store-directory-"));
   const result = await build({ entryPoints: ["src/data/storeDirectory.js"], bundle: true, platform: "node", format: "esm", write: false, outdir: "out", logLevel: "silent" });
-  const code = result.outputFiles.find(file => file.path.endsWith(".js")).text;
-  const module = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
+  const bundle = resolve(folder, "storeDirectory.mjs");
+  await writeFile(bundle, result.outputFiles.find(file => file.path.endsWith(".js")).text);
+  const module = await import(pathToFileURL(bundle).href);
   const originalFetch = globalThis.fetch;
-  let fetched = 0;
-  globalThis.fetch = () => { fetched++; throw new Error("Unexpected fetch"); };
+  const fetchedFiles = [];
+  globalThis.fetch = async (url) => {
+    const name = new URL(String(url)).pathname.split("/").pop();
+    fetchedFiles.push(name);
+    const rows = JSON.parse(await readFile(`src/data/generated/${name}`, "utf8"));
+    return { ok: true, status: 200, json: async () => rows };
+  };
   try {
-    for (const state of US_STATES.filter(s => !["VA", "MD", "NC", "DC"].includes(s.code))) assert.deepEqual(await module.loadStoreDirectory(state.code), []);
+    for (const state of STORE_DIRECTORY_STATES.filter(s => s.code !== "VA")) {
+      const before = fetchedFiles.length;
+      const stores = await module.loadStoreDirectory(state.code);
+      assert.deepEqual(fetchedFiles.slice(before), [state.file], `${state.code} fetches only its own file`);
+      assert.ok(stores.length > 0, `${state.code} has stores`);
+      const coverage = module.storeDirectoryCoverage(state.code);
+      assert.equal(coverage.bundled, true, state.code);
+      assert.ok(coverage.cachedStoreCount >= stores.length, `${state.code} coverage counts every row`);
+      for (const store of stores) {
+        assert.equal(store.stateCode, state.code, `${state.code}: ${store.name} is filed in its own state`);
+        assert.ok(store.name && store.chain, `${state.code}: ${store.id} has a name and chain`);
+        assert.equal(store.sourceConfidence, "directory_match", `${state.code}: ${store.name} is a directory match, not unverified`);
+      }
+      assert.ok(stores.some(store => store.chain !== "Local Game Stores"), `${state.code} has chain stores`);
+    }
+    // Loaded once per state; a second visit reuses it.
+    const count = fetchedFiles.length;
+    await module.loadStoreDirectory("TX");
+    assert.equal(fetchedFiles.length, count);
     assert.deepEqual(await module.loadStoreDirectory("invalid"), []);
-    assert.equal(fetched, 0);
+    assert.equal(fetchedFiles.length, count);
   } finally { globalThis.fetch = originalFetch; }
 });
 

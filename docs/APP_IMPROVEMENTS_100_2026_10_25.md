@@ -949,3 +949,25 @@ and are in `docs/MUST_WEEK1_PC_CHECKLIST.md`.
 - Tasks board: t006/t009/t010/t011/t013/t014/t088/t090/t092/t105/t106/t107 done;
   t008 doing (Firebase setup), t087 done on `main`; t115/t116 added.
 - `test:should-batch2` is 25 tests on the merged tree.
+
+### November 29: store directory in every state
+
+- **Every state and DC now has stores in Find.** 47 new state files in
+  `src/data/generated/` (56,538 stores across all 51), built from OpenStreetMap
+  with `scripts/import-state-stores.cjs`. Each state's file loads only when the
+  map or a search reaches that state. The build ships them as 51 separate files
+  (Texas is the biggest at 982 KB), so they don't count toward the chunk budget;
+  the largest chunk is App at 1,921 KB of 2,304 KB.
+- **Fewer wrong chain labels.** A brand or operator tag counts only when the
+  shop's name names the chain or one of its known store formats (Neighborhood
+  Market, SuperTarget, DG Market, Longs Drugs, Duane Reade). Paper Source,
+  college bookstores, "Community Pharmacy" and cinema shops no longer show up
+  as Barnes & Noble, Walgreens or Best Buy.
+- **Importer options.** `--missing`, `--cache=DIR` (keep the raw answers and
+  rebuild with `--offline`), `--parts=N` (ask in pieces), and `OVERPASS_URL`
+  for another Overpass server. The main server (overpass-api.de) stopped
+  answering from this PC on Nov 28; the last 20 states came from VK's public
+  copy (maps.mail.ru) on Nov 29, with the owner's OK. Same OpenStreetMap data.
+- `storeDirectoryCoverage.json` and the Nationwide release checks now cover
+  all 51; `prepare-store-directory.mjs --check --every-state` passes.
+- Follow-up: about a third of rows have no city (OpenStreetMap leaves it out).

@@ -1,4 +1,4 @@
-import { US_STATES, ZIP_STATE_EXCEPTIONS } from "./usStates.js";
+import { US_STATES, US_STATE_BOUNDS, ZIP_STATE_EXCEPTIONS } from "./usStates.js";
 
 // Store directory states and their regions. This is the single source for
 // which states have a Restocks store directory and how stores are grouped
@@ -178,9 +178,9 @@ const CURATED_DIRECTORY_STATES = [
   },
 ];
 
-// Nationwide reporting does not imply a preloaded store directory in every
-// state. Keep existing regions and supply honest state-wide empty areas for
-// the remaining states; reviewed community stores can populate them later.
+// Every state and DC has a store directory file (scripts/import-state-stores.cjs).
+// The four curated states above also have regions; every other state is one
+// state-wide area until regions are written for it.
 export const STORE_DIRECTORY_STATES = US_STATES.map((state) => ({
   ...state,
   file: `${state.name[0].toLowerCase()}${state.name.slice(1).replace(/\s/g, "")}Stores.json`,
@@ -307,6 +307,27 @@ export function storeStateFromZip(zip = "") {
   const prefix = Number(match[1].slice(0, 3));
   const state = STORE_DIRECTORY_STATES.find((entry) => entry.zipPrefixes.some(([low, high]) => prefix >= low && prefix <= high));
   return state?.code || "";
+}
+
+// States whose store lists a chosen area needs: every state whose rough box
+// comes within the area's radius (plus 10 miles, the boxes are drawn from
+// town centres), nearest first, at most `limit`. A Virginia user who picks
+// Austin, TX gets Texas; one who picks Washington, DC gets DC, MD and VA.
+export function storeStatesNear(lat, lon, miles = 25, limit = 6) {
+  const point = storeCoords({ latitude: lat, longitude: lon });
+  if (!point) return [];
+  const reach = (Number(miles) || 25) * 1.609 + 16;
+  return STORE_DIRECTORY_STATES
+    .map((state) => {
+      const box = US_STATE_BOUNDS[state.code];
+      if (!box) return null;
+      const nearest = [Math.min(Math.max(point[0], box[0]), box[2]), Math.min(Math.max(point[1], box[1]), box[3])];
+      return { code: state.code, km: distanceKm(point, nearest) };
+    })
+    .filter((entry) => entry && entry.km <= reach)
+    .sort((a, b) => a.km - b.km || a.code.localeCompare(b.code))
+    .slice(0, limit)
+    .map((entry) => entry.code);
 }
 
 export function storeStateFromCoords(lat, lon) {
