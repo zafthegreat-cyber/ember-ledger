@@ -101,12 +101,6 @@ async function main() {
       assert.equal(await page.locator("#fixture > *").count(), 0);
       assert.deepEqual(errors, []);
     });
-    await check("Mobile preview entry still mounts its original complete screen set", async () => {
-      await page.goto(new URL("/screen-set.html", base).href);
-      await page.locator(".ets-screen-set").waitFor();
-      assert.ok((await page.locator("body").innerText()).includes("Code 3 TCG"));
-      assert.deepEqual(errors, []);
-    });
     await context.close();
   } finally { await browser.close(); }
   fs.writeFileSync(path.join(output, "search-lifecycle-results.json"), JSON.stringify({ count: results.length, results, boundary: "Actual React components in StrictMode with a controlled asynchronous catalog module; all external requests and writes blocked." }, null, 2));

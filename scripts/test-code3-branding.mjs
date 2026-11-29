@@ -170,14 +170,10 @@ assert.equal(BRAND_ASSETS.linkBioHeader, BRAND_CONFIG.bannerReference);
 assert.match(read("src/components/operations/OperationsUI.jsx"), /<BrandIdentity variant="wordmark" onDark\s*\/>/);
 assert.match(read("src/components/brand/BrandIdentity.jsx"), /src=\{onDark \? BRAND_CONFIG\.wordmarkOnDarkDisplayReference : BRAND_CONFIG\.wordmarkDisplayReference\}/);
 assert.match(read("src/components/AppLoadFallback.jsx"), /<img src=\{BRAND_CONFIG\.logoDisplayReference\}/);
-assert.match(read("src/mobileScreenSetApp.jsx"), /<img src=\{BRAND_CONFIG\.logoDisplayReference\} alt=\{BRAND_CONFIG\.accessibleLogoText\}/);
 
 const runtimeBrandSources = [
   "src/config/brand.js",
   "src/brand/code3TcgBrand.js",
-  "src/mobileScreenSet.jsx",
-  "src/mobileScreenSetApp.jsx",
-  "screen-set.html",
   "index.html",
   "public/manifest.webmanifest",
   "public/offline.html",
@@ -186,7 +182,6 @@ const runtimeBrandSources = [
 
 assert.ok(!runtimeBrandSources.includes("Private Business Hub"), "Temporary development branding must not remain");
 assert.ok(!runtimeBrandSources.includes("Ember & Tide"), "Retired visible branding must not remain in runtime brand surfaces");
-assert.match(read("src/mobileScreenSetApp.jsx"), /BRAND_CONFIG\.applicationDisplayName/);
 assert.match(read("src/brand/code3TcgBrand.js"), /name:\s*BRAND_CONFIG\.applicationDisplayName/);
 assert.match(read("public/manifest.webmanifest"), /"name": "__BRAND_PWA_NAME__"/);
 assert.match(read("public/manifest.webmanifest"), /"short_name": "__BRAND_PWA_SHORT_NAME__"/);
@@ -197,7 +192,7 @@ assert.match(read("public/sw.js"), /ember-tide-pwa-v5/, "The icon release must i
 assert.match(read("public/sw.js"), /key\.startsWith\("ember-tide-"\)/, "Old application caches must remain eligible for cleanup");
 
 if (process.env.CODE3_VERIFY_DIST === "1") {
-  for (const path of ["dist/index.html", "dist/screen-set.html", "dist/manifest.webmanifest", "dist/offline.html", "dist/sw.js"]) {
+  for (const path of ["dist/index.html", "dist/manifest.webmanifest", "dist/offline.html", "dist/sw.js"]) {
     assert.ok(existsSync(resolve(root, path)), `${path} must exist after the production build`);
   }
   const manifest = JSON.parse(read("dist/manifest.webmanifest"));
@@ -220,7 +215,6 @@ if (process.env.CODE3_VERIFY_DIST === "1") {
   assert.ok(read("dist/index.html").includes(`rel="icon" href="${BRAND_CONFIG.faviconReference}" type="image/png" sizes="32x32"`));
   assert.ok(!read("dist/manifest.webmanifest").includes("__BRAND_"), "Install metadata must be resolved");
   assert.match(read("dist/index.html"), /<title>Code 3 TCG<\/title>/);
-  assert.match(read("dist/screen-set.html"), /<title>Code 3 TCG Mobile Screen Set<\/title>/);
   assert.match(read("dist/offline.html"), /<title>Code 3 TCG — Offline<\/title>/);
   assert.match(read("dist/offline.html"), /alt="Code 3 TCG"/);
   assert.ok(read("dist/sw.js").includes(JSON.stringify(BRAND_CONFIG.logoDisplayReference)));
