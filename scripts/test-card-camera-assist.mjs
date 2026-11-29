@@ -283,3 +283,53 @@ test("the same card looks the same whether it is held straight or at a slant", a
   assert.ok(thumbDifference(straight, turnedBack) < 8, `held at -7 degrees and moved: ${thumbDifference(straight, turnedBack).toFixed(1)}`);
   assert.ok(thumbDifference(straight, other) > 20, `a different card: ${thumbDifference(straight, other).toFixed(1)}`);
 });
+
+// A wide photo (as a phone takes it) of one card lying on a table, turned sideways and slanted.
+function photoScene({ width = 160, height = 120, degrees = 0, cx = 0.5, cy = 0.5, long = 0.62, sideways = true, table = 40, border = 215, stripes = 0, grain = 6, seed = 11 } = {}) {
+  const gray = new Uint8Array(width * height);
+  let state = seed;
+  const random = () => { state = (state * 1664525 + 1013904223) >>> 0; return state / 4294967296; };
+  const angle = (degrees * Math.PI) / 180, cos = Math.cos(angle), sin = Math.sin(angle);
+  const longSide = long * width, shortSide = longSide * (63 / 88);
+  const [cardWidth, cardHeight] = sideways ? [longSide, shortSide] : [shortSide, longSide];
+  const rim = Math.min(cardWidth, cardHeight) * 0.045;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const dx = x + 0.5 - cx * width, dy = y + 0.5 - cy * height;
+      const u = dx * cos + dy * sin, v = -dx * sin + dy * cos;
+      let value = table + (stripes && y % 7 < 2 ? -stripes : 0);
+      if (Math.abs(u) <= cardWidth / 2 && Math.abs(v) <= cardHeight / 2) {
+        const inRim = Math.abs(u) > cardWidth / 2 - rim || Math.abs(v) > cardHeight / 2 - rim;
+        value = inRim ? border : ((Math.floor((u + 500) / 5) + Math.floor((v + 500) / 5)) % 2 ? 120 : 190);
+      }
+      gray[y * width + x] = Math.max(0, Math.min(255, value + (random() - 0.5) * grain));
+    }
+  }
+  return gray;
+}
+
+test("a photo of a card lying sideways at a wide slant: found when wider slants are allowed (Nov 28 2026)", async () => {
+  const { findCardInView } = await import("../src/utils/cardCameraAssist.mjs");
+  // Owner's photos: one card on a mat, the phone held sideways, the card turned 2 to 21 degrees.
+  for (const degrees of [-17, -9, 0, 6, 14, 19]) {
+    const found = findCardInView(photoScene({ degrees }), 160, 120, { maxTilt: 20 });
+    assert.ok(found, `found at ${degrees} degrees`);
+    assert.equal(found.sideways, true, `sideways at ${degrees} degrees`);
+    assert.ok(Math.abs(found.tilt - degrees) <= 1, `slant ${found.tilt} for a card at ${degrees} degrees`);
+    assert.ok(Math.abs(found.x + found.w / 2 - 0.5) < 0.03 && Math.abs(found.y + found.h / 2 - 0.5) < 0.03, `centred at ${degrees} degrees`);
+    assert.ok(Math.abs(found.w * 160 - 0.62 * 160) < 0.06 * 160, `the card's own length at ${degrees} degrees (${(found.w * 160).toFixed(0)} px)`);
+  }
+  // Upright in a tall photo, and off centre.
+  const upright = findCardInView(photoScene({ width: 120, height: 160, sideways: false, long: 0.75, degrees: -13, cx: 0.45, cy: 0.55 }), 120, 160, { maxTilt: 20 });
+  assert.ok(upright && !upright.sideways && Math.abs(upright.tilt + 13) <= 1, "an upright card at -13 degrees in a tall photo");
+  // The camera's own limit is unchanged: at 10 degrees a card turned 17 is not taken as straight.
+  const narrow = findCardInView(photoScene({ degrees: 17 }), 160, 120);
+  assert.ok(!narrow || Math.abs(narrow.tilt - 17) <= 1 || narrow.tilt === 10 || narrow.tilt === -10, "no false straight card at the camera's limit");
+});
+
+test("what is not a card is not found in a wide photo either", async () => {
+  const { findCardInView } = await import("../src/utils/cardCameraAssist.mjs");
+  assert.equal(findCardInView(photoScene({ long: 0, grain: 8 }), 160, 120, { maxTilt: 20 }), null, "an empty dark table");
+  assert.equal(findCardInView(photoScene({ long: 0, table: 220, grain: 8 }), 160, 120, { maxTilt: 20 }), null, "an empty pale table");
+  assert.equal(findCardInView(photoScene({ long: 0, table: 130, stripes: 28, grain: 4 }), 160, 120, { maxTilt: 20 }), null, "a striped table");
+});
