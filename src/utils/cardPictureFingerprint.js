@@ -1,6 +1,7 @@
-// Browser-only: decodes a card photo on this device and returns its fingerprint.
-// The photo itself never leaves this function.
-import { fingerprintCardGray } from "./cardPictureMemory.mjs";
+// Browser-only: decodes a card photo on this device and returns its picture print
+// (cardPicturePrint.mjs) as "print|turned print", so a card shown upside down still
+// matches. The photo itself never leaves this function.
+import { cardPicturePrint } from "./cardPicturePrint.mjs";
 
 const SAMPLE_WIDTH = 240;
 
@@ -22,8 +23,8 @@ export async function fingerprintCardFile(file) {
         image.src = url;
       });
     }
-    let width = source.width;
-    let height = source.height;
+    const width = source.width;
+    const height = source.height;
     if (!width || !height) return "";
     // Cards are portrait; turn a landscape photo upright before sampling.
     const rotate = width > height * 1.15;
@@ -41,13 +42,9 @@ export async function fingerprintCardFile(file) {
       context.drawImage(source, 0, 0, outW, outH);
     }
     const { data } = context.getImageData(0, 0, outW, outH);
-    const gray = new Uint8Array(outW * outH);
-    for (let index = 0, pixel = 0; index < gray.length; index += 1, pixel += 4) {
-      gray[index] = Math.round(data[pixel] * 0.299 + data[pixel + 1] * 0.587 + data[pixel + 2] * 0.114);
-    }
-    width = outW;
-    height = outH;
-    return fingerprintCardGray(gray, width, height);
+    const upright = cardPicturePrint(data, outW, outH);
+    const turned = cardPicturePrint(data, outW, outH, { turned: true });
+    return upright ? [upright, turned].filter(Boolean).join("|") : "";
   } catch {
     return "";
   } finally {

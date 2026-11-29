@@ -667,6 +667,31 @@ try {
   ok(requested.includes("https://tcgcsv.com/tcgplayer/1/groups"), "a game turned on is read by the next run");
   equal([(await master(594000)).game, (await item(594000)).category], ["magic", "Magic: The Gathering"], "and its cards are filed under it");
   equal(await counts().then((c) => [c.light, c.all_languages]), [afterGames.light, afterGames.all_languages], "the older views still show Pokémon only");
+
+  // ---- Search indexes (20261129050000_catalog_search_indexes.sql): the ten fields the app's name search looks in
+  // each have an index written as the views write them, so a search never reads the whole items table. ----
+  await db.query("create extension if not exists pg_trgm with schema extensions");
+  const searchIndexes = await readFile(new URL("../supabase/migrations/20261129050000_catalog_search_indexes.sql", import.meta.url), "utf8");
+  const indexesBefore = await counts();
+  await db.query(searchIndexes);
+  await db.query(searchIndexes);
+  equal(await counts(), indexesBefore, "the search indexes change no row, and running them again changes nothing");
+  await db.query("analyze public.master_catalog_items");
+  const searchFields = ["name", "product_name", "set_name", "series", "expansion", "product_line", "product_type", "catalog_item_type", "set_code", "card_number"];
+  const scansOfItems = (node, found = []) => {
+    if (node["Relation Name"] === "master_catalog_items") found.push(node["Node Type"]);
+    for (const child of node.Plans || []) scansOfItems(child, found);
+    return found;
+  };
+  for (const view of ["catalog_search_all_languages", "catalog_search_all_games"]) {
+    await db.query("begin");
+    await db.query("set local enable_seqscan = off");
+    const plan = (await one(`explain (format json) select id from public.${view} where ${searchFields.map((field) => `${field} ilike '%pikachu%'`).join(" or ")}
+      order by last_verified_at desc nulls last, name asc nulls last limit 30`))["QUERY PLAN"][0].Plan;
+    await db.query("rollback");
+    const scans = scansOfItems(plan);
+    ok(scans.length > 0 && !scans.includes("Seq Scan") && JSON.stringify(plan).includes("BitmapOr"), `a name search of ${view} looks the ten fields up in indexes (${scans.join(", ")})`);
+  }
   console.log(`catalog new sets: ${checks} checks passed`);
 } finally {
   await db.end().catch(() => {});

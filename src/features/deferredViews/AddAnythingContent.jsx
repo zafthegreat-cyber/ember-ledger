@@ -46,6 +46,7 @@ export default function AddAnythingContent({ scope }) {
     createQuickAddCardScanRow,
     appendQuickAddCardScanRows,
     rematchCardScanRows,
+    cardScanOtherChecks = false,
     undoQuickAddCardScan,
     saveAllCardScanRows,
     cardScanSaving,
@@ -542,7 +543,7 @@ export default function AddAnythingContent({ scope }) {
               {onRefreshApp ? <button type="button" className="secondary-button" onClick={() => onRefreshApp()}>Refresh</button> : null}
             </div>
           ) : null}
-          {appendQuickAddCardScanRows && !scanLookupStale ? <MultiCardScanner onRows={appendQuickAddCardScanRows} autoStart={!rows.length} rows={rows} onUndo={undoQuickAddCardScan} onPick={pickCardScanChoice} money={money} /> : null}
+          {appendQuickAddCardScanRows && !scanLookupStale ? <MultiCardScanner onRows={appendQuickAddCardScanRows} autoStart={!rows.length} rows={rows} onUndo={undoQuickAddCardScan} onPick={pickCardScanChoice} money={money} otherChecks={cardScanOtherChecks} /> : null}
           {cardScanSetProgress?.length ? (
             <section className="card-scan-set-progress" aria-label="Set progress">
               {cardScanSetProgress.map((set) => (
@@ -586,11 +587,13 @@ export default function AddAnythingContent({ scope }) {
                   </div>
                 </div>
                 {row.matchedFor === `${row.cardName}|${row.cardNumber}` && row.matchState === "matched" ? (
-                  <p className="quick-add-card-scan-match">Matched: {row.matchedLabel}{row.matchedValue ? ` · ${money(row.matchedValue)}` : ""}{(() => { const rule = cardLanguagePriceRule(row.language); return rule.source === "none" || (rule.source === "english" && row.matchedValue) ? ` · ${rule.note}` : ""; })()}{row.matchedBy === "clues" ? " · The number was hard to read, so check this is your card" : row.matchedBy === "numberOnly" ? " · The name was hard to read, so check this is your card" : ""}{row.matchedOthers ? ` · ${row.matchedOthers} other printing${row.matchedOthers === 1 ? "" : "s"}: tap Change to pick another` : ""}</p>
+                  <p className="quick-add-card-scan-match">Matched: {row.matchedLabel}{row.matchedValue ? ` · ${money(row.matchedValue)}` : ""}{(() => { const rule = cardLanguagePriceRule(row.language); return rule.source === "none" || (rule.source === "english" && row.matchedValue) ? ` · ${rule.note}` : ""; })()}{row.matchedBy === "clues" ? " · The number was hard to read, so check this is your card" : row.matchedBy === "numberOnly" ? " · The name was hard to read, so check this is your card" : row.matchedBy === "signals" && row.matchedAgreed ? ` · Checked by ${row.matchedAgreed}` : ""}{row.matchedOthers ? ` · ${row.matchedOthers} other printing${row.matchedOthers === 1 ? "" : "s"}: tap Change to pick another` : ""}</p>
                 ) : row.matchedFor === `${row.cardName}|${row.cardNumber}` && row.matchState === "review" ? (
                   Array.isArray(row.matchedChoices) && row.matchedChoices.some((choice) => choice?.product) ? (
                     <div className="quick-add-card-scan-choices">
-                      <p className="quick-add-card-scan-match quick-add-card-scan-match--review">{row.matchedChoicesBy === "either"
+                      <p className="quick-add-card-scan-match quick-add-card-scan-match--review">{row.matchedChoicesBy === "signals"
+                        ? (row.matchedChoices.length === 1 ? "Checked another way. Is this your card?" : "The checks don't agree on this card. Which one is it?")
+                        : row.matchedChoicesBy === "either"
                         ? "This card was hard to read. Which one is your card?"
                         : row.matchedChoicesBy === "number"
                         ? (row.matchedChoices.length === 1 ? "The name was hard to read. Is this your card?" : "The name was hard to read. Which one is your card?")
@@ -598,7 +601,7 @@ export default function AddAnythingContent({ scope }) {
                       {row.matchedChoices.filter((choice) => choice?.product).map((choice) => (
                         <button type="button" className="secondary-button" key={String(choice.product.id)} onClick={() => pickCardScanChoice(row, choice)}>
                           {/* Nov 27 2026: the name is the part the person needs when the name was hard to read. */}
-                          {(row.matchedChoicesBy === "number" || row.matchedChoicesBy === "either") && choice.name ? `${choice.name} · ` : ""}{choice.short}{choice.value ? ` · ${money(choice.value)}` : ""}
+                          {(row.matchedChoicesBy === "number" || row.matchedChoicesBy === "either" || row.matchedChoicesBy === "signals") && choice.name ? `${choice.name} · ` : ""}{choice.short}{choice.value ? ` · ${money(choice.value)}` : ""}
                         </button>
                       ))}
                     </div>

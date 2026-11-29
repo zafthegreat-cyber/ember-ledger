@@ -7,6 +7,8 @@ import "./multi-card-scanner.css";
 
 const CardCameraFrame = lazy(() => import("./CardCameraFrame.jsx"));
 const loadReader = () => import("../utils/cardPhotoReader.mjs");
+// Nov 29 2026: each picture's print for the picture memory (made on the device; no photo kept).
+const printPicture = (file) => import("../utils/cardPictureFingerprint.js").then((module) => module.fingerprintCardFile(file)).catch(() => "");
 
 // Multi-card scanning (Nov 17 2026). Two ways to fill the card rows below it:
 // - Keep scanning: the card-frame camera stays open; every card scanned
@@ -24,12 +26,17 @@ const loadReader = () => import("../utils/cardPhotoReader.mjs");
 // Nov 27 2026: when the list offers one card for the last scan ("Is this your card?"),
 // the question and a Yes button show here too, so nobody has to scroll down mid-scan.
 // onPick(row, choice) files that card, the same as tapping it in the list.
+// Nov 29 2026 (owner: "relying on one is a good way to fail"): every row also carries the
+// picture's print (scanPictureHash) and the picture itself (scanPhoto, kept in memory only,
+// never saved), so the list can check the card against the user's earlier scans and, for a
+// card the reader could not settle, ask the AI. otherChecks: those checks are on, so a card
+// whose text could not be read at all is still handed over (unread) instead of dropped.
 function buzz(pattern) {
   try { navigator.vibrate?.(pattern); } catch { /* Optional feedback. */ }
 }
 const scanKey = (name, number) => `${String(name || "").trim().toLowerCase()}|${String(number || "").trim().toLowerCase()}`;
 
-export default function MultiCardScanner({ onRows, autoStart = false, rows = [], onUndo, onPick, money }) {
+export default function MultiCardScanner({ onRows, autoStart = false, rows = [], onUndo, onPick, money, otherChecks = false }) {
   const id = useId();
   const [mode, setMode] = useState(autoStart ? "camera" : "");
   const [layout, setLayout] = useState("3x3");
@@ -48,7 +55,8 @@ export default function MultiCardScanner({ onRows, autoStart = false, rows = [],
   const aliveRef = useRef(true);
   const onRowsRef = useRef(onRows);
   const rowsRef = useRef(rows);
-  useEffect(() => { onRowsRef.current = onRows; rowsRef.current = rows; });
+  const otherChecksRef = useRef(otherChecks);
+  useEffect(() => { onRowsRef.current = onRows; rowsRef.current = rows; otherChecksRef.current = otherChecks; });
   useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false; queueRef.current = []; }; }, []);
   // Load the reader while the first card is being lined up, so the first read is not the slow one.
   useEffect(() => { if (mode === "camera") loadReader().then((module) => module.warmCardReader?.()).catch(() => {}); }, [mode]);
@@ -90,12 +98,15 @@ export default function MultiCardScanner({ onRows, autoStart = false, rows = [],
       const { readCardPhoto } = await loadReader();
       while (queueRef.current.length && aliveRef.current) {
         const job = queueRef.current.shift();
+        const printing = printPicture(job.file);
         let read = null;
         try { read = await readCardPhoto(job.file, { framed: true }); } catch { read = null; }
+        const scanPictureHash = await printing;
         if (!aliveRef.current) return;
         setPending(queueRef.current.length);
+        const seen = { scanned: true, scanPhoto: job.file, ...(scanPictureHash ? { scanPictureHash } : {}) };
         if (read?.certainty && read.certainty !== "none") {
-          const row = rowFrom(read, { scanned: true });
+          const row = rowFrom(read, seen);
           const key = scanKey(row.cardName, row.cardNumber);
           // The picture followed only a small change in view and reads as the card
           // just added: it is that card again (the hand drifted), not another copy.
@@ -114,6 +125,13 @@ export default function MultiCardScanner({ onRows, autoStart = false, rows = [],
           // cannot be read does not loop.
           const canRetry = job.seq === seqRef.current && !job.isRetry;
           if (canRetry) { retryNextRef.current = true; setRetryKey((value) => value + 1); }
+          // Nov 29 2026: after the second try, the card goes to the list for the other checks.
+          if (job.isRetry && otherChecksRef.current) {
+            onRowsRef.current?.([{ ...seen, unread: true, cardName: "", cardNumber: "", scanNote: "Text not read: checking it another way" }]);
+            lastKeyRef.current = "";
+            setStatus("Couldn't read that card's text. Checking it another way: it's in the list below.");
+            continue;
+          }
           setStatus(canRetry
             ? "Couldn't read that one. Hold it still, a little closer: trying once more."
             : "Still couldn't read that card. Try brighter light, or add it by hand below.");
@@ -170,9 +188,14 @@ export default function MultiCardScanner({ onRows, autoStart = false, rows = [],
         const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
         canvas.width = 0;
         if (!blob) continue;
-        const read = await readCardPhoto(new File([blob], `pocket-${cell.index + 1}.jpg`, { type: "image/jpeg" }), { framed: true });
+        const pocket = new File([blob], `pocket-${cell.index + 1}.jpg`, { type: "image/jpeg" });
+        const read = await readCardPhoto(pocket, { framed: true });
         // Empty pockets read as nothing; they are skipped instead of adding blank rows.
-        if (read.certainty !== "none") rows.push(rowFrom(read, { pocket: pocketLabel(cell) }));
+        // Nov 29 2026: a read pocket also carries its picture and print for the other checks.
+        if (read.certainty !== "none") {
+          const scanPictureHash = await printPicture(pocket);
+          rows.push(rowFrom(read, { pocket: pocketLabel(cell), scanPhoto: pocket, ...(scanPictureHash ? { scanPictureHash } : {}) }));
+        }
       }
       bitmap.close?.();
       onRows?.(rows);
