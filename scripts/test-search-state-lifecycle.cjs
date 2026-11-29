@@ -39,17 +39,14 @@ async function main() {
       const reactModule = await import(dependency("react.js")), React = reactModule.default || reactModule;
       const domModule = await import(dependency("react-dom_client.js")), { createRoot } = domModule.default || domModule;
       const Smart = (await import("/src/components/SmartCatalogSearchBox.jsx")).default;
-      const What = (await import("/src/components/WhatDidISee.jsx")).default;
       const root = createRoot(document.querySelector("#fixture"));
       window.requests = []; window.selections = [];
       let props = {}, Component = Smart;
       window.renderSearchFixture = async (patch = {}, kind) => {
-        if (kind) { Component = kind === "what" ? What : Smart; props = {}; }
+        if (kind) { Component = Smart; props = {}; }
         props = { ...props, ...patch };
-        if (Component === Smart) {
-          props.onChange = (value) => window.renderSearchFixture({ value });
-          props.onSelectSuggestion = (row) => window.selections.push(row);
-        } else props.mapCatalogRow = (row) => row;
+        props.onChange = (value) => window.renderSearchFixture({ value });
+        props.onSelectSuggestion = (row) => window.selections.push(row);
         await React.act(async () => { root.render(React.createElement(React.StrictMode, null, React.createElement(Component, props))); });
       };
       window.resolveRequest = async (kind, query, value) => {
@@ -97,39 +94,6 @@ async function main() {
       await page.waitForFunction(() => window.requests.some((row) => row.kind === "suggest" && row.args.query === "remote new"));
       await page.evaluate(() => window.resolveRequest("suggest", "remote new", { suggestions: [{ id: "fresh", label: "Fresh result" }] }));
       assert.match(await page.getByRole("option").innerText(), /Fresh result/);
-    });
-    await check("What Did I See product handoffs retain selected items and edited details", async () => {
-      await render({ initialProduct: productA, isSupabaseConfigured: false }, "what");
-      await page.getByLabel("Shelf price", { exact: true }).fill("12.34");
-      await render({ initialProduct: productB });
-      assert.equal(await page.locator(".what-see-result.checked").count(), 2);
-      const alpha = page.locator(".what-see-result").filter({ has: page.getByRole("heading", { name: "Alpha Card", exact: true }) });
-      assert.equal(await alpha.getByLabel("Shelf price", { exact: true }).inputValue(), "12.34");
-      await render({ initialProduct: productB });
-      assert.equal(await page.locator(".what-see-result.checked").count(), 2);
-      assert.match(await page.locator(".empty-state").innerText(), /not configured/);
-    });
-    await check("What Did I See pagination resets on a filter change and discards late search results", async () => {
-      await render({ isSupabaseConfigured: true, supabase: {} });
-      await page.locator(".what-see-toolbar > select").first().selectOption("Cards");
-      await page.waitForFunction(() => window.requests.some((row) => row.kind === "search" && row.args.productGroup === "Cards"));
-      await page.evaluate(async () => {
-        const request = window.requests.findLast((row) => row.kind === "search" && row.args.productGroup === "Cards");
-        request.resolve({ rows: Array.from({ length: 25 }, (_, index) => ({ id: `row-${index}`, name: `Card ${index}`, catalogType: "card" })), count: 60 });
-      });
-      await page.getByRole("button", { name: "Next", exact: true }).click();
-      await page.waitForFunction(() => window.requests.some((row) => row.kind === "search" && row.args.page === 2));
-      await page.locator(".what-see-toolbar > select").first().selectOption("Sealed");
-      assert.match(await page.locator(".catalog-pagination-row").innerText(), /Page 1/);
-      await page.waitForFunction(() => window.requests.some((row) => row.kind === "search" && row.args.productGroup === "Sealed"));
-      await page.evaluate(async () => {
-        window.requests.findLast((row) => row.kind === "search" && row.args.productGroup === "Sealed").resolve({ rows: [{ id: "fresh-sealed", name: "Current sealed result", catalogType: "sealed" }], count: 1 });
-      });
-      await page.getByRole("heading", { name: "Current sealed result", exact: true }).waitFor();
-      await page.evaluate(() => window.requests.findLast((row) => row.kind === "search" && row.args.page === 2).resolve({ rows: [{ id: "old-page", name: "Obsolete page result" }], count: 60 }));
-      await page.waitForTimeout(30);
-      assert.equal(await page.getByRole("heading", { name: "Obsolete page result", exact: true }).count(), 0);
-      assert.equal(await page.getByRole("heading", { name: "Current sealed result", exact: true }).count(), 1);
     });
     await check("Unmount prevents pending catalog responses from publishing", async () => {
       await page.evaluate(() => window.unmountSearchFixture());

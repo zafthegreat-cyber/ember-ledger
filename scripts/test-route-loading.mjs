@@ -23,7 +23,6 @@ const smartInventory = read("src/components/SmartAddInventory.jsx");
 const smartCatalog = read("src/components/SmartAddCatalog.jsx");
 const barcodeScanner = read("src/components/BarcodeScanner.jsx");
 const routePages = {
-  hearth: read("src/pages/Hearth.jsx"),
   operationsHome: read("src/pages/OperationsHome.jsx"),
   vault: read("src/pages/Vault.jsx"),
   forge: read("src/pages/Forge.jsx"),
