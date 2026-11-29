@@ -9307,7 +9307,7 @@ export default function App() {
               seed: { wishlist: { ...BLANK_MULTI_DESTINATION_FORM.wishlist, addToMarketWatch: true } },
             });
             setSearchExpanded(false);
-          }}>Wishlist</button>
+          }}>Wants</button>
           <button type="button" className="secondary-button" onClick={() => viewSearchResult(result)}>More</button>
         </>
       );
@@ -27754,17 +27754,17 @@ function renderWishlistIsoPlanningSection({ compact = false, surface = "vault" }
   return (
     <EtMockupSectionCard
       className={`wishlist-iso-planning-card wishlist-iso-planning-card--${surface}${compact ? " is-compact" : ""}`}
-      title="Wishlist / ISO"
+      title="Wants / ISO"
       detail={`${surfaceHelper} Local planning only.`}
-      action={<EtMockupButton onClick={() => openWishlistIsoFlow({}, { source: `${surface}-wishlist-iso` })}>Add Wishlist / ISO</EtMockupButton>}
+      action={<EtMockupButton onClick={() => openWishlistIsoFlow({}, { source: `${surface}-wishlist-iso` })}>Add Wants / ISO</EtMockupButton>}
       ariaLabel="Wishlist and ISO planning"
     >
-      <div className="wishlist-iso-helper-card" aria-label="Wishlist ISO safety helper">
+      <div className="wishlist-iso-helper-card" aria-label="Wants ISO safety helper">
         <strong>Local planning only</strong>
-        <span>No automatic matching. No live seller offers. No notifications. Use Wishlist / ISO to remember what your collection is looking for.</span>
+        <span>No automatic matching. No live seller offers. No notifications. Use Wants / ISO to remember what your collection is looking for.</span>
       </div>
 
-      <div className="wishlist-iso-summary-grid" aria-label="Wishlist ISO summary">
+      <div className="wishlist-iso-summary-grid" aria-label="Wants ISO summary">
         <div>
           <span>High-priority wants</span>
           <strong>{wishlistIsoHighPriority.length}</strong>
@@ -27810,14 +27810,14 @@ function renderWishlistIsoPlanningSection({ compact = false, surface = "vault" }
         </div>
       ) : (
         <EtMockupEmptyState
-          title="Your Wishlist / ISO planner is quiet."
+          title="Your Wants / ISO planner is quiet."
           detail="Add wanted cards, sealed products, supplies, set goals, or Kid Pack items without automatic matching or live seller offers."
-          action={<EtMockupButton onClick={() => openWishlistIsoFlow({}, { source: `${surface}-wishlist-iso-empty` })}>Add Wishlist / ISO</EtMockupButton>}
+          action={<EtMockupButton onClick={() => openWishlistIsoFlow({}, { source: `${surface}-wishlist-iso-empty` })}>Add Wants / ISO</EtMockupButton>}
         />
       )}
 
-      <div className="wishlist-iso-route-row" aria-label="Wishlist ISO routes">
-        {surface !== "vault" ? <EtMockupButton variant="secondary" onClick={openWishlistIsoSurface}>Open Vault Wishlist</EtMockupButton> : null}
+      <div className="wishlist-iso-route-row" aria-label="Wants ISO routes">
+        {surface !== "vault" ? <EtMockupButton variant="secondary" onClick={openWishlistIsoSurface}>Open Collection Wants</EtMockupButton> : null}
         {surface !== "market" ? <EtMockupButton variant="secondary" onClick={() => setActiveTab("market")}>Check Market</EtMockupButton> : null}
         {surface !== "forge" ? <EtMockupButton variant="secondary" onClick={() => setActiveTab("inventory")}>Review in Business</EtMockupButton> : null}
       </div>
@@ -28144,7 +28144,7 @@ function renderVaultHeader() {
     <div className="vault-mockup-header">
       <EtMockupHero
         brand="Vault Intelligence"
-        title="Vault Command Center"
+        title="Collection"
         detail="A structured command center for owned cards, sealed products, slabs, variants, wishlist gaps, storage, condition, and value confidence before anything moves to Exchange."
         mark={BRAND_ASSETS.mark}
         points={{ value: totalOwnedQuantity || "0", label: "items protected" }}
@@ -28216,7 +28216,7 @@ function renderVaultHeader() {
               detail="Start with one card, slab, binder page, sealed product, or wishlist want. Vault keeps owned, sealed, wanted, and exchange-ready records clearly separated."
               action={(
                 <div className="quick-actions">
-                  <button type="button" onClick={openVaultQuickAddFlow}>Add to Vault</button>
+                  <button type="button" onClick={openVaultQuickAddFlow}>Add to Collection</button>
                   <button type="button" className="secondary-button" onClick={() => openQuickAddAction("scanVault")}>Scan</button>
                 </div>
               )}
@@ -28233,7 +28233,7 @@ function renderVaultHeader() {
             </dl>
           </div>
         ) : (
-          <div className="et-mockup-stat-grid vault-command-overview" aria-label="Vault Collection Overview">
+          <div className="et-mockup-stat-grid vault-command-overview" aria-label="Collection Overview">
           {visibleVaultOverviewCards.map((card) => (
             <button
               key={card.key}
@@ -28519,7 +28519,7 @@ function renderForgeAccessState() {
           <span>Business tools are private</span>
         </div>
         <EtMockupEmptyState
-          title="Separate from Vault."
+          title="Separate from Collection."
           detail="Vault stays your protected collection. Business is where optional seller records, receipts, mileage, and sales planning live."
           action={<EtMockupButton variant="secondary" onClick={() => setActiveTab("dashboard")}>Return to Home</EtMockupButton>}
         />
@@ -28746,14 +28746,14 @@ function renderForgeBusinessCommandPanel() {
       <div className="forge-main-command-card forge-wishlist-iso-card">
         <div className="compact-card-header">
           <div>
-            <h4>Wishlist / ISO</h4>
+            <h4>Wants / ISO</h4>
             <p>Keep wanted cards, sealed products, supplies, and set goals close before checking a trade. Local planning only: no automatic matching and no live seller offers.</p>
           </div>
           <span className="forge-command-count-badge">{wishlistIsoPlannerItems.length} want{wishlistIsoPlannerItems.length === 1 ? "" : "s"}</span>
         </div>
         <div className="wishlist-iso-route-row">
-          <button type="button" onClick={() => openWishlistIsoFlow({}, { source: "forge-wishlist-iso-card" })}>Add Wishlist / ISO</button>
-          <button type="button" className="secondary-button" onClick={openWishlistIsoSurface}>Open Vault Wishlist</button>
+          <button type="button" onClick={() => openWishlistIsoFlow({}, { source: "forge-wishlist-iso-card" })}>Add Wants / ISO</button>
+          <button type="button" className="secondary-button" onClick={openWishlistIsoSurface}>Open Collection Wants</button>
           <button type="button" className="secondary-button" onClick={() => openTradeCompassFlow({ source: "forge-wishlist-iso" })}>Trade Compass</button>
         </div>
         <p className="compact-subtitle">{wishlistIsoHighPriority.length ? `${wishlistIsoHighPriority.length} high-priority want${wishlistIsoHighPriority.length === 1 ? "" : "s"} can guide your next Trade Compass check.` : "Mark high-priority wants when you know what your collection is hunting for."}</p>
@@ -28764,7 +28764,7 @@ function renderForgeBusinessCommandPanel() {
           <div className="compact-card-header">
             <div>
               <h4>Business inventory</h4>
-              <p>Sellable stock stays separate from Vault while purchaser, location, cost basis, sale history, and proof stay attached.</p>
+              <p>Sellable stock stays separate from Collection while purchaser, location, cost basis, sale history, and proof stay attached.</p>
             </div>
             <span className="forge-command-count-badge">{groupedSortedFilteredItems.length} groups</span>
           </div>
@@ -36401,7 +36401,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               status: "looking",
             }, { source: "market-result-wishlist-iso" })}
           >
-            Add to Wishlist / ISO
+           Add to Wants / ISO
           </button>
           <button type="button" className="secondary-button market-result-view-button" onClick={() => openCatalogDetails(product)}>
             Details
@@ -41266,7 +41266,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               {sellerMarketMode ? (
                 <button type="button" onClick={() => openProductAddFlow({ product: listingCatalogProduct, source: "marketplace-listing-forge", destinations: { forge: true } })}>Add to Business</button>
               ) : null}
-              <button type="button" className={sellerMarketMode ? "secondary-button" : ""} onClick={() => openProductAddFlow({ product: listingCatalogProduct, source: "marketplace-listing-vault", destinations: { vault: true } })}>Add to Vault</button>
+              <button type="button" className={sellerMarketMode ? "secondary-button" : ""} onClick={() => openProductAddFlow({ product: listingCatalogProduct, source: "marketplace-listing-vault", destinations: { vault: true } })}>Add to Collection</button>
             </>
           ) : null}
           <button type="button" className="secondary-button" onClick={() => openMarketplaceReportFlow(listing)}>Report</button>
@@ -41763,7 +41763,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               <button type="button" onClick={() => addReceivedTradeItemToVault(savedRecordId)} disabled={!savedTradeRecord || savedReceivedAdded}>Add Received Item to Vault</button>
               <button type="button" className="secondary-button" onClick={() => markGivenTradeItemMoved(savedRecordId)} disabled={!savedTradeRecord || !savedVaultSourceLinked || savedGivenMarked}>Mark Given Item</button>
               {savedVaultSourceLinked ? (
-                <button type="button" className="ghost-button" onClick={() => keepGivenTradeItemInVault(savedRecordId)} disabled={!savedTradeRecord || savedGivenKept || savedGivenMarked}>Keep in Vault</button>
+                <button type="button" className="ghost-button" onClick={() => keepGivenTradeItemInVault(savedRecordId)} disabled={!savedTradeRecord || savedGivenKept || savedGivenMarked}>Keep in your Collection</button>
               ) : null}
             </div>
             {tradeMessage ? <p className="field-error trade-value-message" role="status">{tradeMessage}</p> : null}
@@ -42096,7 +42096,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 value={tradeCompassDraft.sourceItemId}
                 onChange={(event) => selectTradeCompassSourceItem(event.target.value)}
               >
-                <option value="">Manual item / choose Vault item</option>
+                <option value="">Manual item / choose collection item</option>
                 {vaultOptions.map((option) => (
                   <option key={`compass-vault-${option.id}`} value={option.id}>
                     {option.label} - Vault - {option.valueLabel}
@@ -42454,7 +42454,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
 
         <section className="spark-gift-disclaimer-card spark-kid-pack-privacy-card" aria-label="Kid Pack privacy helper">
           <strong>Keep child details private. Use initials, group names, or simple notes when needed.</strong>
-          <span>The Spark is about helping kids feel welcomed, included, and excited to collect. Kid Packs are local planning records and do not deplete Vault, Giving Ledger gifts, shipping, or any backend supply in beta.</span>
+          <span>Kids & Community is about helping kids feel welcomed, included, and excited to collect. Kid Packs are local planning records and do not deplete Vault, Giving Ledger gifts, shipping, or any backend supply in beta.</span>
         </section>
 
         {sparkKidPackMessage ? <p className="field-error trade-value-message" role="status">{sparkKidPackMessage}</p> : null}
@@ -42736,7 +42736,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               <input
                 value={itemComparisonDraft.status}
                 onChange={(event) => updateItemComparisonDraftField("status", event.target.value)}
-                placeholder="Owned, wishlist, saved price..."
+                placeholder="Owned, wants list, saved price..."
               />
             </Field>
           </div>
@@ -42775,7 +42775,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
             <div>
               <span className="trust-badge trust-badge--secure">Display Case</span>
               <h3>Add to Display Case</h3>
-              <p>Choose how this Vault item should sit in your local collection-room showcase.</p>
+              <p>Choose how this collection item should sit in your local collection-room showcase.</p>
             </div>
             <strong>{vaultDisplayCaseCategoryLabel(normalizedDraft.displayCategory)}</strong>
           </div>
@@ -42812,7 +42812,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
 
         <section className="vault-display-case-helper-card" aria-label="Display Case safety helper">
           <strong>Local display only</strong>
-          <span>Display Case does not remove items from Vault. It is not public sharing yet, not a listing, and not a sale.</span>
+          <span>Display Case does not remove items from Collection. It is not public sharing yet, not a listing, and not a sale.</span>
         </section>
 
         {vaultDisplayCaseMessage ? <p className="field-error trade-value-message" role="status">{vaultDisplayCaseMessage}</p> : null}
@@ -42931,8 +42931,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     return (
       <form className="wishlist-iso-flow" onSubmit={saveWishlistIsoItem}>
         <section className="wishlist-iso-flow-card wishlist-iso-hero-card">
-          <span className="section-kicker">Wishlist / ISO</span>
-          <h3>Add Wishlist / ISO</h3>
+          <span className="section-kicker">Wants / ISO</span>
+          <h3>Add Wants / ISO</h3>
           <p>Plan wanted cards, sealed products, supplies, set goals, or Kid Pack items without turning this into automatic matching or seller offers.</p>
           <div className="wishlist-iso-safety-strip">
             <span>Local planning only</span>
@@ -43001,9 +43001,9 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
           </Field>
         </section>
 
-        <section className="wishlist-iso-helper-card wishlist-iso-flow-helper" aria-label="Wishlist ISO planning limits">
+        <section className="wishlist-iso-helper-card wishlist-iso-flow-helper" aria-label="Wants ISO planning limits">
           <strong>No matching or seller offers</strong>
-          <span>Wishlist / ISO is a local planner. Code 3 TCG will not message sellers, match offers, send alerts, or claim live availability from this entry.</span>
+          <span>Wants / ISO is a local planner. Code 3 TCG will not message sellers, match offers, send alerts, or claim live availability from this entry.</span>
         </section>
 
         {wishlistIsoMessage ? <p className="field-error trade-value-message" role="status">{wishlistIsoMessage}</p> : null}
@@ -43804,7 +43804,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               const item = vaultItems.find((candidate) => candidate.id === event.target.value);
               if (item) openVaultMarketplaceDecision(item);
             }}>
-              <option value="">Choose Vault item</option>
+              <option value="">Choose collection item</option>
               {vaultItems.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </Field>
@@ -44294,7 +44294,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
 
         {!query ? (
           <div className="empty-state small-empty-state">
-            <h3>Search Market Watch to prefill your Vault item.</h3>
+            <h3>Search Product Research to prefill your collection item.</h3>
             <p>Use a product name, card name, set, UPC, SKU, or shorthand.</p>
           </div>
         ) : null}
@@ -44563,7 +44563,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     if (!movableVaultItems.length) {
       return (
         <div className="empty-state small-empty-state vault-move-empty">
-          <h3>No movable Vault items yet.</h3>
+          <h3>No movable collection items yet.</h3>
           <p>Add a personal collection or sealed item first, then move it into Business when it becomes business inventory.</p>
           <button type="button" onClick={() => {
             if (!closeFlowModal({ force: true })) return;
@@ -48938,7 +48938,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         <div className="location-modal-backdrop" role="presentation" onClick={() => handleVaultMarketplaceDecision("cancel")}>
           <section className="location-modal" role="dialog" aria-modal="true" aria-labelledby="vault-listing-title" onClick={(event) => event.stopPropagation()}>
             <div>
-              <h2 id="vault-listing-title">Create listing from Vault?</h2>
+              <h2 id="vault-listing-title">Create listing from Collection?</h2>
               <p>Do you want to copy this item to a listing or move it out of Vault first?</p>
             </div>
             <div className="drawer-info-card">
@@ -50488,7 +50488,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                         <button type="button" className="secondary-button" onClick={() => markReceiptDraftItemUse(item.id, RECEIPT_LINE_ENTRY_TYPES.EXPENSE_ONLY, "expense_only")}>Expense Only</button>
                         <button type="button" className="secondary-button" onClick={() => markReceiptDraftItemUse(item.id, RECEIPT_LINE_ENTRY_TYPES.SUPPLIES, "expense_only")}>Supplies</button>
                         <button type="button" className="secondary-button" onClick={() => markReceiptDraftItemUse(item.id, RECEIPT_LINE_ENTRY_TYPES.MILEAGE_REFERENCE, "expense_only")}>Mileage/Gas</button>
-                        <button type="button" className="secondary-button" onClick={() => updateReceiptDraftItem(item.id, "destination", "wishlist")}>Wishlist</button>
+                        <button type="button" className="secondary-button" onClick={() => updateReceiptDraftItem(item.id, "destination", "wishlist")}>Wants</button>
                         <button type="button" className="secondary-button" onClick={() => splitReceiptDraftItem(item.id)}>Split line</button>
                         <button type="button" className="secondary-button" onClick={() => markReceiptDraftItemUse(item.id, RECEIPT_LINE_ENTRY_TYPES.IGNORED, "expense_only")}>Ignore line</button>
                         <button type="button" className="danger-button" onClick={() => removeReceiptDraftItem(item.id)}>Remove line</button>
@@ -50689,7 +50689,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                     const event = selectedWatchCalendarEvent;
                     openCalendarReleaseAddToVault(event);
                   }}>
-                    Add to Vault
+                   Add to Collection
                   </button>
                   <button type="button" className="ghost-button" onClick={() => {
                     const event = selectedWatchCalendarEvent;
@@ -51418,7 +51418,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 <div>
                   <button type="button" className="secondary-button" onClick={() => openAddExpenseFlow()}>Add Expense</button>
                   <button type="button" className="secondary-button" onClick={() => setActiveTab("catalog")}>Import from Market Watch</button>
-                  <button type="button" className="secondary-button" onClick={openVaultMoveToForgeFlow}>Move from Vault</button>
+                  <button type="button" className="secondary-button" onClick={openVaultMoveToForgeFlow}>Move from Collection</button>
                   <button type="button" className="secondary-button" onClick={() => setInventorySearch("Needs Market Check")}>Price Update</button>
                   <button type="button" className="secondary-button" onClick={() => setActiveTab("reports")}>View Tax Records</button>
                 </div>

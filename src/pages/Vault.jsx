@@ -314,7 +314,7 @@ export default function VaultPage(props) {
           className="vault-live-home-dashboard vault-v4-dashboard"
           ariaLabel="Vault intelligence dashboard"
           label={activeWorkspaceName ? `Collect / ${activeWorkspaceName}` : "Collect"}
-          title="Vault Command Center"
+          title="Collection"
           description="Collection value, storage, condition, proof, and next collector actions."
           primaryAction={{ label: "Quick Add", icon: "plus", onClick: () => openVaultQuickAddFlow() }}
           secondaryActions={[
@@ -422,7 +422,7 @@ export default function VaultPage(props) {
                     <h3>{itemsMissingStorageCount ? `${itemsMissingStorageCount} missing locations` : "Every saved item has a place."}</h3>
                     <p>Binder, shelf, box, display case, and trade binder signals for finding items fast.</p>
                   </div>
-                  <button type="button" className="secondary-button" onClick={() => openVaultItems("all")}>Open Vault</button>
+                  <button type="button" className="secondary-button" onClick={() => openVaultItems("all")}>Open Collection</button>
                 </div>
                 <div className="vault-storage-location-grid">
                   {storageLocationCards.map((card) => (
@@ -483,7 +483,7 @@ export default function VaultPage(props) {
             detail="Local collection signals for organization, notes, values, sets, storage, proof, and profile cleanup."
             action={<EtMockupPill tone="vault">Vault local data</EtMockupPill>}
           >
-            <div className="et-mockup-stat-grid vault-collection-intelligence-grid" aria-label="Vault collection intelligence summary">
+            <div className="et-mockup-stat-grid vault-collection-intelligence-grid" aria-label="Collection intelligence summary">
               {vaultCollectionSummaryCards.map((card) => (
                 <EtMockupStatCard
                   key={card.key}
@@ -574,7 +574,7 @@ export default function VaultPage(props) {
 
           <EtMockupSectionCard
             className="vault-live-controls-card vault-mockup-search-card"
-            title="Find anything in Vault"
+            title="Find anything in your Collection"
             detail="Search locally, filter by collection type, or jump into a review-first collection flow."
             action={<EtMockupButton variant="secondary" onClick={() => document.getElementById("vault-items-section")?.scrollIntoView({ behavior: "smooth", block: "start" })}>Open collection</EtMockupButton>}
           >
@@ -678,7 +678,7 @@ export default function VaultPage(props) {
                 )) : (
                   <div className="empty-state small-empty-state">
                     <h3>No recent Vault movement yet.</h3>
-                    <p>Add a card, sealed product, slab, binder page, or wishlist want to start a protected collection trail.</p>
+                    <p>Add a card, sealed product, slab, binder page, or wants list want to start a protected collection trail.</p>
                   </div>
                 )}
               </div>
@@ -690,14 +690,14 @@ export default function VaultPage(props) {
               detail={activeVaultItems.length ? `${knownValueCount} of ${activeVaultItems.length} grouped items have known value context.` : "Start with one reviewed item to build health signals."}
             >
               <h2>{collectionHealthPercent || "Ready"}{collectionHealthPercent ? "%" : ""}</h2>
-              <div className="vault-progress-track" aria-label="Vault collection health">
+              <div className="vault-progress-track" aria-label="Collection health">
                 <i style={{ width: `${collectionHealthPercent || 8}%` }} />
               </div>
               <div className="scout-safety-strip">
                 <span>Review before saving</span>
                 <span>Variants grouped</span>
                 <span>Sealed separate</span>
-                <span>Wishlist separate</span>
+                <span>Wants separate</span>
               </div>
             </EtMockupRightRail>) : null}
           </div>
@@ -778,7 +778,7 @@ export default function VaultPage(props) {
 
             {fullBoard ? (<div className="vault-collection-set-coming-soon" aria-label="Collection Sets item assignment status">
               <strong>Add to Set</strong>
-              <span>Soon you{"\u2019"}ll be able to tuck Vault items directly into this set.</span>
+              <span>Soon you{"\u2019"}ll be able to tuck collection items directly into this set.</span>
             </div>) : null}
           </EtMockupSectionCard>
 
@@ -789,20 +789,20 @@ export default function VaultPage(props) {
 
   if (showDashboard) {
     return (
-      <div className="vault-command-only-route" aria-label="Vault collection intelligence">
+      <div className="vault-command-only-route" aria-label="Collection intelligence">
         {renderVaultHomeDashboard()}
       </div>
     );
   }
 
   return (
-    <div className="vault-command-only-route vault-v4-major-route" aria-label="Vault collection intelligence">
+    <div className="vault-command-only-route vault-v4-major-route" aria-label="Collection intelligence">
       <CommandBoardV4
         accent="vault"
         className="vault-v4-detail-board"
         ariaLabel="Vault collection workspace"
         label={activeWorkspaceName ? `Collect / ${activeWorkspaceName}` : "Collect"}
-        title="Vault Collection"
+        title="Collection"
         description="Browse owned items, folders, sets, storage, condition, and proof inside the same protected collection workspace."
         primaryAction={{ label: "Quick Add", icon: "plus", onClick: () => openVaultQuickAddFlow() }}
         secondaryActions={[
@@ -843,7 +843,7 @@ export default function VaultPage(props) {
           { key: "activity", icon: "clipboard", label: "Activity", title: "Proof history", detail: "Changes and records", active: vaultSubTab === "activity", action: () => setVaultSubTab("activity") },
         ]}
       >
-        <section className="vault-v4-detail-surface" aria-label="Vault collection content">
+        <section className="vault-v4-detail-surface" aria-label="Collection content">
           {children}
         </section>
       </CommandBoardV4>

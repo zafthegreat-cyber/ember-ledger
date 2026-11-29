@@ -881,7 +881,7 @@ function VaultSetCardRow({ row, onOpen, onAddOwned, onAddWishlist, onOpenMarket 
         <p>{[`#${row.cardNumber || "?"}`, row.rarity || "", row.setName || ""].filter(Boolean).join(" - ")}</p>
         <div className="vault-card-facts vault-set-card-row-facts">
           <p><span>Owned</span><strong>{row.ownedQuantity || 0}</strong></p>
-          <p><span>Wishlist</span><strong>{row.wishlistQuantity || 0}</strong></p>
+          <p><span>Wants</span><strong>{row.wishlistQuantity || 0}</strong></p>
           <p><span>Variants</span><strong>{variantCopy}</strong></p>
         </div>
       </div>
@@ -920,18 +920,18 @@ function VaultGroupedCardDetail({ cardGroup, setSummary, onClose, onViewSet, onA
           <div className="inventory-detail-metrics">
             <div><span>Variants</span><strong>{cardGroup.variantCount || 0}</strong></div>
             <div><span>Owned variants</span><strong>{cardGroup.variantOwnedCount || 0}</strong></div>
-            <div><span>Wishlist</span><strong>{cardGroup.variantWishlistCount || 0}</strong></div>
+            <div><span>Wants</span><strong>{cardGroup.variantWishlistCount || 0}</strong></div>
           </div>
         </div>
       </div>
       <div className="vault-master-detail-note">
         <strong>Master card model</strong>
-        <span>This is the card identity. Exact variants, duplicates, graded copies, and wishlist wants are listed below so families do not have to hunt through scattered records.</span>
+        <span>This is the card identity. Exact variants, duplicates, graded copies, and wants list wants are listed below so families do not have to hunt through scattered records.</span>
       </div>
       <div className="vault-detail-primary-actions">
         {setSummary ? <button type="button" className="secondary-button" onClick={() => onViewSet?.(setSummary)}>View Set</button> : null}
         <button type="button" onClick={() => onAddVariant?.(cardGroup)}>Add another variant</button>
-        <button type="button" className="secondary-button" onClick={() => onAddWishlist?.(cardGroup)}>Add to wishlist</button>
+        <button type="button" className="secondary-button" onClick={() => onAddWishlist?.(cardGroup)}>Add to Wants</button>
         <button type="button" className="secondary-button" onClick={() => onOpenMarket?.(primaryRecord)}>Open Market Watch</button>
       </div>
       <div className="vault-variant-list">
@@ -1339,7 +1339,7 @@ function VaultItemDetailContent({ item, marketItem, masterCard, setSummary, link
           className="inventory-detail-image-frame"
         />
         <div className="inventory-detail-summary">
-          <span className="trust-badge trust-badge--verified">Vault collection</span>
+          <span className="trust-badge trust-badge--verified">Collection</span>
           <h4>{item.name}</h4>
           <p>{[setLabel, itemType, itemIsWishlist ? "Tracked wishlist item" : ""].filter(Boolean).join(" - ") || "Collection item"}</p>
           <div className="inventory-detail-metrics">
@@ -1381,7 +1381,7 @@ function VaultItemDetailContent({ item, marketItem, masterCard, setSummary, link
           </div>
         </div>
       </div>
-      <section className="vault-item-intelligence-board" aria-label="Vault item intelligence">
+      <section className="vault-item-intelligence-board" aria-label="collection item intelligence">
         <div className="vault-item-intelligence-heading">
           <div>
             <span className="trust-badge trust-badge--verified">Vault Intelligence</span>
@@ -1400,7 +1400,7 @@ function VaultItemDetailContent({ item, marketItem, masterCard, setSummary, link
             <span className="section-kicker">Hold / Sell / Trade</span>
             <h4>{profileDecisionShortLabel}</h4>
             <p>{profileDecision.detail}</p>
-            <div className="vault-profile-value-ribbon" aria-label="Vault item value range">
+            <div className="vault-profile-value-ribbon" aria-label="collection item value range">
               <span>Low {profileValueRange.low}</span>
               <span>Fair {profileValueRange.fair}</span>
               <span>High {profileValueRange.high}</span>

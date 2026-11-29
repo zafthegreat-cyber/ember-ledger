@@ -177,7 +177,7 @@ export default function VaultWorkspaceContent({ scope }) {
             <section id="vault-items-section" className="panel vault-collection-panel">
               <div className="compact-card-header vault-collection-heading">
                 <div>
-                  <p className="eyebrow">Vault Collection</p>
+                  <p className="eyebrow">Collection</p>
                   <h2>Your protected collection</h2>
                   <p>{vaultItems.length ? "Search, filter, and open grouped items." : "Add your first item or scan a product when ready."}</p>
                 </div>
@@ -200,7 +200,7 @@ export default function VaultWorkspaceContent({ scope }) {
                       </button>
                     ))}
                   </div>
-                  <button type="button" onClick={openVaultQuickAddFlow}>Add to Vault</button>
+                  <button type="button" onClick={openVaultQuickAddFlow}>Add to Collection</button>
                   <button type="button" className="secondary-button" onClick={() => beginScanProduct("vault")}>Scan</button>
                 </div>
               </div>
@@ -242,7 +242,7 @@ export default function VaultWorkspaceContent({ scope }) {
                     <small>{topVaultSetProgress ? `${topVaultSetProgress.name} - ${topVaultSetProgress.checklistAvailable ? topVaultSetProgress.progressCopy : topVaultSetProgress.checklistStatus}` : "Add set/card details to start completion tracking."}</small>
                   </button>
                   <button type="button" className="vault-home-preview-card" onClick={() => setVaultSubTab("wishlist")}>
-                    <span>Wishlist</span>
+                    <span>Wants</span>
                     <strong>{wishlistItems.length}</strong>
                     <small>{wishlistItems.length ? "Missing cards and products to watch." : "No wanted items yet."}</small>
                   </button>
@@ -270,7 +270,7 @@ export default function VaultWorkspaceContent({ scope }) {
               {vaultItems.length ? (
               <details className="mobile-ux-disclosure vault-detail-disclosure">
                 <summary>View collection insights</summary>
-                <div className="inventory-insight-panel vault-insight-panel" aria-label="Vault collection valuation insights">
+                <div className="inventory-insight-panel vault-insight-panel" aria-label="Collection valuation insights">
                   <div className="inventory-insight-heading">
                     <div>
                       <h3>Collection insights</h3>
@@ -347,10 +347,10 @@ export default function VaultWorkspaceContent({ scope }) {
               ) : null}
 
               {!vaultItems.length ? (
-                <article className="vault-empty-action-card" aria-label="Empty Vault first actions">
-                  <span className="trust-badge trust-badge--secure">Empty Vault</span>
+                <article className="vault-empty-action-card" aria-label="Empty Collection first actions">
+                  <span className="trust-badge trust-badge--secure">Empty Collection</span>
                   <h3>Start with one reviewed item.</h3>
-                  <p>Add a card, sealed product, binder page, or import list. Vault keeps wishlist wants, sealed products, and owned cards separate.</p>
+                  <p>Add a card, sealed product, binder page, or import list. Vault keeps wants list wants, sealed products, and owned cards separate.</p>
                   <div className="quick-actions">
                     <button type="button" onClick={openVaultQuickAddFlow}>Add first item</button>
                     <button type="button" className="secondary-button" onClick={openVaultScanFlow}>Scan card</button>
@@ -570,12 +570,12 @@ export default function VaultWorkspaceContent({ scope }) {
                 </section>
               ) : null}
               {(vaultItems.length > 0 || wishlistItems.length > 0 || visibleVaultCollectionSets.length > 0) && vaultDisplayMode === "gallery" ? (
-                <section className="vault-gallery-panel" aria-label="Vault Collection Gallery">
+                <section className="vault-gallery-panel" aria-label="Collection Gallery">
                   <div className="compact-card-header">
                     <div>
                       <span className="trust-badge trust-badge--secure">Collection Gallery</span>
                       <h3>Collector wall</h3>
-                      <p>Browse cards, sealed products, wishlist wants, fallback items, and Set Shelf groups as a visual gallery. Standard Vault remains the source of truth.</p>
+                      <p>Browse cards, sealed products, wants list wants, fallback items, and Set Shelf groups as a visual gallery. Standard Vault remains the source of truth.</p>
                     </div>
                     <button type="button" className="secondary-button" onClick={() => setVaultDisplayMode("standard")}>Standard view</button>
                   </div>
@@ -666,7 +666,7 @@ export default function VaultWorkspaceContent({ scope }) {
                     <div>
                       <span className="trust-badge trust-badge--secure">Master cards</span>
                       <h3>Card identities first</h3>
-                      <p>Variants, duplicates, graded copies, and wishlist wants stay grouped under the same card.</p>
+                      <p>Variants, duplicates, graded copies, and wants list wants stay grouped under the same card.</p>
                     </div>
                     <strong>{visibleVaultMasterCards.length} group{visibleVaultMasterCards.length === 1 ? "" : "s"}</strong>
                   </div>
@@ -797,7 +797,7 @@ export default function VaultWorkspaceContent({ scope }) {
               <section id="wishlist-items-section" className="panel">
                 <div className="compact-card-header">
                   <div>
-                    <h2>Wishlist / ISO</h2>
+                    <h2>Wants / ISO</h2>
                     <p>Wanted items stay separate from owned Vault records and Business inventory. This is local planning only with no automatic matching or live seller offers.</p>
                   </div>
                   <div className="quick-actions">
@@ -805,25 +805,25 @@ export default function VaultWorkspaceContent({ scope }) {
                       type="button"
                       onClick={() => openWishlistIsoFlow({}, { source: "vault-wishlist-header" })}
                     >
-                      Add Wishlist / ISO
+                     Add Wants / ISO
                     </button>
                     <button
                       type="button"
                       className="secondary-button"
                       onClick={() => openProductAddFlow({ source: "vault-wishlist", destinations: { wishlist: true } })}
                     >
-                      Add Wishlist Item
+                     Add Wants Item
                     </button>
                   </div>
                 </div>
                 {renderWishlistIsoPlanningSection({ surface: "vault" })}
                 {wishlistMasterCards.length ? (
-                  <section className="master-card-section vault-master-card-section vault-wishlist-master-section" aria-label="Wishlist master card groups">
+                  <section className="master-card-section vault-master-card-section vault-wishlist-master-section" aria-label="Wants master card groups">
                     <div className="compact-card-header">
                       <div>
-                        <span className="trust-badge trust-badge--verified">Wishlist groups</span>
+                        <span className="trust-badge trust-badge--verified">Wants groups</span>
                         <h3>Wanted card identities</h3>
-                        <p>Wishlist variants stay attached to the same master card so missing copies do not feel scattered.</p>
+                        <p>Wants variants stay attached to the same master card so missing copies do not feel scattered.</p>
                       </div>
                       <strong>{wishlistMasterCards.length} group{wishlistMasterCards.length === 1 ? "" : "s"}</strong>
                     </div>
@@ -843,10 +843,10 @@ export default function VaultWorkspaceContent({ scope }) {
                 <div className="inventory-list compact-inventory-list vault-wishlist-list">
                   {wishlistItems.length === 0 ? (
                     <div className="empty-state vault-empty-state">
-                      <h3>No wishlist or ISO items yet.</h3>
+                      <h3>No wants list or ISO items yet.</h3>
                       <p>Add wants here without counting them as owned collection or sellable inventory. No automatic matching or live seller offers are connected.</p>
                       <div className="quick-actions">
-                        <button type="button" onClick={() => openWishlistIsoFlow({}, { source: "vault-wishlist-empty" })}>Add Wishlist / ISO</button>
+                        <button type="button" onClick={() => openWishlistIsoFlow({}, { source: "vault-wishlist-empty" })}>Add Wants / ISO</button>
                         <button type="button" className="secondary-button" onClick={() => setVaultSubTab("sets")}>Browse Set Mastery</button>
                       </div>
                     </div>
@@ -862,9 +862,9 @@ export default function VaultWorkspaceContent({ scope }) {
                         <div className="compact-card-header">
                           <div className="compact-title-block">
                             <h3>{item.name}</h3>
-                            <p className="compact-subtitle">{setDisplay} - Tracked wishlist item</p>
+                            <p className="compact-subtitle">{setDisplay} - Tracked wants list item</p>
                           </div>
-                          <span className={statusClass("Wishlist")}>Wishlist</span>
+                          <span className={statusClass("Wishlist")}>Wants</span>
                         </div>
                         {vaultItemDisplayImage(item) ? (
                           <div className="compact-image-wrap vault-image-wrap">
@@ -1143,7 +1143,7 @@ export default function VaultWorkspaceContent({ scope }) {
                     <div className="vault-set-subsection">
                       <div className="compact-card-header">
                         <div>
-                          <h3>Wishlist gaps</h3>
+                          <h3>Wants gaps</h3>
                           <p>Wanted items tied to this set stay separate from owned Vault records.</p>
                         </div>
                       </div>
@@ -1163,7 +1163,7 @@ export default function VaultWorkspaceContent({ scope }) {
                           />
                         )) : (
                           <div className="small-empty-state">
-                            <strong>No wishlist cards for this set.</strong>
+                            <strong>No wants list cards for this set.</strong>
                             <span>Add a missing or wanted card to track it without counting it as owned.</span>
                           </div>
                         )}
@@ -1176,7 +1176,7 @@ export default function VaultWorkspaceContent({ scope }) {
                       <div className="compact-card-header">
                         <div>
                           <h3>Variants</h3>
-                          <p>Known owned and wishlist variants grouped under one canonical card identity. Variant checklist unavailable.</p>
+                          <p>Known owned and wants list variants grouped under one canonical card identity. Variant checklist unavailable.</p>
                         </div>
                       </div>
                       <div className={`vault-set-product-grid vault-set-card-row-grid${vaultSetViewMode === "list" ? " vault-set-product-grid--list" : ""}`}>
@@ -1338,7 +1338,7 @@ export default function VaultWorkspaceContent({ scope }) {
                   <span>{activeVaultCardItems.length} raw cards</span>
                   <span>{activeVaultSealedItems.length} sealed products</span>
                   <span>{activeVaultItems.filter((item) => item.graded || item.grade || item.gradingCompany).length} graded/slab records</span>
-                  <span>{wishlistItems.length} wishlist items</span>
+                  <span>{wishlistItems.length} wants list items</span>
                 </div>
                 <div className="home-list compact-home-list">
                   {recentVaultItems.length ? recentVaultItems.map((item) => (
@@ -1351,8 +1351,8 @@ export default function VaultWorkspaceContent({ scope }) {
                     </button>
                   )) : (
                     <div className="empty-state small-empty-state">
-                      <h3>No Vault activity yet.</h3>
-                      <p>Newly added cards, sealed products, wishlist updates, and value reviews will appear here.</p>
+                      <h3>No Collection activity yet.</h3>
+                      <p>Newly added cards, sealed products, wants list updates, and value reviews will appear here.</p>
                     </div>
                   )}
                 </div>
