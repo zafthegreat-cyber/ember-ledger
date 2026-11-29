@@ -2,6 +2,7 @@ import { compareCatalogProducts } from "../utils/catalogSortUtils";
 import { catalogCardQueryMatchesRow, exactNumberSpellings, getCatalogCollectorQuery } from "../utils/catalogResultIdentity.mjs";
 import { identifierEquivalents } from "../utils/barcodeIdentity.mjs";
 import { cardLanguageInQuery, catalogLanguageFor } from "../utils/cardLanguage.mjs";
+import { CATALOG_GAME_ALL, CATALOG_GAME_OTHERS, catalogSearchScope } from "../utils/catalogGames.mjs";
 import {
   analyzeCatalogSearch,
   buildCatalogAliasSuggestions,
@@ -18,6 +19,11 @@ import {
 // language (see searchPokemonCatalog), so English searches find what they found before.
 export const CATALOG_SEARCH_VIEW = "catalog_search_all_languages";
 const LANGUAGE_FIELD_ERROR = /catalog_search_all_languages|column [^ ]*language does not exist/i;
+// Nov 29 2026 (every game): the same view with every game, game as its last column. Since then
+// catalog_search_all_languages shows Pokémon items only, so everything that reads it (the
+// scanner's lookups included) stays Pokémon. A search reads this view only when it asks for
+// another game (see catalogSearchScope in utils/catalogGames.mjs).
+export const ALL_GAMES_SEARCH_VIEW = "catalog_search_all_games";
 
 const TEXT_SEARCH_FIELDS = [
   "name",
@@ -132,6 +138,8 @@ const CATALOG_SELECT_FIELDS = [
   "last_verified_at",
   "language",
 ].join(",");
+// catalog_search_all_games has the same columns and the game last (Nov 29 2026).
+const ALL_GAMES_SELECT_FIELDS = `${CATALOG_SELECT_FIELDS},game`;
 
 const LEGACY_CATALOG_SELECT_FIELDS = [
   "id",
@@ -489,9 +497,14 @@ function applyFilters(query, filters = {}) {
     rarity = "All",
     language = "",
     setCode = "",
+    // "" reads Pokémon (CATALOG_SEARCH_VIEW); a game id, "all" or "others" (ALL_GAMES_SEARCH_VIEW).
+    game = "",
   } = filters;
 
-  let next = query.eq("category", "Pokemon");
+  let next = !game ? query.eq("category", "Pokemon")
+    : game === CATALOG_GAME_ALL ? query
+    : game === CATALOG_GAME_OTHERS ? query.neq("game", "pokemon")
+    : query.eq("game", game);
   if (language) next = next.eq("language", language);
   if (setCode) next = next.ilike("set_code", String(setCode).replace(/[%_,()]/g, ""));
 
@@ -689,6 +702,7 @@ function setCachedCatalogRecommendations(options = {}, payload = {}) {
 
 function catalogSearchCacheKey({
   sourceName = CATALOG_SEARCH_VIEW,
+  game = "pokemon",
   language = "",
   setCode = "",
   query = "",
@@ -707,6 +721,7 @@ function catalogSearchCacheKey({
 } = {}) {
   return JSON.stringify({
     sourceName,
+    game,
     language,
     setCode,
     query: cleanCatalogSearch(query),
@@ -1161,13 +1176,19 @@ export async function searchPokemonCatalog({
   // ("pikachu japanese", "jp pikachu", "sv2a pikachu"), and every language when nothing
   // English matches. A language name searches that language's catalog only; "All" every language.
   language = "auto",
+  // Nov 29 2026: which game to search (see catalogSearchScope in utils/catalogGames.mjs).
+  // "pokemon" (the default) searches exactly as before; the Market search box passes "auto".
+  game = "pokemon",
 } = {}) {
+  const scope = catalogSearchScope({ choice: game, query });
+  const otherGames = scope.game !== "pokemon";
   const asked = language && language !== "auto" && language !== "All" ? String(language) : "";
-  const said = asked || language === "All" ? { language: "", query: String(query || ""), setCode: "" } : cardLanguageInQuery(query);
+  // Other games are filed in English; their searches read every language and every set code.
+  const said = otherGames || asked || language === "All" ? { language: "", query: otherGames ? scope.query : String(query || ""), setCode: "" } : cardLanguageInQuery(query);
   const wanted = asked || said.language;
-  const languageScope = language === "All" ? "" : wanted ? catalogLanguageFor(wanted) || "English" : "English";
+  const languageScope = otherGames || language === "All" ? "" : wanted ? catalogLanguageFor(wanted) || "English" : "English";
   const searchQuery = said.query;
-  const anyLanguageWhenEmpty = language === "auto" && !said.language;
+  const anyLanguageWhenEmpty = !otherGames && language === "auto" && !said.language;
   const filters = { productGroup, productType, setName, dataFilter, rarity, language: languageScope, setCode: said.setCode };
   if (!force && !hasCatalogSearchCriteria({ query, barcode, productGroup, productType, setName, dataFilter, rarity })) {
     return {
@@ -1183,7 +1204,7 @@ export async function searchPokemonCatalog({
   }
 
   const normalizedPageSize = Math.min(Math.max(1, Number(pageSize || CATALOG_SEARCH_DEFAULT_LIMIT)), 50);
-  const cacheKey = catalogSearchCacheKey({ language: language === "auto" ? `auto:${languageScope}` : languageScope, setCode: said.setCode, query: searchQuery, barcode, mode, productGroup, productType, setName, dataFilter, rarity, sort, page, pageSize: normalizedPageSize, force, allowCompatibilityFallback });
+  const cacheKey = catalogSearchCacheKey({ game: scope.fallback ? `${scope.game}+${CATALOG_GAME_OTHERS}` : scope.game, language: language === "auto" ? `auto:${languageScope}` : languageScope, setCode: said.setCode, query: searchQuery, barcode, mode, productGroup, productType, setName, dataFilter, rarity, sort, page, pageSize: normalizedPageSize, force, allowCompatibilityFallback });
   const cached = getCachedCatalogSearch(cacheKey);
   if (cached) {
     debugCatalogSearch("cache-hit", {
@@ -1204,25 +1225,49 @@ export async function searchPokemonCatalog({
   const startedAt = nowMs();
   const searchPromise = (async () => {
   try {
-    const searchIn = (scope) => runSearchAgainstSource({
+    const searchIn = (languageFilter, gameFilter = otherGames ? scope.game : "") => runSearchAgainstSource({
       supabase,
-      sourceName: CATALOG_SEARCH_VIEW,
+      sourceName: gameFilter ? ALL_GAMES_SEARCH_VIEW : CATALOG_SEARCH_VIEW,
+      selectFields: gameFilter ? ALL_GAMES_SELECT_FIELDS : CATALOG_SELECT_FIELDS,
       query: searchQuery,
       barcode,
       mode,
-      filters: { ...filters, language: scope },
+      filters: { ...filters, language: languageFilter, game: gameFilter },
       sort,
       page,
       pageSize: normalizedPageSize,
       signal,
     });
-    let result = await searchIn(languageScope);
+    let result;
+    try {
+      result = await searchIn(languageScope);
+    } catch (error) {
+      // Another game's catalog is read from the newer view only: say so, never show Pokémon instead.
+      if (otherGames && error?.name !== "AbortError") throw new Error("This game's catalog could not be reached. Please try again.");
+      throw error;
+    }
     let searchedLanguage = languageScope;
+    let searchedGame = scope.game;
     // Nothing English matched a search that named no language: every language is looked in
     // (a Japanese-only card or box typed by its English name).
     if (anyLanguageWhenEmpty && !result.rows.length && page === 1) {
       result = await searchIn("");
       searchedLanguage = "";
+    }
+    // Nothing in Pokémon (the Market search box): every other game is looked in, so
+    // "Scar Mastermind" finds the Lorcana card. A catalog without other games keeps the empty page.
+    // Its later pages are asked for with game "others" (searchedGame says so).
+    if (scope.fallback && !result.rows.length && page === 1) {
+      try {
+        const others = await searchIn("", CATALOG_GAME_OTHERS);
+        if (others.rows.length) {
+          result = others;
+          searchedLanguage = "";
+          searchedGame = CATALOG_GAME_OTHERS;
+        }
+      } catch (error) {
+        if (error?.name === "AbortError") throw error;
+      }
     }
     const payload = {
       ...result,
@@ -1230,8 +1275,10 @@ export async function searchPokemonCatalog({
       pageSize: normalizedPageSize,
       hasMore: page * normalizedPageSize < result.count,
       usedFallback: false,
-      sourceName: CATALOG_SEARCH_VIEW,
+      sourceName: searchedGame === "pokemon" ? CATALOG_SEARCH_VIEW : ALL_GAMES_SEARCH_VIEW,
       searchedLanguage,
+      searchedGame,
+      searchedQuery: searchQuery,
       searchMode: mode,
       searchPhase: result.phase,
       elapsedMs: Math.round(nowMs() - startedAt),

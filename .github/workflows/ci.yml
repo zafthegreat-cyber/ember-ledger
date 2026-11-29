@@ -68,6 +68,7 @@ jobs:
           scripts/test-card-clue-match.mjs
           scripts/test-card-number-match.mjs
           scripts/test-card-language.mjs
+          scripts/test-catalog-games.mjs
           scripts/test-card-printings.mjs
           scripts/test-slab-label.mjs
           scripts/test-listing-screenshot.mjs

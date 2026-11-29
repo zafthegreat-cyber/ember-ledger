@@ -4,6 +4,7 @@ import { useContext, useId, useRef, useState } from "react";
 import { ExperiencePresentationContext } from "../utils/experiencePresentationContext";
 import "./market-search-results.css";
 import { buildManualMarketDraft, formatMarketQuoteValue, getMarketQuoteContext, getMarketResultMatchLabel } from "../utils/marketSearchPresentation.mjs";
+import { CATALOG_GAME_ALL, CATALOG_GAME_AUTO, catalogGameName, catalogGamesList } from "../utils/catalogGames.mjs";
 import {
   CommandMetricGrid,
   CommandBoardV4,
@@ -14,6 +15,8 @@ export default function MarketPage(props) {
   // decision rail, metric grid and feature-system cards stay for admins.
   const fullBoard = Boolean(useContext(ExperiencePresentationContext)?.showAdminTools);
   const {
+    catalogGame = CATALOG_GAME_AUTO,
+    catalogGameOptions = [],
     catalogImage,
     catalogSearch,
     catalogSearchHasRun,
@@ -30,6 +33,7 @@ export default function MarketPage(props) {
     openMarketProductAddFlow,
     openProductAddFlow,
     phase2RecentDeals,
+    setCatalogGame,
     setCatalogSearch,
     setTideTradrSubTab,
     submitCatalogSearch,
@@ -40,6 +44,10 @@ export default function MarketPage(props) {
   } = props;
   const searchInputRef = useRef(null);
   const searchStatusId = useId();
+  const gameChoiceId = useId();
+  // Nov 29 2026: the games the catalog holds besides Pokémon (the Game choice shows once there is one).
+  const catalogGameIds = catalogGameOptions.map((option) => option.value).filter((value) => value !== CATALOG_GAME_AUTO && value !== CATALOG_GAME_ALL);
+  const catalogGamesText = catalogGameIds.length > 3 ? `Pokémon and ${catalogGameIds.length} other games` : catalogGamesList(catalogGameIds);
   const marketResultCount = Math.max(0, Number(supabaseCatalogStatus.totalCount ?? tideTradrCatalogResults.length) || 0);
   const submittedQuery = String(submittedCatalogSearch || "").trim();
   const currentPage = Math.max(1, Number(supabaseCatalogStatus.page) || 1);
@@ -161,7 +169,7 @@ export default function MarketPage(props) {
       return product.name || product.productName || "Watched product";
     }
   };
-  const marketProductSubtitle = (product) => [product.setName || product.expansion || "No set", product.productType || product.kind || "Product"].filter(Boolean).join(" | ");
+  const marketProductSubtitle = (product) => [product.tcgGame && product.tcgGame !== "pokemon" ? catalogGameName(product.tcgGame) : "", product.setName || product.expansion || "No set", product.productType || product.kind || "Product"].filter(Boolean).join(" | ");
 
   return (
     <div className="market-command-only-route" aria-label="Market price research command center">
@@ -199,11 +207,21 @@ export default function MarketPage(props) {
               <div>
                 <span>Price discovery</span>
                 <h2>Market Product Search</h2>
-                <p>Search the Pokémon catalog for cards, sealed products, sets, UPCs, or SKUs. Other games can be tracked manually in Collection; live catalog and price lookup for those games are not connected.</p>
+                <p>{catalogGameIds.length
+                  ? `Search ${catalogGamesText} for cards, sealed products, sets, UPCs, or SKUs. Pokémon is searched first; pick a game, or add its name to your search. Other games can be tracked manually in Collection.`
+                  : "Search the Pokémon catalog for cards, sealed products, sets, UPCs, or SKUs. Other games can be tracked manually in Collection; live catalog and price lookup for those games are not connected."}</p>
               </div>
               <strong>{catalogSearchHasRun ? `${marketResultCount} results` : "Ready"}</strong>
             </div>
 
+            {catalogGameIds.length && setCatalogGame ? (
+              <div className="market-v4-game-choice">
+                <label htmlFor={gameChoiceId}>Game</label>
+                <select id={gameChoiceId} value={catalogGame} onChange={(event) => setCatalogGame(event.target.value)}>
+                  {catalogGameOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+              </div>
+            ) : null}
             <form
               className="market-v4-search-form"
               aria-label="Search the Market catalog"

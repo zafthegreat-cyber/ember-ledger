@@ -139,6 +139,7 @@ import {
 } from "./data/tcgOperatingSystem";
 import { POKEMON_SETS } from "./data/pokemonSetCatalog";
 import { COLLECTIBLE_GAMES, getRecordGame } from "./utils/collectibleGames.mjs";
+import { CATALOG_GAME_AUTO, CATALOG_GAME_OTHERS, catalogGameName, catalogGameOptions, validCatalogGameChoice } from "./utils/catalogGames.mjs";
 import "./data/storeGroups";
 import { DEFAULT_STORE_STATE_CODE, STORE_DIRECTORY_STATES, STORE_DIRECTORY_STATE_CODES, detectStoreStateFromText, getStoreDirectoryState, normalizeStoreStateCode, storeStateShortName } from "./data/storeStates";
 import { MARKET_SOURCES, MARKET_STATUS, MARKET_STATUS_LABELS } from "./data/marketSources";
@@ -6251,6 +6252,11 @@ export default function App() {
   const [catalogWatchlistFilter, setCatalogWatchlistFilter] = useState("All");
   const [catalogHistoryFilter, setCatalogHistoryFilter] = useState("All");
   const [catalogSort, setCatalogSort] = useState("bestMatch");
+  // Nov 29 2026: the game the Market search reads ("auto": Pokémon first, then every other game),
+  // the games the catalog holds besides Pokémon, and the game the last first page was found in.
+  const [catalogGame, setCatalogGame] = useState(CATALOG_GAME_AUTO);
+  const [catalogAvailableGames, setCatalogAvailableGames] = useState([]);
+  const catalogSearchedGameRef = useRef("pokemon");
   const [catalogViewMode, setCatalogViewMode] = useState(() => {
     if (typeof localStorage === "undefined") return "grid";
     const saved = localStorage.getItem(CATALOG_VIEW_STORAGE_KEY);
@@ -11783,6 +11789,8 @@ export default function App() {
     const mode = options.mode || "general";
     const force = Boolean(options.forceSearch);
     const barcode = options.barcode ?? catalogBarcodeSearch;
+    // A search that found nothing in Pokémon and showed other games keeps reading them on its later pages.
+    const gameChoice = options.game ?? (page > 1 && catalogSearchedGameRef.current === CATALOG_GAME_OTHERS ? CATALOG_GAME_OTHERS : catalogGame);
     const productGroup = options.productGroup || (
       catalogKindFilter === "card" ? "Cards" :
       catalogKindFilter === "sealed" ? "Sealed" :
@@ -11911,6 +11919,7 @@ export default function App() {
         pageSize,
         force,
         signal: searchController?.signal,
+        game: gameChoice,
       });
     } catch (error) {
       if (requestId !== supabaseCatalogRequestId.current) return;
@@ -11982,11 +11991,17 @@ export default function App() {
     }
     if (requestId !== supabaseCatalogRequestId.current) return;
 
+    const searchedGame = result.searchedGame || "pokemon";
+    const pokemonResults = searchedGame === "pokemon";
+    if (page === 1) catalogSearchedGameRef.current = searchedGame;
     const importedProducts = (result.rows || []).map(mapCatalog);
     const seedProductsForSearch = await localSeedPromise;
-    const localSeedMatches = page === 1 ? getLocalCatalogSeedMatches(cleanedSearch || barcode, pageSize, seedProductsForSearch) : [];
+    // The bundled seed is Pokémon only: it joins Pokémon results, never another game's.
+    const localSeedMatches = page === 1 && pokemonResults ? getLocalCatalogSeedMatches(cleanedSearch || barcode, pageSize, seedProductsForSearch) : [];
+    // Another game's results are matched to the words searched ("lorcana scar 1/204" searched "scar 1/204").
+    const matchQuery = pokemonResults ? cleanedSearch || barcode : String(result.searchedQuery || "").trim() || barcode;
     const combinedProducts = mergeCatalogProductLists(importedProducts, localSeedMatches)
-      .filter((product) => catalogCardQueryMatchesRow(cleanedSearch || barcode, product))
+      .filter((product) => catalogCardQueryMatchesRow(matchQuery, product))
       .slice(0, pageSize);
     setCatalogPagedResultIds(combinedProducts.map((product) => String(product.id)));
     setCatalogProducts((current) => {
@@ -11997,17 +12012,20 @@ export default function App() {
     const from = (page - 1) * pageSize;
     const totalCount = result.count === null || result.count === undefined
       ? null : Math.max(Number(result.count) || 0, from + combinedProducts.length);
-    const coverageWarning = await buildCatalogSealedCoverageWarning({
+    const coverageWarning = pokemonResults ? await buildCatalogSealedCoverageWarning({
       query: cleanedSearch || searchTerm,
       productGroup,
       products: combinedProducts,
       totalCount,
       result,
-    });
+    }) : null;
     const visibleMatchCount = combinedProducts.length;
     const loadedEnd = totalCount === null ? from + visibleMatchCount : Math.min(from + visibleMatchCount, totalCount);
     const missText = result.exactMiss ? " No exact barcode match found." : "";
     const fallbackText = result.usedFallback ? " Search is using the safe compatibility view for this beta build." : "";
+    const gameText = searchedGame === CATALOG_GAME_OTHERS && gameChoice !== CATALOG_GAME_OTHERS
+      ? " Nothing in Pokémon matched, so other games are shown."
+      : !pokemonResults && catalogGameName(searchedGame) ? ` Showing ${catalogGameName(searchedGame)}.` : "";
     setSupabaseCatalogStatus({
       loading: false,
       loadedCount: visibleMatchCount,
@@ -12016,7 +12034,7 @@ export default function App() {
       totalCount,
       hasMore: Boolean(result.hasMore),
       message: visibleMatchCount
-        ? `Showing ${from + 1}-${loadedEnd} of ${totalCount ?? "many"} catalog matches.${result.exactCount ? ` ${result.exactCount} exact match${result.exactCount === 1 ? "" : "es"} prioritized.` : ""}${missText}${fallbackText}`
+        ? `Showing ${from + 1}-${loadedEnd} of ${totalCount ?? "many"} catalog matches.${gameText}${result.exactCount ? ` ${result.exactCount} exact match${result.exactCount === 1 ? "" : "es"} prioritized.` : ""}${missText}${fallbackText}`
         : `No matching products found. Try a different name, set, barcode, or product type.${missText}${fallbackText}`,
       error: "",
       exactMatchCount: result.exactCount || 0,
@@ -12122,7 +12140,17 @@ export default function App() {
       }).then(() => scrollToResultsTop(catalogResultsRef));
     }, 200);
     return () => window.clearTimeout(timer);
-  }, [activeTab, tideTradrSubTab, catalogSearchHasRun, catalogKindFilter, catalogTypeFilter, catalogSetFilter, catalogDataFilter, catalogRarityFilter, catalogSort, catalogPageSize, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun]);
+  }, [activeTab, tideTradrSubTab, catalogSearchHasRun, catalogKindFilter, catalogTypeFilter, catalogSetFilter, catalogDataFilter, catalogRarityFilter, catalogSort, catalogPageSize, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun, catalogGame]);
+
+  // Nov 29 2026: the games the catalog holds besides Pokémon (read once, when the Market opens).
+  useEffect(() => {
+    if (activeTab !== "market" || !isSupabaseConfigured || !supabase || catalogAvailableGames.length) return undefined;
+    let live = true;
+    import("./services/gameCatalog.mjs")
+      .then(({ gamesWithSets, readGameSets }) => readGameSets(supabase).then((rows) => { if (live) setCatalogAvailableGames(gamesWithSets(rows)); }))
+      .catch(() => {});
+    return () => { live = false; };
+  }, [activeTab, catalogAvailableGames.length]);
 
   useEffect(() => {
     if (activeFlowModal?.type !== "multiDestinationAdd") return undefined;
@@ -22678,6 +22706,8 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
         multiDestinationForm.receiptId ? `Linked to receipt ${multiDestinationForm.receiptId} from ${multiDestinationForm.receiptMerchant || "saved receipt"}.` : ""
       ),
       sourceType: selectedCatalog ? "TideTradr" : "Multi-destination add",
+      // Nov 29 2026: another game's catalog item is filed with its game (Collect's game filter, Sets, Sell).
+      ...(selectedCatalog?.tcgGame && selectedCatalog.tcgGame !== "pokemon" ? { tcgGame: selectedCatalog.tcgGame } : {}),
     };
 
     try {
@@ -23253,7 +23283,9 @@ function mapCatalog(row) {
     name,
     productName: catalogType === "card" ? "" : row.productName || row.product_name || name,
     cardName: catalogType === "card" ? row.cardName || row.card_name || name : row.cardName || row.card_name || "",
-    pokemonName: row.pokemonName || row.pokemon_name || (catalogType === "card" ? name : ""),
+    // Nov 29 2026: rows from catalog_search_all_games say their game; only a Pokémon card's name is a Pokémon's.
+    ...(row.game && typeof row.game === "string" ? { tcgGame: row.game } : {}),
+    pokemonName: row.pokemonName || row.pokemon_name || (catalogType === "card" && (!row.game || row.game === "pokemon") ? name : ""),
     category: row.category || "Pokemon",
     setName: officialExpansionName || row.setName || row.set_name || row.source_group_name || row.expansion || "",
     legacySetName: row.setName || row.set_name || "",
@@ -35089,6 +35121,11 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         marketSummary: selectedCatalogDetailExtra?.marketSummary || selectedCatalogDetailBaseProduct.marketSummary || null,
       }
     : null;
+  // Nov 29 2026: another game's item shows its game and leaves out Pokémon's card facts (HP, Stage, ...).
+  const selectedCatalogDetailGame = selectedCatalogDetailProduct ? selectedCatalogDetailProduct.tcgGame || getRecordGame(selectedCatalogDetailProduct) : "";
+  const selectedCatalogDetailOtherGame = selectedCatalogDetailGame && !["pokemon", "unspecified"].includes(selectedCatalogDetailGame)
+    ? catalogGameName(selectedCatalogDetailGame)
+    : "";
   const selectedCatalogDetailIsCard = isCatalogCardProduct(selectedCatalogDetailProduct);
   const selectedCatalogDetailIsCodeCard = isCatalogCodeCardProduct(selectedCatalogDetailProduct);
   const selectedCatalogDetailIsSealed = isCatalogSealedProduct(selectedCatalogDetailProduct) && !selectedCatalogDetailIsCard;
@@ -47204,6 +47241,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     catalogSetFilter,
     catalogSetOptions,
     catalogSort,
+    catalogGame: validCatalogGameChoice(catalogGame, catalogAvailableGames),
+    catalogGameOptions: catalogGameOptions(catalogAvailableGames),
     catalogTitle,
     catalogTypeFilter,
     catalogTypeOptions,
@@ -47250,6 +47289,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     setCatalogSearchHasRun,
     setCatalogSetFilter,
     setCatalogSort,
+    setCatalogGame: (value) => setCatalogGame(validCatalogGameChoice(value, catalogAvailableGames)),
     setCatalogTypeFilter,
     setCatalogViewMode,
     setEmberAssistOpen,
@@ -50624,6 +50664,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         {!activeTabLocked && activeTab === "collectionWorkspace" && (
           <LazyToolBoundary label="Loading Collection...">
             <CollectionWorkspace
+              catalogClient={isSupabaseConfigured ? supabase : null}
               ownerSession={ownerSession}
               key={`${currentWorkspaceUserId}:${activeWorkspaceId}`}
               experiencePresentation={experiencePresentation}
@@ -51999,6 +52040,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                       </div>
                     ) : null}
 	                    <div className="catalog-detail-grid catalog-detail-core-grid">
+	                      {selectedCatalogDetailOtherGame ? <DetailItem label="Game" value={selectedCatalogDetailOtherGame} /> : null}
 	                      <DetailItem label="Product Type" value={catalogProductTypeLabel(selectedCatalogDetailProduct)} />
 	                      <DetailItem label="Set / Expansion" value={catalogExpansionName(selectedCatalogDetailProduct)} />
 	                      <DetailItem label="Market Price" value={hasCatalogMarketPrice(selectedCatalogDetailPricingProduct) ? money(selectedCatalogDetailMarketInfo?.currentMarketValue) : "Market data unavailable"} />
@@ -52183,6 +52225,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                       <DetailItem label="Card Name" value={catalogTitle(selectedCatalogDetailProduct)} />
                       <DetailItem label="Set" value={catalogExpansionName(selectedCatalogDetailProduct)} />
                       <DetailItem label="Series" value={selectedCatalogDetailProduct.expansionSeries || selectedCatalogDetailProduct.productLine} />
+                      {!selectedCatalogDetailOtherGame ? <>
                       <DetailItem label="Stage" value={catalogCardDetails(selectedCatalogDetailProduct).stage} />
                       <DetailItem label="Evolves From" value={catalogCardDetails(selectedCatalogDetailProduct).evolvesFrom} />
                       <DetailItem label="Type" value={(catalogCardDetails(selectedCatalogDetailProduct).types || []).join(", ")} />
@@ -52192,13 +52235,14 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                       <DetailItem label="Weakness" value={(catalogCardDetails(selectedCatalogDetailProduct).weaknesses || []).map((entry) => `${entry.type || ""} ${entry.value || ""}`.trim()).join(", ")} />
                       <DetailItem label="Resistance" value={(catalogCardDetails(selectedCatalogDetailProduct).resistances || []).map((entry) => `${entry.type || ""} ${entry.value || ""}`.trim()).join(", ")} />
                       <DetailItem label="Retreat Cost" value={(catalogCardDetails(selectedCatalogDetailProduct).retreatCost || []).join(", ")} />
+                      </> : null}
                       <DetailItem label="Card Number" value={catalogCardDetails(selectedCatalogDetailProduct).cardNumber || selectedCatalogDetailProduct.cardNumber} />
                       <DetailItem label="Printed Total" value={catalogCardDetails(selectedCatalogDetailProduct).printedTotal || selectedCatalogDetailProduct.printedTotal} />
                       <DetailItem label="Rarity" value={catalogCardDetails(selectedCatalogDetailProduct).rarity || selectedCatalogDetailProduct.rarity} />
                       <DetailItem label="Illustrator" value={catalogCardDetails(selectedCatalogDetailProduct).artist} />
-                      <DetailItem label="Regulation Mark" value={catalogCardDetails(selectedCatalogDetailProduct).regulationMark} />
+                      {!selectedCatalogDetailOtherGame ? <DetailItem label="Regulation Mark" value={catalogCardDetails(selectedCatalogDetailProduct).regulationMark} /> : null}
                       <DetailItem label="Flavor Text" value={catalogCardDetails(selectedCatalogDetailProduct).flavorText} />
-                      <DetailItem label="Pokedex #" value={(catalogCardDetails(selectedCatalogDetailProduct).nationalPokedexNumbers || []).join(", ")} />
+                      {!selectedCatalogDetailOtherGame ? <DetailItem label="Pokedex #" value={(catalogCardDetails(selectedCatalogDetailProduct).nationalPokedexNumbers || []).join(", ")} /> : null}
                       <DetailItem label="Variants" value={selectedCatalogDetailVariants.map((variant) => variant.variantName).join(", ")} />
                       <DetailItem label="Market Price" value={money(selectedCatalogDetailMarketInfo?.currentMarketValue)} />
                       <DetailItem label="Low / Mid / High" value={`${money(selectedCatalogDetailPricingProduct?.lowPrice)} / ${money(selectedCatalogDetailPricingProduct?.midPrice)} / ${money(selectedCatalogDetailPricingProduct?.highPrice)}`} />
