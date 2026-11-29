@@ -20253,61 +20253,70 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
   // row is matched in the background with the same one-card check "Save all" uses, so
   // the row shows its card, set and price, and the list shows a running total.
   async function matchCardScanRows(rows = []) {
-    for (const row of rows) {
-      // A row with no number is still matched when the reader handed over clues, and a row
-      // with no name when its number was read in full ("75/102").
-      const fullNumber = String(row.cardNumber || "").includes("/");
-      // Nov 29 2026: a row the text alone cannot match is still checked the other ways.
-      const readable = !(!String(row.cardName || "").trim() && !row.scanClues?.namesInText?.length && !fullNumber) && !(!String(row.cardNumber || "").trim() && !row.scanClues);
-      if (!readable && !row.scanPictureHash && !scanPhotosRef.current.has(row.id)) continue;
-      let product = null;
-      let others = 0;
-      let byClues = false;
-      let byNumber = false;
-      // The number's card also has its name in what was read (Raticate 40/102, read right,
-      // picked among the cards that share the number): a plain match, nothing was hard to read.
-      let nameAgrees = false;
-      let choices = [];
-      let choicesBy = "";
-      if (readable) {
-        try { ({ card: product, others, byClues = false, byNumber = false, nameAgrees = false, choices = [], choicesBy = "" } = await matchScannedCardRow(row)); } catch { product = null; }
-      }
-      // Nov 29 2026 (owner: "all different types of matching- relying one one is a good way to fail"):
-      // the text's match is one signal; the picture memory and the AI are the others.
-      const checked = await crossCheckScannedRow(row, { card: product, choices: choices || [] });
-      let agreedNote = "";
-      let filledFrom = null;
-      if (checked.used) {
-        const decision = checked.decision;
-        if (decision.card && String(decision.card.id) !== String(product?.id || "")) {
-          product = decision.card; others = 0; byClues = false; byNumber = false; nameAgrees = true;
-        } else if (!decision.card && product) {
-          product = null;
-        }
-        if (decision.card && decision.agreedBy.some((source) => source !== "text")) agreedNote = describeAgreement(decision.agreedBy);
-        if (!decision.card) { choices = decision.choices; choicesBy = decision.choices.length ? "signals" : choicesBy; }
-        filledFrom = !readable ? (decision.card || null) : null;
-      }
-      // Nov 27 2026 (non-English cards): a card in another language is named so ("· Japanese"),
-      // and the price is the one the copy's language shows (none for a Korean copy).
-      const copyLanguage = (card) => languageForCatalogCard(row.language, card?.language);
-      const marketValue = product ? cardLanguagePrice(copyLanguage(product), Number(getTideTradrMarketInfo(product).currentMarketValue || product.marketPrice || product.midPrice || 0)) : 0;
-      const labelOf = (card) => [catalogTitle(card), card.setName || card.expansion, card.cardNumber, cardLanguageBadge(card.language)].filter(Boolean).join(" · ");
-      const valueOf = (card) => { const value = cardLanguagePrice(copyLanguage(card), Number(getTideTradrMarketInfo(card).currentMarketValue || card.marketPrice || card.midPrice || 0)); return Number.isFinite(value) && value > 0 ? value : 0; };
-      const matchedLanguage = normalizeCardLanguage(row.language);
-      // A card whose text was not read takes the name and number of the card the other checks agreed on.
-      const guardFor = `${row.cardName}|${row.cardNumber}`;
-      const named = filledFrom ? { cardName: catalogTitle(filledFrom), cardNumber: String(filledFrom.cardNumber || filledFrom.card_number || ""), unread: false } : {};
-      const forKey = filledFrom ? `${named.cardName}|${named.cardNumber}` : guardFor;
-      const patch = product
-        ? { ...named, ...(checked.used ? { scanNote: agreedNote ? "" : row.scanNote, aiChecked: checked.askedAi || row.aiChecked || false } : {}), matchedAgreed: agreedNote, matchedProduct: product, matchState: "matched", matchedBy: agreedNote ? "signals" : byClues ? "clues" : byNumber && !nameAgrees ? "numberOnly" : "number", matchedChoices: [], matchedOthers: others || 0, matchedLabel: labelOf(product), matchedValue: Number.isFinite(marketValue) && marketValue > 0 ? marketValue : 0, matchedFor: forKey, matchedLanguage }
-        : { ...(checked.used ? { aiChecked: checked.askedAi || row.aiChecked || false } : {}), ...(!readable ? { scanNote: checked.aiNote || "Not read: type the details" } : {}), matchedAgreed: "", matchedProduct: null, matchState: "review", matchedBy: "", matchedChoicesBy: choicesBy === "number" || choicesBy === "either" || choicesBy === "signals" ? choicesBy : "", matchedChoices: (choices || []).slice(0, 4).map((card) => ({ product: card, label: labelOf(card), name: cardNameForChoice(catalogTitle(card)), short: [card.setName || card.expansion, card.cardNumber, cardLanguageBadge(card.language)].filter(Boolean).join(" · "), value: valueOf(card) })), matchedLabel: "", matchedValue: 0, matchedFor: forKey, matchedLanguage };
-      setQuickAddWizard((current) => ({
-        ...current,
-        // A row whose name, number or language changed while it was matched waits for its own match.
-        cardScanRows: (current.cardScanRows || []).map((candidate) => (candidate.id === row.id && `${candidate.cardName}|${candidate.cardNumber}` === guardFor && normalizeCardLanguage(candidate.language) === matchedLanguage ? { ...candidate, ...patch } : candidate)),
-      }));
+    // Nov 29 2026 (speeds): three rows are matched at a time instead of one after another, so a
+    // binder page's lookups overlap and one slow AI check no longer holds up the rows after it.
+    // Each row still files itself by the same rules (its own patch, kept only if the row is unchanged).
+    const waiting = [...rows];
+    const matchNext = async () => {
+      while (waiting.length) await matchOneCardScanRow(waiting.shift());
+    };
+    await Promise.all(Array.from({ length: Math.min(3, waiting.length) }, matchNext));
+  }
+
+  async function matchOneCardScanRow(row) {
+    // A row with no number is still matched when the reader handed over clues, and a row
+    // with no name when its number was read in full ("75/102").
+    const fullNumber = String(row.cardNumber || "").includes("/");
+    // Nov 29 2026: a row the text alone cannot match is still checked the other ways.
+    const readable = !(!String(row.cardName || "").trim() && !row.scanClues?.namesInText?.length && !fullNumber) && !(!String(row.cardNumber || "").trim() && !row.scanClues);
+    if (!readable && !row.scanPictureHash && !scanPhotosRef.current.has(row.id)) return;
+    let product = null;
+    let others = 0;
+    let byClues = false;
+    let byNumber = false;
+    // The number's card also has its name in what was read (Raticate 40/102, read right,
+    // picked among the cards that share the number): a plain match, nothing was hard to read.
+    let nameAgrees = false;
+    let choices = [];
+    let choicesBy = "";
+    if (readable) {
+      try { ({ card: product, others, byClues = false, byNumber = false, nameAgrees = false, choices = [], choicesBy = "" } = await matchScannedCardRow(row)); } catch { product = null; }
     }
+    // Nov 29 2026 (owner: "all different types of matching- relying one one is a good way to fail"):
+    // the text's match is one signal; the picture memory and the AI are the others.
+    const checked = await crossCheckScannedRow(row, { card: product, choices: choices || [] });
+    let agreedNote = "";
+    let filledFrom = null;
+    if (checked.used) {
+      const decision = checked.decision;
+      if (decision.card && String(decision.card.id) !== String(product?.id || "")) {
+        product = decision.card; others = 0; byClues = false; byNumber = false; nameAgrees = true;
+      } else if (!decision.card && product) {
+        product = null;
+      }
+      if (decision.card && decision.agreedBy.some((source) => source !== "text")) agreedNote = describeAgreement(decision.agreedBy);
+      if (!decision.card) { choices = decision.choices; choicesBy = decision.choices.length ? "signals" : choicesBy; }
+      filledFrom = !readable ? (decision.card || null) : null;
+    }
+    // Nov 27 2026 (non-English cards): a card in another language is named so ("· Japanese"),
+    // and the price is the one the copy's language shows (none for a Korean copy).
+    const copyLanguage = (card) => languageForCatalogCard(row.language, card?.language);
+    const marketValue = product ? cardLanguagePrice(copyLanguage(product), Number(getTideTradrMarketInfo(product).currentMarketValue || product.marketPrice || product.midPrice || 0)) : 0;
+    const labelOf = (card) => [catalogTitle(card), card.setName || card.expansion, card.cardNumber, cardLanguageBadge(card.language)].filter(Boolean).join(" · ");
+    const valueOf = (card) => { const value = cardLanguagePrice(copyLanguage(card), Number(getTideTradrMarketInfo(card).currentMarketValue || card.marketPrice || card.midPrice || 0)); return Number.isFinite(value) && value > 0 ? value : 0; };
+    const matchedLanguage = normalizeCardLanguage(row.language);
+    // A card whose text was not read takes the name and number of the card the other checks agreed on.
+    const guardFor = `${row.cardName}|${row.cardNumber}`;
+    const named = filledFrom ? { cardName: catalogTitle(filledFrom), cardNumber: String(filledFrom.cardNumber || filledFrom.card_number || ""), unread: false } : {};
+    const forKey = filledFrom ? `${named.cardName}|${named.cardNumber}` : guardFor;
+    const patch = product
+      ? { ...named, ...(checked.used ? { scanNote: agreedNote ? "" : row.scanNote, aiChecked: checked.askedAi || row.aiChecked || false } : {}), matchedAgreed: agreedNote, matchedProduct: product, matchState: "matched", matchedBy: agreedNote ? "signals" : byClues ? "clues" : byNumber && !nameAgrees ? "numberOnly" : "number", matchedChoices: [], matchedOthers: others || 0, matchedLabel: labelOf(product), matchedValue: Number.isFinite(marketValue) && marketValue > 0 ? marketValue : 0, matchedFor: forKey, matchedLanguage }
+      : { ...(checked.used ? { aiChecked: checked.askedAi || row.aiChecked || false } : {}), ...(!readable ? { scanNote: checked.aiNote || "Not read: type the details" } : {}), matchedAgreed: "", matchedProduct: null, matchState: "review", matchedBy: "", matchedChoicesBy: choicesBy === "number" || choicesBy === "either" || choicesBy === "signals" ? choicesBy : "", matchedChoices: (choices || []).slice(0, 4).map((card) => ({ product: card, label: labelOf(card), name: cardNameForChoice(catalogTitle(card)), short: [card.setName || card.expansion, card.cardNumber, cardLanguageBadge(card.language)].filter(Boolean).join(" · "), value: valueOf(card) })), matchedLabel: "", matchedValue: 0, matchedFor: forKey, matchedLanguage };
+    setQuickAddWizard((current) => ({
+      ...current,
+      // A row whose name, number or language changed while it was matched waits for its own match.
+      cardScanRows: (current.cardScanRows || []).map((candidate) => (candidate.id === row.id && `${candidate.cardName}|${candidate.cardNumber}` === guardFor && normalizeCardLanguage(candidate.language) === matchedLanguage ? { ...candidate, ...patch } : candidate)),
+    }));
   }
 
   // Nov 29 2026: the other checks for a scanned card. The picture memory (the user's own

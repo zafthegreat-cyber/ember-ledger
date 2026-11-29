@@ -160,3 +160,47 @@ test("the live matcher: the picture memory and the AI check the text (Nov 29 202
   assert.deepEqual(asked.sort(), ["aisSplit", "bothAis"], "the AI is asked only about cards nothing else settled");
   assert.deepEqual([...photos.keys()], [], "held photos are let go once the card is settled or the AI has looked");
 });
+
+test("a binder page's rows are matched three at a time, and a slow AI check holds up no other row (Nov 29 2026, speeds)", async () => {
+  const source = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const start = source.indexOf("  async function matchCardScanRows(rows = []) {");
+  const end = source.indexOf("\n  function setQuickAddPath(", start);
+  let inFlight = 0;
+  let most = 0;
+  const later = (ms, value) => new Promise((settle) => setTimeout(() => settle(value), ms));
+  const filed = [];
+  let state = { cardScanRows: [
+    { id: "slowAi", cardName: "", cardNumber: "", unread: true, scanned: true },
+    ...Array.from({ length: 8 }, (_, index) => ({ id: `row${index}`, cardName: "Pikachu", cardNumber: "025/165" })),
+  ] };
+  let aiDone = false;
+  const scope = {
+    ...(await import("../src/utils/cardLanguage.mjs")),
+    ...(await import("../src/utils/scanSignals.mjs")),
+    matchScannedCardRow: async (row) => {
+      inFlight += 1;
+      most = Math.max(most, inFlight);
+      await later(20);
+      inFlight -= 1;
+      return { card: row.cardName === "Pikachu" ? { id: "pika", name: "Pikachu", setName: "151", cardNumber: "025/165", marketPrice: 4 } : null, others: 0 };
+    },
+    getTideTradrMarketInfo: (product) => ({ currentMarketValue: product.marketPrice }),
+    catalogTitle: (product) => product.name,
+    cardNameForChoice: (name) => name,
+    setQuickAddWizard: (fn) => {
+      const before = new Map(state.cardScanRows.map((row) => [row.id, row.matchState]));
+      state = fn(state);
+      for (const row of state.cardScanRows) if (row.matchState && !before.get(row.id)) filed.push({ id: row.id, aiDone });
+    },
+    matchCardPicture: () => [],
+    scanPhotosRef: { current: new Map([["slowAi", "photo"]]) },
+    cardPicturesRef: { current: [] },
+    // The first row's AI check takes far longer than every other row's lookup.
+    scannerAi: { allowed: true, onIdentify: async () => { inFlight += 1; most = Math.max(most, inFlight); await later(300); inFlight -= 1; aiDone = true; return { ok: false }; } },
+  };
+  vm.runInNewContext(source.slice(start, end) + "\nglobalThis.match = matchCardScanRows;", scope);
+  await scope.match(state.cardScanRows);
+  assert.equal(most, 3, "three rows at once (lookups and the AI check), never more");
+  assert.equal(state.cardScanRows.filter((row) => row.matchState === "matched").length, 8, "every readable row is filed");
+  assert.ok(filed.filter((entry) => entry.id !== "slowAi").every((entry) => !entry.aiDone), "the other rows were filed while the slow AI check was still out");
+});

@@ -988,3 +988,24 @@ and are in `docs/MUST_WEEK1_PC_CHECKLIST.md`.
   `node scripts/import-state-stores.cjs --all --near-only`.
 - The importer's header now says to ask the owner before pointing a refresh at
   another Overpass server.
+
+### November 29: speed (measured on a phone-sized screen, CPU slowed 4x, Fast 4G)
+
+- **First pass (f9ecf12b).** Collect drew every tile at once: it now draws 48
+  and more as you scroll (2,000 cards: open Collect 49 s -> 4.2 s, back to it
+  85 s -> 3.5 s, a card page 25 s -> 0.7 s). Start-up stopped downloading
+  2.8 MB of full-size brand pictures and three chunks it did not need (guest
+  Home on code3tcg.app 5.8 s / 5.3 MB -> 4.1 s / 2.3 MB).
+- **Scan cards.** Tapping Scan cards loads the camera and the text reader at
+  once, the reader's warm-up fetches its name lists, and the 2.9 MB language
+  file downloads alongside the engine. A camera picture skips a thumbnail
+  nothing used, and a card whose name and number were both read is priced
+  from one catalog lookup instead of two (card facts are fetched only for the
+  number-alone match, in batches asked at once). A device's first scan, local
+  build, median of 4: reader ready 5.7 s -> 4.6 s after the tap, first card
+  named 6.5 s -> 5.3 s after the camera starts, three cards 14.4 s -> 12.4 s.
+- **Binder pages** match three rows at a time instead of one after another,
+  so nine cards' lookups overlap and one slow AI check (up to a minute) no
+  longer holds up the rows after it. Each row files by the same rules.
+- **Collect** reuses its groups when nothing is filtered out, instead of
+  grouping every copy twice.
