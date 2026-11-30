@@ -1262,8 +1262,9 @@ Each item was checked against `main` first. Tests: `scripts/test-tracker-improve
   requests are kept only on the device (`et-tcg-beta-readiness`); a server copy needs a new table.
   #70 team-set badges need a review-date field to show when a set was last reviewed. #62 the Discord
   restock feed edge function is in the repo; deploying it to Supabase is the owner's step.
-- **Release state.** Tracker batches 1-6 are on `main`. CI passed on batch 3 (`a343a8a8`) and on
-  batches 4-5 (`bdec9f0f`); batch 6 and this entry were pushed after that. Vercel builds
-  each push (READY, production), but code3tcg.app still serves `dpl_5atNxcEXPLD1FVcQBcMQUjZL497H`
-  (commit 6119450, promoted about 18:50 UTC Nov 29): later builds are not put on the domain by
-  themselves, so none of tonight's tracker work is live until the owner promotes a build.
+- **Release state.** Tracker batches 1-6 are on `main`, and CI passed on batch 3 (`a343a8a8`),
+  batches 4-5 (`bdec9f0f`) and batch 6 with this entry (`3b01c79b`). Since about 18:50 UTC Nov 29
+  the domain had stayed on 6119450 while later builds were READY. The owner then promoted
+  `3b01c79b`, so code3tcg.app serves it (`dpl_3KygMYfGkD6g5MPWnAzcLhTWub25`, alias checked) and
+  tracker batches 1-6 are live. Automatic domain assignment is on again, so a green push to `main`
+  should go live by itself; check the code3tcg.app alias after each push.
