@@ -78,6 +78,8 @@ const lightX = object => object.evaluate(node => parseFloat(node.style.getProper
     const tileLight = () => tile(portfolio, "QA Holo Card").evaluate(node => parseFloat(node.style.getPropertyValue("--tile-light-x") || "50"));
     await tilt(page, 45, 0); await tilt(page, 45, 20);
     await expect.poll(tileLight).toBeLessThan(30);
+    // A card tile itself turns further than the old 12 degrees.
+    await expect.poll(() => tile(portfolio, "QA Holo Card").evaluate(node => parseFloat(node.style.getPropertyValue("--item-yaw")))).toBeGreaterThan(12.5);
     await tilt(page, 45, -20);
     await expect.poll(tileLight).toBeGreaterThan(70);
     await tile(portfolio, "QA Holo Card").scrollIntoViewIfNeeded();
@@ -93,6 +95,9 @@ const lightX = object => object.evaluate(node => parseFloat(node.style.getProper
     const flat = await lightX(object);
     await tilt(page, 45, 20);
     await expect.poll(() => lightX(object)).toBeLessThan(flat - 25);
+    // The card itself turns and slides with the phone, well past the light's angle.
+    await expect.poll(() => object.evaluate(node => parseFloat(node.style.getPropertyValue("--inspect-yaw")))).toBeGreaterThan(20);
+    assert.ok(await object.evaluate(node => parseFloat(node.style.getPropertyValue("--inspect-drift-x"))) > 8, "the card slides toward the side tipped down");
     await tilt(page, 45, -20);
     await expect.poll(() => lightX(object)).toBeGreaterThan(flat + 25);
     const foil = await object.locator(".product-inspect__foil").evaluate(node => ({ opacity: Number(getComputedStyle(node).opacity), blend: getComputedStyle(node).mixBlendMode }));

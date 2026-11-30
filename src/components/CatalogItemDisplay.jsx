@@ -3,7 +3,7 @@ import ItemPhoto from './ItemPhoto.jsx';
 import FaceArtwork from './ProductFaceArtwork.jsx';
 import registry from '../data/productInspectionFaces.json';
 import { productInspectionProfile, resolveInspectionArtwork, validInspectionQuad } from '../utils/productInspection.mjs';
-import { subscribeCatalogTilt } from '../utils/catalogMotion.mjs';
+import { PHONE_TILE_MOTION, phoneItemMotion, subscribeCatalogTilt } from '../utils/catalogMotion.mjs';
 import { cardFoilMask, tileFoilLight } from '../utils/cardSurface.mjs';
 import './catalog-item-display.css';
 
@@ -32,7 +32,8 @@ function ItemDisplay({product,src,alt,sizes,fallbackClassName}) {
   },[aspect]);
   useEffect(()=>{
     let unsubscribe;
-    const apply=next=>{const node=surface.current;if(node){node.style.setProperty('--item-pitch',`${next.pitch}deg`);node.style.setProperty('--item-yaw',`${next.yaw}deg`);lightTile(node,next);}};
+    // Card tiles turn and slide further with the phone; other items keep the gentle turn.
+    const apply=next=>{const node=surface.current;if(node){const turn=node.dataset.card==='true'?phoneItemMotion(next,PHONE_TILE_MOTION):{pitch:next.pitch,yaw:next.yaw,driftX:0,driftY:0};node.style.setProperty('--item-pitch',`${turn.pitch}deg`);node.style.setProperty('--item-yaw',`${turn.yaw}deg`);node.style.setProperty('--item-drift-x',`${turn.driftX}px`);node.style.setProperty('--item-drift-y',`${turn.driftY}px`);lightTile(node,next);}};
     const observe=visible=>{unsubscribe?.();unsubscribe=visible?subscribeCatalogTilt(apply):undefined;if(!visible)apply({pitch:0,yaw:0});};
     const observer=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>observe(entries[0].isIntersecting));
     if(observer)observer.observe(host.current);else observe(true);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CATALOG_TILT_DEGREES, catalogTiltFromOrientation, createCatalogMotionController, followCatalogBaseline, smoothCatalogTilt } from "../src/utils/catalogMotion.mjs";
+import { CATALOG_TILT_DEGREES, PHONE_CARD_MOTION, PHONE_TILE_MOTION, catalogTiltFromOrientation, createCatalogMotionController, followCatalogBaseline, phoneItemMotion, smoothCatalogTilt } from "../src/utils/catalogMotion.mjs";
 
 function fixture({ coarse = true, reduced = false, permission, supported = true } = {}) {
   class TrackedTarget extends EventTarget {
@@ -129,4 +129,24 @@ test("sensor readings are smoothed over a few frames, then frames stop while the
   assert.equal(f.frames.size, 0, "no frames run once the light has caught up");
   f.emit(45, 33); assert.equal(f.frames.size, 1); f.flush(time += 16); assert.equal(f.frames.size, 0, "an unchanged reading settles in one frame");
   cleanup();
+});
+
+test("a card turns and slides with the phone well past the light's angle", () => {
+  const flat = phoneItemMotion({ x: 0, y: 0 }, PHONE_CARD_MOTION);
+  assert.deepEqual(flat, { yaw: 0, pitch: 0, driftX: 0, driftY: 0 });
+  // A 20 degree roll to the right: the light sees about 9 degrees, the card turns over 20.
+  const tilt = catalogTiltFromOrientation({ beta: 45, gamma: 20 }, { beta: 45, gamma: 0 });
+  const card = phoneItemMotion(tilt, PHONE_CARD_MOTION), tile = phoneItemMotion(tilt, PHONE_TILE_MOTION);
+  assert.ok(tilt.yaw > 8 && tilt.yaw < 10, `light angle ${tilt.yaw}`);
+  assert.ok(card.yaw > 20 && card.yaw <= PHONE_CARD_MOTION.turn, `card turn ${card.yaw}`);
+  assert.ok(tile.yaw > 14 && tile.yaw < card.yaw, `tile turn ${tile.yaw}`);
+  assert.ok(card.driftX > 8 && card.driftX <= PHONE_CARD_MOTION.drift, "the card slides toward the side tipped down");
+  assert.equal(card.pitch, 0); assert.equal(card.driftY, 0);
+  // Tipping the top toward you turns it the other way and slides it down the screen.
+  const upright = phoneItemMotion(catalogTiltFromOrientation({ beta: 65, gamma: 0 }, { beta: 45, gamma: 0 }), PHONE_CARD_MOTION);
+  assert.ok(upright.pitch < -20 && upright.driftY > 4, JSON.stringify(upright));
+  // Never past the limits, and missing readings rest flat.
+  assert.deepEqual(phoneItemMotion({ x: 3, y: -3 }, PHONE_CARD_MOTION), { yaw: 30, pitch: 30, driftX: 14, driftY: -8.4 });
+  assert.deepEqual(phoneItemMotion({ pitch: 0, yaw: 0 }, PHONE_TILE_MOTION), { yaw: 0, pitch: 0, driftX: 0, driftY: 0 });
+  assert.deepEqual(phoneItemMotion(null), { yaw: 0, pitch: 0, driftX: 0, driftY: 0 });
 });

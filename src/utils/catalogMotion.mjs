@@ -32,6 +32,18 @@ export function followCatalogBaseline(sample, baseline, reach = BASELINE_REACH) 
   return beta || gamma ? { ...baseline, beta: baseline.beta + beta, gamma: baseline.gamma + gamma } : baseline;
 }
 
+// How far phone tilt turns and slides an item on screen. A card follows the
+// phone like one held in the hand: it turns well past the light's 12 degrees and
+// slides a little toward whichever side is tipped down. Boxes and photos keep
+// the gentle turn. The light keeps using the controller's own angles.
+export const PHONE_CARD_MOTION = Object.freeze({ turn: 30, drift: 14 });
+export const PHONE_TILE_MOTION = Object.freeze({ turn: 20, drift: 4 });
+export function phoneItemMotion(tilt, { turn = CATALOG_TILT_DEGREES, drift = 0 } = {}) {
+  const x = finite(tilt?.x) ? Math.max(-1, Math.min(1, tilt.x)) : 0;
+  const y = finite(tilt?.y) ? Math.max(-1, Math.min(1, tilt.y)) : 0;
+  return { yaw: round(x * turn), pitch: round(-y * turn), driftX: round(x * drift), driftY: round(y * drift * .6) };
+}
+
 // One smoothing step toward the latest reading. Without a frame time (timer
 // fallback, tests) it lands on the reading at once.
 export function smoothCatalogTilt(current, target, elapsed) {

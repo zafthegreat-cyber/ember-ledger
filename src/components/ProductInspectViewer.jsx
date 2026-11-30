@@ -3,7 +3,7 @@ import FaceArtwork from "./ProductFaceArtwork.jsx";
 import WrapperArtwork from "./WrapperArtwork.jsx";
 import PackagingHeader from "./PackagingHeader.jsx";
 import PhoneMotionControl from "./PhoneMotionControl.jsx";
-import { getCatalogMotionState, subscribeCatalogMotionState, subscribeCatalogTilt } from "../utils/catalogMotion.mjs";
+import { getCatalogMotionState, PHONE_CARD_MOTION, phoneItemMotion, subscribeCatalogMotionState, subscribeCatalogTilt } from "../utils/catalogMotion.mjs";
 import faces from "../data/productInspectionFaces.json";
 
 import { INSPECTION_FACE_NAMES, inspectionDrag, inspectionFace, inspectionGeometry, inspectionPose, productInspectionProfile, resolveInspectionArtwork, validInspectionQuad } from "../utils/productInspection.mjs";
@@ -54,7 +54,9 @@ function Inspection({ profile, src, title, imageProduct, canExpand = true, onRet
   const initialPitch = 0;
   const pose = useRef({ yaw: initialYaw, pitch: initialPitch });
   const drawnPose = useRef({ yaw: initialYaw, pitch: initialPitch });
-  const phonePose = useRef({yaw:0,pitch:0});
+  // Phone tilt: how the item turns and slides, and (separately) the angle the light sees.
+  const phonePose = useRef({yaw:0,pitch:0,driftX:0,driftY:0});
+  const phoneLight = useRef({yaw:0,pitch:0});
   const motion = useRef(null);
   const motionAllowed = useRef(false);
   const lastPaint = useRef(null);
@@ -115,8 +117,10 @@ function Inspection({ profile, src, title, imageProduct, canExpand = true, onRet
     const displayPose = inspectionPose(drawnPose.current.yaw + phonePose.current.yaw, drawnPose.current.pitch + phonePose.current.pitch, 90);
     node.style.setProperty("--inspect-yaw", `${displayPose.yaw}deg`);
     node.style.setProperty("--inspect-pitch", `${displayPose.pitch}deg`);
+    node.style.setProperty("--inspect-drift-x", `${phonePose.current.driftX}px`);
+    node.style.setProperty("--inspect-drift-y", `${phonePose.current.driftY}px`);
     node.dataset.moving = String(Boolean(motion.current));
-    const lightingPose = displayPose;
+    const lightingPose = inspectionPose(drawnPose.current.yaw + phoneLight.current.yaw, drawnPose.current.pitch + phoneLight.current.pitch, 90);
     for (const [property, value] of Object.entries(lightingStyle(lightingPose.yaw, lightingPose.pitch, light.current, geometry))) node.style.setProperty(property, String(value));
     if (geometry === "box") {
       const shadow = boxShadow(lightingPose.yaw, lightingPose.pitch, profile.dimensions);
@@ -141,15 +145,18 @@ function Inspection({ profile, src, title, imageProduct, canExpand = true, onRet
   }, []);
 
   useEffect(() => {
-    if (!tiltEnabled || expanded || !onScreen) { phonePose.current={yaw:0,pitch:0}; schedulePaint(); return; }
-    // Tilting turns the card; the fixed light then slides across the foil.
+    if (!tiltEnabled || expanded || !onScreen) { phonePose.current={yaw:0,pitch:0,driftX:0,driftY:0}; phoneLight.current={yaw:0,pitch:0}; schedulePaint(); return; }
+    // Tilting turns the card; the fixed light then slides across the foil. A card
+    // turns and slides like one held in the hand; boxes and photos turn gently.
+    const handHeld = isCard && geometry !== "photo";
     return subscribeCatalogTilt(next => {
       if (drag.current) return;
-      if (phonePose.current.yaw === next.yaw && phonePose.current.pitch === next.pitch) return;
-      phonePose.current={yaw:next.yaw,pitch:next.pitch};
+      if (phoneLight.current.yaw === next.yaw && phoneLight.current.pitch === next.pitch) return;
+      phonePose.current = handHeld ? phoneItemMotion(next, PHONE_CARD_MOTION) : {yaw:next.yaw,pitch:next.pitch,driftX:0,driftY:0};
+      phoneLight.current = {yaw:next.yaw,pitch:next.pitch};
       schedulePaint();
     });
-  }, [tiltEnabled,expanded,onScreen,schedulePaint]);
+  }, [tiltEnabled,expanded,onScreen,schedulePaint,isCard,geometry]);
 
   useEffect(() => {
     if (geometry !== "photo") return;
