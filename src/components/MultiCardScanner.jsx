@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { BINDER_LAYOUTS, binderCells, pocketLabel } from "../utils/binderPage.mjs";
 import { lastScanSummary, sameSlabListed } from "../utils/cardScanRows.mjs";
+import { scanToastExpired, scanToastView, scannedNamesText } from "../utils/scanToasts.mjs";
 import { isCardScanGraded } from "../utils/cardScanDetails.mjs";
 import { cardLanguageFromScan } from "../utils/cardLanguage.mjs";
 import "./multi-card-scanner.css";
@@ -31,10 +32,14 @@ const printPicture = (file) => import("../utils/cardPictureFingerprint.js").then
 // never saved), so the list can check the card against the user's earlier scans and, for a
 // card the reader could not settle, ask the AI. otherChecks: those checks are on, so a card
 // whose text could not be read at all is still handed over (unread) instead of dropped.
+// Nov 29 2026 (owner: "little pop up telling you what cards scanned so you know it was
+// successful"): a pop-up over the top of the camera picture names each card as it is scanned,
+// then its set and price once the list has matched it. One at a time, the newest scan.
 function buzz(pattern) {
   try { navigator.vibrate?.(pattern); } catch { /* Optional feedback. */ }
 }
 const scanKey = (name, number) => `${String(name || "").trim().toLowerCase()}|${String(number || "").trim().toLowerCase()}`;
+const rowForKey = (list, key) => [...(Array.isArray(list) ? list : [])].reverse().find((row) => scanKey(row.cardName, row.cardNumber) === key) || null;
 
 export default function MultiCardScanner({ onRows, autoStart = false, rows = [], onUndo, onPick, money, otherChecks = false }) {
   const id = useId();
@@ -47,6 +52,9 @@ export default function MultiCardScanner({ onRows, autoStart = false, rows = [],
   const [pending, setPending] = useState(0);
   const [retryKey, setRetryKey] = useState(0);
   const [last, setLast] = useState(null); // { cardName, cardNumber } of the newest card
+  const [toast, setToast] = useState(null); // the pop-up over the camera
+  const toastSeqRef = useRef(0);
+  const showToast = (next) => { toastSeqRef.current += 1; setToast({ ...next, id: toastSeqRef.current, at: Date.now() }); };
   const queueRef = useRef([]);
   const runningRef = useRef(false);
   const seqRef = useRef(0);
@@ -60,6 +68,15 @@ export default function MultiCardScanner({ onRows, autoStart = false, rows = [],
   useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false; queueRef.current = []; }; }, []);
   // Load the reader while the first card is being lined up, so the first read is not the slow one.
   useEffect(() => { if (mode === "camera") loadReader().then((module) => module.warmCardReader?.()).catch(() => {}); }, [mode]);
+  // The pop-up goes after a few seconds; a card still finding its price keeps it a little longer.
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = setInterval(() => {
+      const view = scanToastView(toast, toast.kind === "added" ? rowForKey(rowsRef.current, toast.key) : null);
+      if (scanToastExpired(toast, Date.now(), view?.waiting)) setToast((current) => (current?.id === toast.id ? null : current));
+    }, 250);
+    return () => clearInterval(timer);
+  }, [toast]);
 
   const scanLanguage = (read) => {
     const found = cardLanguageFromScan({ text: read.text, slab: Boolean(read.gradedSlab) });
@@ -110,12 +127,17 @@ export default function MultiCardScanner({ onRows, autoStart = false, rows = [],
           const key = scanKey(row.cardName, row.cardNumber);
           // The picture followed only a small change in view and reads as the card
           // just added: it is that card again (the hand drifted), not another copy.
-          if (job.sameCardGuard && key === lastKeyRef.current) { setStatus(row.graded ? "That's the same slab." : "That's the same card. Have another copy? Tap One more."); continue; }
+          if (job.sameCardGuard && key === lastKeyRef.current) {
+            setStatus(row.graded ? "That's the same slab." : "That's the same card. Have another copy? Tap One more.");
+            showToast({ kind: "info", label: "Same card", title: row.graded ? "That's the same slab" : "That's the same card", detail: row.graded ? "" : "Have another copy? Tap One more" });
+            continue;
+          }
           // A certificate number is one slab: shown again, it is not a second copy.
-          if (sameSlabListed(rowsRef.current, row)) { setStatus("That slab is already in the list."); continue; }
+          if (sameSlabListed(rowsRef.current, row)) { setStatus("That slab is already in the list."); showToast({ kind: "info", label: "Already listed", title: "That slab is already in the list" }); continue; }
           lastKeyRef.current = key;
           onRowsRef.current?.([row]);
           setLast({ cardName: row.cardName, cardNumber: row.cardNumber });
+          showToast({ kind: "added", key, title: [row.cardName, row.cardNumber].filter(Boolean).join(" · ") });
           setCount((value) => value + 1);
           buzz([30, 50, 30]);
           setStatus("");
@@ -130,11 +152,15 @@ export default function MultiCardScanner({ onRows, autoStart = false, rows = [],
             onRowsRef.current?.([{ ...seen, unread: true, cardName: "", cardNumber: "", scanNote: "Text not read: checking it another way" }]);
             lastKeyRef.current = "";
             setStatus("Couldn't read that card's text. Checking it another way: it's in the list below.");
+            showToast({ kind: "warn", label: "Text not read", title: "Checking it another way", detail: "It's in the list below" });
             continue;
           }
           setStatus(canRetry
             ? "Couldn't read that one. Hold it still, a little closer: trying once more."
             : "Still couldn't read that card. Try brighter light, or add it by hand below.");
+          showToast(canRetry
+            ? { kind: "info", label: "Not read yet", title: "Hold it still, a little closer", detail: "Trying once more" }
+            : { kind: "warn", label: "Not read", title: "Couldn't read that card", detail: "Try brighter light, or add it by hand below" });
         }
       }
     } catch {
@@ -161,9 +187,20 @@ export default function MultiCardScanner({ onRows, autoStart = false, rows = [],
       {/* A slab is one of a kind (its own certificate), so it has no One more. */}
       {lastOffer
         ? <button type="button" className="multi-card-scanner__yes" aria-label={`Yes, this is ${lastOffer.name || "my card"}`} onClick={() => { onPick(lastRow, lastOffer); buzz(30); setStatus(""); }}>Yes</button>
-        : isCardScanGraded(lastRow) ? null : <button type="button" aria-label={`One more copy of ${lastName || "this card"}`} onClick={() => { onRowsRef.current?.([{ cardName: lastRow.cardName, cardNumber: lastRow.cardNumber, scanNote: "", scanned: true, language: lastRow.language, languageSource: lastRow.languageSource, languageCheck: lastRow.languageCheck }]); setCount((value) => value + 1); setStatus(""); }}>One more</button>}
-      {onUndo ? <button type="button" onClick={() => { onUndo(last); if (lastQuantity <= 1) setLast(null); setCount((value) => Math.max(0, value - 1)); setStatus("Removed that scan."); }}>Undo</button> : null}
+        : isCardScanGraded(lastRow) ? null : <button type="button" aria-label={`One more copy of ${lastName || "this card"}`} onClick={() => { onRowsRef.current?.([{ cardName: lastRow.cardName, cardNumber: lastRow.cardNumber, scanNote: "", scanned: true, language: lastRow.language, languageSource: lastRow.languageSource, languageCheck: lastRow.languageCheck }]); setCount((value) => value + 1); setStatus(""); showToast({ kind: "added", key: scanKey(lastRow.cardName, lastRow.cardNumber), title: lastTitle }); }}>One more</button>}
+      {onUndo ? <button type="button" onClick={() => { onUndo(last); if (lastQuantity <= 1) setLast(null); setCount((value) => Math.max(0, value - 1)); setStatus("Removed that scan."); setToast(null); }}>Undo</button> : null}
     </div>
+  </div> : null;
+  // The pop-up (seen, not read aloud: the status lines above and below say the same). Two
+  // lines, to fit above the card guide: the card, then its set and price (or what to do).
+  const toastView = scanToastView(toast, toast?.kind === "added" ? rowForKey(rows, toast.key) : null, { money });
+  const toastLine = toastView ? [toastView.tone === "added" || toastView.tone === "check" ? toastView.label.replace(/^Scanned$/, "") : "", toastView.detail].filter(Boolean).join(" · ") : "";
+  const toastCard = toastView ? <div key={toast.id} className={`multi-card-scanner__toast multi-card-scanner__toast--${toastView.tone}`} aria-hidden="true">
+    <span className="multi-card-scanner__toast-mark">{{ added: "✓", check: "?", warn: "!", info: "i" }[toastView.tone]}</span>
+    <span className="multi-card-scanner__toast-text">
+      <strong>{toastView.title}</strong>
+      {toastLine || toastView.price ? <span>{toastLine}{toastView.price ? <b className="multi-card-scanner__price">{toastLine ? " · " : ""}{toastView.price}</b> : null}</span> : null}
+    </span>
   </div> : null;
 
   async function readBinder(event) {
@@ -200,7 +237,8 @@ export default function MultiCardScanner({ onRows, autoStart = false, rows = [],
       bitmap.close?.();
       onRows?.(rows);
       setCount((value) => value + rows.length);
-      setStatus(rows.length ? `Added ${rows.length} card${rows.length === 1 ? "" : "s"} from the page. Check each row below.` : "No cards could be read from that photo. Try a straighter, closer photo of the page.");
+      // Nov 29 2026: say which cards were read, so it is clear the page worked.
+      setStatus(rows.length ? `Added ${rows.length} card${rows.length === 1 ? "" : "s"} from the page: ${scannedNamesText(rows)}. Check each row below.` : "No cards could be read from that photo. Try a straighter, closer photo of the page.");
     } catch {
       setStatus("That photo could not be read. Try another photo of the page.");
     } finally {
@@ -212,7 +250,10 @@ export default function MultiCardScanner({ onRows, autoStart = false, rows = [],
     <h3 id={`${id}-title`}>Scan with your camera</h3>
     {count ? <p className="multi-card-scanner__count" role="status">{count} card{count === 1 ? "" : "s"} scanned. They are listed below.</p> : null}
     {mode === "camera" ? <Suspense fallback={<p role="status">Opening the camera…</p>}>
-      <CardCameraFrame continuous retryKey={retryKey} onCapture={readCamera} onCancel={() => { setMode(""); setStatus(""); }} below={lastCard || reading ? <>{lastCard}{reading}</> : null} />
+      <div className="multi-card-scanner__camera">
+        <CardCameraFrame continuous retryKey={retryKey} onCapture={readCamera} onCancel={() => { setMode(""); setStatus(""); }} below={lastCard || reading ? <>{lastCard}{reading}</> : null} />
+        {toastCard}
+      </div>
       {status ? <p className="multi-card-scanner__status" role="status">{status}</p> : null}
       <button type="button" className="multi-card-scanner__done" onClick={() => { setMode(""); setStatus(""); }}>Done scanning</button>
     </Suspense> : null}

@@ -2,7 +2,8 @@
 // The page's camera is replaced by a drawn card (a generic layout, no real card art),
 // so the real camera frame, auto-scan, on-device reader and list all run:
 // card 1 is read, card 2 is read without waiting, card 1 again becomes x2, Undo takes
-// it back, and a card with no text adds nothing.
+// it back, and a card with no text adds nothing. Nov 29 2026: a pop-up over the camera
+// picture names each card as it is scanned.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -91,6 +92,22 @@ function standInCamera() {
     await expect(last).toContainText("Pikachu", { timeout: READ_TIMEOUT });
     await expect(last).toContainText("025/165");
     await expect(rows).toHaveCount(1);
+
+    // Nov 29 2026 (owner: "little pop up telling you what cards scanned so you know it was
+    // successful"): the pop-up over the top of the camera picture, above the card guide.
+    step = "A pop-up over the camera names the card just scanned";
+    const toast = scan.locator(".multi-card-scanner__toast");
+    await expect(toast).toContainText("Pikachu");
+    await scan.locator(".card-camera-frame").evaluate((element) => element.scrollIntoView({ block: "start" }));
+    {
+      const view = await scan.locator(".card-camera-frame__view").boundingBox();
+      const guide = await scan.locator(".card-camera-frame__guide").boundingBox();
+      const pop = await toast.boundingBox();
+      assert.ok(pop.y >= view.y && pop.y + pop.height <= guide.y + 4, `The pop-up sits above the card guide (pop-up ${Math.round(pop.y - view.y)}-${Math.round(pop.y + pop.height - view.y)} px, guide from ${Math.round(guide.y - view.y)} px)`);
+      assert.ok(pop.x >= view.x && pop.x + pop.width <= view.x + view.width + 1, "The pop-up stays inside the camera picture");
+    }
+    await page.screenshot({ path: path.join(output, "scan-pop-up.png") });
+    step = "Card 1 is taken by itself and read";
     await expect(cameraStatus).toHaveText("Got it. Show the next card.");
     await expect(scan.locator(".card-camera-frame__got")).toBeVisible();
     // The camera is free while cards are read: the button never sits on "Reading…".
@@ -107,6 +124,8 @@ function standInCamera() {
       assert.ok(box.width >= 44 && box.height >= 44, "Touch target is at least 44px");
     }
     await page.screenshot({ path: path.join(output, "card-1.png") });
+    step = "The pop-up goes after a few seconds";
+    await expect(toast).toHaveCount(0, { timeout: 8000 });
 
     step = "Card 2 is read after card 1 without closing the camera";
     await page.evaluate(() => { window.__card = { name: "Charizard ex", number: "125/197", hue: 12, blank: false }; });
@@ -116,6 +135,7 @@ function standInCamera() {
     step = "Card 1 again is one more copy, not a new line";
     await page.evaluate(() => { window.__card = { name: "Pikachu", number: "025/165", hue: 48, blank: false }; });
     await expect(last).toContainText("you now have 2", { timeout: READ_TIMEOUT });
+    await expect(toast).toContainText("Another copy · ×2");
     await expect(rows).toHaveCount(2);
     await expect(rows.first().locator("strong").first()).toContainText("×2");
     await expect(scan.getByRole("button", { name: /^Save 3 cards$/ })).toBeVisible();
@@ -171,6 +191,7 @@ function standInCamera() {
     await page.waitForTimeout(1500);
     await page.evaluate((lines) => { window.__card = { slab: lines, hue: 300 }; }, label);
     await expect(scan.locator(".multi-card-scanner__status")).toContainText("That slab is already in the list.", { timeout: READ_TIMEOUT });
+    await expect(toast).toContainText("That slab is already in the list");
     await expect(rows).toHaveCount(3);
 
     step = "A card that cannot be read adds nothing";
@@ -178,6 +199,7 @@ function standInCamera() {
     await expect(scan.locator(".multi-card-scanner__status")).toContainText(/couldn't read/i, { timeout: READ_TIMEOUT });
     await expect(rows).toHaveCount(3);
     await expect(scan.locator(".multi-card-scanner__status")).toContainText("Still couldn't read that card", { timeout: READ_TIMEOUT });
+    await expect(toast).toContainText("Couldn't read that card");
     await expect(rows).toHaveCount(3);
 
     step = "Done scanning closes the camera and keeps the list";

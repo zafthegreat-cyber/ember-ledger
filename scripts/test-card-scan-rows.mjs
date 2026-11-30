@@ -265,7 +265,7 @@ assert.match(app, /quantity: copies, ownedQuantity: copies/, "Save all saves eac
   const lookup = readFileSync(new URL("../src/components/ProductPhotoLookup.jsx", import.meta.url), "utf8").replace(/\s+/g, " ");
   const has = (source, piece, why) => assert.ok(source.includes(piece), `${why}: missing "${piece}"`);
   has(scanner, "...(read.gradedSlab ? { graded: true, gradingCompany: read.gradedSlab.gradingCompany", "the label's grading goes on the row");
-  has(scanner, 'if (sameSlabListed(rowsRef.current, row)) { setStatus("That slab is already in the list."); continue; }', "a listed slab is not added again");
+  has(scanner, 'if (sameSlabListed(rowsRef.current, row)) { setStatus("That slab is already in the list."); showToast({ kind: "info", label: "Already listed", title: "That slab is already in the list" }); continue; }', "a listed slab is not added again");
   has(scanner, ": isCardScanGraded(lastRow) ? null : <button", "a slab has no One more");
   has(reader, "findSlabInCardText(topKeys.map((key) => byKey[key]).join(\"\\n\"), { nameIndex })", "the reader looks for a label at the top of the picture");
   has(reader, "gradedSlab: graded,", "the reader hands the grading over");
