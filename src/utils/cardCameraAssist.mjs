@@ -15,7 +15,9 @@ export const CAMERA_ASSIST = Object.freeze({
   captureMargin: 0.03, // margin kept around the found card; the reader trims to the edges itself
   sharpShare: 0.72, // must be at least this share of the sharpest recent view
   minSharp: 3, // below this the view is a blur or blank
-  sharpWindow: 12, // recent samples remembered for focus (about 3 seconds)
+  // Nov 29 2026: the camera now looks every 150 ms; CardCameraFrame turns the look counts here
+  // (set for 250 ms looks) into its own, except this one, which stays 12 looks (about 2 s).
+  sharpWindow: 12, // recent samples remembered for focus
   // Nov 24 2026 (scanner review):
   cardSharpFloor: 3, // the card itself, not the table around it, must show at least this much detail
   sameBoxTolerance: 0.06, // the found card may shift this much between looks and still count as the same card

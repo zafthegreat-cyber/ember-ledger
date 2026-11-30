@@ -1009,6 +1009,17 @@ and are in `docs/MUST_WEEK1_PC_CHECKLIST.md`.
   longer holds up the rows after it. Each row files by the same rules.
 - **Collect** reuses its groups when nothing is filtered out, instead of
   grouping every copy twice.
+- **Scan cards camera** looks every 150 ms instead of 250 ms and takes a card
+  held still for 0.6 s (was 1 s). On a stand-in camera (a drawn card that
+  slides in, slows and settles; 3 rounds, CPU slowed 4x) a still card was
+  taken 0.93 s after it stopped instead of 1.42 s, and about as soon or sooner
+  with a hand-like shake. No picture was taken while the card moved, and every
+  card was counted once. The other waits counted in looks (blurry tip,
+  busy-table fallback, next-card check, glare hold) last as long as before.
+  The focus check keeps its 12 looks: spread over 20, a shaking hand's
+  sharpest look set a higher bar and its card was taken later.
+  Tried and dropped: cutting the strips straight from the photo saved only
+  about 25 ms a card and changed nearly every first-pass crop the reader sees.
 
 ### November 29 (night): tracker batch 1 (#23, #29, #62, #69, #72, #74, #77, #87, #91, #92)
 
