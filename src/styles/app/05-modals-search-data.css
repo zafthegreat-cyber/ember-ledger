@@ -191,7 +191,7 @@ html body .app[data-theme]:has(.app-toast-viewport) :is(.app-confirmation-backdr
   padding: 7px;
   border: 1px solid rgba(255, 239, 210, 0.16);
   border-radius: 22px;
-  background: rgba(8, 24, 40, 0.95);
+  background: rgba(25, 14, 32, 0.95);
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.34);
   backdrop-filter: blur(16px);
 }

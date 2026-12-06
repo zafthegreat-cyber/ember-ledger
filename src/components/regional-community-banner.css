@@ -5,7 +5,7 @@
   margin: 0 0 24px;
   padding: 20px;
   border: 1px solid var(--border-subtle, #55515d);
-  border-inline-start: 3px solid var(--accent-tide, #53bdb2);
+  border-inline-start: 3px solid var(--accent-tide, #bd8451);
   border-radius: 12px;
   background: var(--surface-primary, #211f28);
   color: var(--text-primary, #fbf4e6);

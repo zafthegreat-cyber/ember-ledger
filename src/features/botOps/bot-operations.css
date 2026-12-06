@@ -16,14 +16,14 @@
   gap: 12px;
   align-items: start;
   padding: 16px;
-  border: 1px solid var(--border-subtle, rgba(127, 145, 168, 0.32));
+  border: 1px solid var(--border-subtle, rgba(163, 133, 153, 0.32));
   border-radius: 16px;
   background: var(--surface-raised, rgba(255, 255, 255, 0.05));
 }
 .bot-ops-runtime-status h2,
 .bot-ops-record h3 { margin: 0; overflow-wrap: anywhere; }
 .bot-ops-runtime-status p,
-.bot-ops-record p { margin: 6px 0 0; color: var(--text-muted, #8b9bb0); }
+.bot-ops-record p { margin: 6px 0 0; color: var(--text-muted, #ac91a3); }
 
 .bot-ops-metrics,
 .bot-ops-grid,
@@ -50,7 +50,7 @@
   margin: 16px 0 0;
 }
 .bot-ops-facts div { min-width: 0; }
-.bot-ops-facts dt { color: var(--text-muted, #8b9bb0); font-size: 0.78rem; font-weight: 700; text-transform: uppercase; }
+.bot-ops-facts dt { color: var(--text-muted, #ac91a3); font-size: 0.78rem; font-weight: 700; text-transform: uppercase; }
 .bot-ops-facts dd { margin: 3px 0 0; overflow-wrap: anywhere; font-weight: 700; }
 
 .bot-ops-record details { margin-top: 14px; }
@@ -59,7 +59,7 @@
 .bot-ops-capability-list,
 .bot-ops-warnings { margin: 8px 0 0; padding-left: 20px; }
 .bot-ops-capability-list li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
-.bot-ops-capability-list strong { color: var(--text-muted, #8b9bb0); }
+.bot-ops-capability-list strong { color: var(--text-muted, #ac91a3); }
 .bot-ops-warnings { color: var(--warning-text, #d8a448); }
 .bot-ops-activity-list,
 .bot-ops-evidence { display: grid; gap: 12px; }

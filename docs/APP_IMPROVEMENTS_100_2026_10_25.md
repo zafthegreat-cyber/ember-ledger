@@ -1279,3 +1279,26 @@ Each item was checked against `main` first. Tests: `scripts/test-tracker-improve
   `3b01c79b`, so code3tcg.app serves it (`dpl_3KygMYfGkD6g5MPWnAzcLhTWub25`, alias checked) and
   tracker batches 1-6 are live. Automatic domain assignment is on again, so a green push to `main`
   should go live by itself; check the code3tcg.app alias after each push.
+
+
+### December 6: the last blue and teal colours (#88, finishing the part set aside on Nov 29)
+
+- **What changed.** 318 colour values in 19 files that were dark navy, blue, teal, cyan or indigo now use
+  the warm palette at the same lightness, so text contrast is unchanged. Navy surfaces became the dark
+  plum of the current look (the `#17101F` family), teal and cyan accents became the copper accent,
+  blue-grey text and borders became warm grey, pale blue tints became cream, and indigo became violet.
+  The "good" and "positive" mint greens stay green (without the teal tilt), and the dark Parent theme
+  stays green. Most of these were in the older style files (`01-tokens-theme.css`, `flipScout.css`, the
+  `10`-`12` command-board files, purchase receiving and accountant review), plus the page background
+  before the app loads (`index.css`), the Find page hero gradient and shadows (`Scout.jsx`), and shadow
+  tokens in `theme.css`.
+- **What was visible before.** A scan of 20 screens in light and dark (local data, phone size) found
+  two blue colours actually on screen: the page's base text colour (navy) and the teal stripe on the
+  regional community banner in Find reports, whose colour token is not defined anywhere. The rest were
+  covered by later style files but could show in states the scan does not reach. After: none.
+- **Kept on purpose.** The Google, Facebook and Discord logo colours on the sign-in buttons (their brand
+  rules), and the near-black violet of the approved holo look.
+- **Guard.** `scripts/test-tracker-improvements.mjs` now fails if any style file, or the Find page's
+  inline styles, has a blue or teal colour (hue 165-245), and checks that the guard still catches one.
+- **Not changed:** the brand image generator (`scripts/generate-brand-assets.cjs`) still lists a navy
+  among its colours; it makes picture files, not styles.

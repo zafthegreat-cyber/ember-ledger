@@ -197,7 +197,7 @@ html body .app-command-shell .scout-command-map-stage {
   min-height: 0;
   border: 1px solid color-mix(in srgb, var(--et-lock-line-strong) 80%, transparent);
   border-radius: 6px;
-  background: #092532;
+  background: #22132a;
   overflow: hidden;
 }
 
@@ -241,9 +241,9 @@ html body .app-command-shell .scout-command-map-tools button {
   min-width: 0;
   min-height: 28px;
   padding: 0 8px;
-  border: 1px solid rgba(112, 218, 207, 0.32);
+  border: 1px solid rgba(218, 162, 113, 0.32);
   border-radius: 5px;
-  background: rgba(3, 24, 36, 0.92);
+  background: rgba(22, 13, 28, 0.92);
   color: #f9f4e8;
   font: 750 0.59rem/1 "Inter", "Segoe UI", sans-serif;
   white-space: nowrap;
@@ -253,7 +253,7 @@ html body .app-command-shell .scout-command-map-tools button {
 html body .app-command-shell .scout-command-map-tools button svg {
   width: 13px;
   height: 13px;
-  color: #6ed8cf;
+  color: #d8a06e;
 }
 
 html body .app-command-shell .scout-command-map-tools button.is-active {
@@ -284,9 +284,9 @@ html body .app-command-shell .scout-command-map-list > button {
   min-width: 0;
   min-height: 52px;
   padding: 7px 9px;
-  border: 1px solid rgba(113, 211, 201, 0.24);
+  border: 1px solid rgba(212, 160, 115, 0.24);
   border-radius: 5px;
-  background: rgba(7, 38, 50, 0.9);
+  background: rgba(31, 17, 39, 0.9);
   color: #f7f2e7;
   text-align: left;
 }
@@ -298,8 +298,8 @@ html body .app-command-shell .scout-command-map-list > button > span {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: #164956;
-  color: #75d9d1;
+  background: #3b214a;
+  color: #d9a273;
   font: 800 0.65rem/1 "Inter", "Segoe UI", sans-serif;
 }
 
@@ -316,7 +316,7 @@ html body .app-command-shell .scout-command-map-list > button strong {
 }
 
 html body .app-command-shell .scout-command-map-list > button small {
-  color: #9fc3c7;
+  color: #bda8b6;
   font: 500 0.6rem/1.1 "Inter", "Segoe UI", sans-serif;
 }
 
@@ -1323,7 +1323,7 @@ html body .app-command-shell.app-theme-light .scout-command-board-v5 :where(
   .scout-command-lower > article
 ) {
   background: #fffdf8 !important;
-  color: #102b36 !important;
+  color: #271631 !important;
 }
 
 html body .app-command-shell.app-theme-light .scout-command-nav,
@@ -1333,15 +1333,15 @@ html body .app-command-shell.app-theme-light .scout-command-feed > button,
 html body .app-command-shell.app-theme-light .scout-command-release-list > button,
 html body .app-command-shell.app-theme-light .scout-command-side-rail article > button {
   background: #f5efe5;
-  color: #102b36;
+  color: #271631;
 }
 
 html body .app-command-shell.app-theme-light .scout-command-nav button.is-active {
-  background: #e3f1ed;
-  color: #0b5158;
+  background: #f1ebe4;
+  color: #351e43;
 }
 
 html body .app-command-shell.app-theme-light .scout-command-side-rail article > header b {
-  background: #e5f3ef;
-  color: #0b6668;
+  background: #f4eee7;
+  color: #412451;
 }

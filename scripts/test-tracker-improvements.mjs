@@ -1245,3 +1245,45 @@ describe("#84 catalog caches stay bounded and a changed catalog is fetched again
     assert.ok(read("src/services/gameCatalog.mjs").includes("while (cache.size > Math.max(1, maxCachedSets))"));
   });
 });
+
+describe("#88 no blue or teal colour values in the app's styles (owner: no blue or teal anywhere)", () => {
+  const cssFiles = [];
+  (function walk(dir) {
+    for (const entry of readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true })) {
+      const rel = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) { if (!["generated", "data"].includes(entry.name)) walk(rel); }
+      else if (entry.name.endsWith(".css")) cssFiles.push(rel);
+    }
+  })("src");
+  const hsl = (r, g, b) => {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+    if (!d) return { h: 0, s: 0, l };
+    const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return { h: (h * 60 + 360) % 360, s, l };
+  };
+  const blueOrTeal = (text) => {
+    const found = [];
+    for (const m of text.matchAll(/#([0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/gi)) {
+      let rgb;
+      if (m[1]) { const x = m[1].length <= 4 ? m[1].split("").map((c) => c + c).join("") : m[1]; rgb = [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16)); }
+      else rgb = [+m[2], +m[3], +m[4]];
+      const c = hsl(...rgb);
+      if (c.h >= 165 && c.h <= 245 && c.s >= 0.25 && c.l > 0.06 && c.l < 0.96) found.push(m[0]);
+    }
+    return found;
+  };
+  it("checks the whole style tree", () => assert.ok(cssFiles.length > 50, `found ${cssFiles.length} style files`));
+  it("no style file has a blue or teal colour", () => {
+    const hits = cssFiles.flatMap((file) => blueOrTeal(read(file)).map((value) => `${file}: ${value}`));
+    assert.deepEqual(hits, []);
+  });
+  it("the Find page's inline styles have none either", () => {
+    assert.deepEqual(blueOrTeal(read("src/pages/Scout.jsx")), []);
+  });
+  it("the check itself still catches navy, teal and blue", () => {
+    assert.deepEqual(blueOrTeal("a{color:#0b2037;border-color:#48d2d1;background:rgba(47, 149, 177, 0.2)}").length, 3);
+    assert.deepEqual(blueOrTeal("a{color:#8A4B1F;background:#17101F;border-color:#F3D987}"), []);
+  });
+});

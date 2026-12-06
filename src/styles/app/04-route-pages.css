@@ -520,17 +520,17 @@ html body .app[data-theme]:has(.sales-records-summary-panel) .sales-records-summ
 
 .app-kidsprogram .et-mockup-page-hero {
   color: var(--et-heading);
-  border-color: rgba(123, 91, 220, 0.22);
+  border-color: rgba(181, 91, 220, 0.22);
   background:
     radial-gradient(circle at 18% 18%, rgba(255, 180, 73, 0.28), transparent 15rem),
-    linear-gradient(135deg, #fff4df 0%, #f8e9ff 58%, #e7f8ff 100%);
+    linear-gradient(135deg, #fff4df 0%, #f8e9ff 58%, #faf3eb 100%);
 }
 
 .app-kidsprogram .et-mockup-page-hero::after {
-  border-color: rgba(123, 91, 220, 0.25);
+  border-color: rgba(181, 91, 220, 0.25);
   background:
     radial-gradient(circle at 50% 45%, rgba(255, 180, 73, 0.7), transparent 16%),
-    radial-gradient(circle at 50% 50%, transparent 44%, rgba(123, 91, 220, 0.16) 46%, transparent 64%);
+    radial-gradient(circle at 50% 50%, transparent 44%, rgba(181, 91, 220, 0.16) 46%, transparent 64%);
 }
 
 .app-kidsprogram .et-mockup-page-hero h1,
@@ -548,7 +548,7 @@ html body .app[data-theme]:has(.sales-records-summary-panel) .sales-records-summ
 
 .app-kidsprogram .et-mockup-today-action {
   background: rgba(255, 255, 255, 0.78) !important;
-  border-color: rgba(123, 91, 220, 0.22);
+  border-color: rgba(181, 91, 220, 0.22);
 }
 
 .spark-header-mission-line,
@@ -594,7 +594,7 @@ html body .app[data-theme]:has(.sales-records-summary-panel) .sales-records-summ
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #7b5bdc, #f3ae3b);
+  background: linear-gradient(90deg, #b55bdc, #f3ae3b);
 }
 
 /* Admin */

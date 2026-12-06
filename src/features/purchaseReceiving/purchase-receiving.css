@@ -15,13 +15,13 @@
 .purchase-receiving-handoff {
   margin: 0;
   padding: 16px;
-  border: 1px solid var(--border-subtle, rgba(127, 145, 168, 0.32));
+  border: 1px solid var(--border-subtle, rgba(163, 133, 153, 0.32));
   border-radius: 16px;
   background: var(--surface-raised, rgba(255, 255, 255, 0.05));
 }
 
 .purchase-receiving-boundary {
-  color: var(--text-muted, #8b9bb0);
+  color: var(--text-muted, #ac91a3);
   font-weight: 800;
   text-align: center;
 }
@@ -43,7 +43,7 @@
 .purchase-receiving-tabs button {
   min-height: 44px;
   padding: 9px 12px;
-  border: 1px solid var(--border-subtle, rgba(127, 145, 168, 0.32));
+  border: 1px solid var(--border-subtle, rgba(163, 133, 153, 0.32));
   border-radius: 12px;
   background: var(--surface-raised, rgba(255, 255, 255, 0.05));
   color: inherit;
@@ -73,7 +73,7 @@
 
 .purchase-receiving-card__heading > div { min-width: 0; }
 .purchase-receiving-card__heading h3 { margin: 8px 0 0; overflow-wrap: anywhere; }
-.purchase-receiving-card__heading p { margin: 4px 0 0; color: var(--text-muted, #8b9bb0); overflow-wrap: anywhere; }
+.purchase-receiving-card__heading p { margin: 4px 0 0; color: var(--text-muted, #ac91a3); overflow-wrap: anywhere; }
 
 .purchase-receiving-facts {
   display: grid;
@@ -83,7 +83,7 @@
 }
 
 .purchase-receiving-facts div { min-width: 0; }
-.purchase-receiving-facts dt { color: var(--text-muted, #8b9bb0); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; }
+.purchase-receiving-facts dt { color: var(--text-muted, #ac91a3); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; }
 .purchase-receiving-facts dd { margin: 3px 0 0; font-weight: 750; overflow-wrap: anywhere; }
 
 .purchase-receiving-lines { display: grid; gap: 8px; }
@@ -93,12 +93,12 @@
   align-items: center;
   gap: 10px;
   padding: 10px 0;
-  border-top: 1px solid var(--border-subtle, rgba(127, 145, 168, 0.22));
+  border-top: 1px solid var(--border-subtle, rgba(163, 133, 153, 0.22));
 }
 .purchase-receiving-line > div { min-width: 0; }
 .purchase-receiving-line strong,
 .purchase-receiving-line small { display: block; overflow-wrap: anywhere; }
-.purchase-receiving-line small { margin-top: 3px; color: var(--text-muted, #8b9bb0); }
+.purchase-receiving-line small { margin-top: 3px; color: var(--text-muted, #ac91a3); }
 
 .purchase-receiving-actions,
 .purchase-receiving-meta {
@@ -107,17 +107,17 @@
   align-items: center;
   gap: 8px;
 }
-.purchase-receiving-meta { justify-content: space-between; color: var(--text-muted, #8b9bb0); font-size: 0.86rem; font-weight: 750; }
+.purchase-receiving-meta { justify-content: space-between; color: var(--text-muted, #ac91a3); font-size: 0.86rem; font-weight: 750; }
 
 .purchase-receiving-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.purchase-receiving-form label { display: grid; gap: 6px; min-width: 0; color: var(--text-muted, #8b9bb0); font-size: 0.85rem; font-weight: 750; }
+.purchase-receiving-form label { display: grid; gap: 6px; min-width: 0; color: var(--text-muted, #ac91a3); font-size: 0.85rem; font-weight: 750; }
 .purchase-receiving-form input,
 .purchase-receiving-form select,
 .purchase-receiving-form textarea {
   width: 100%;
   min-height: 44px;
   box-sizing: border-box;
-  border: 1px solid var(--border-subtle, rgba(127, 145, 168, 0.4));
+  border: 1px solid var(--border-subtle, rgba(163, 133, 153, 0.4));
   border-radius: 10px;
   padding: 10px 12px;
   background: var(--surface-raised, rgba(255, 255, 255, 0.05));
@@ -126,9 +126,9 @@
 }
 .purchase-receiving-form textarea { min-height: 88px; resize: vertical; }
 .purchase-receiving-form__wide { grid-column: 1 / -1; }
-.purchase-receiving-line-form { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; min-width: 0; margin: 0; padding: 14px; border: 1px solid var(--border-subtle, rgba(127, 145, 168, 0.32)); border-radius: 14px; }
+.purchase-receiving-line-form { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; min-width: 0; margin: 0; padding: 14px; border: 1px solid var(--border-subtle, rgba(163, 133, 153, 0.32)); border-radius: 14px; }
 .purchase-receiving-line-form legend { padding: 0 6px; font-weight: 800; }
-.purchase-receiving-line-form > small { grid-column: 1 / -1; color: var(--text-muted, #8b9bb0); }
+.purchase-receiving-line-form > small { grid-column: 1 / -1; color: var(--text-muted, #ac91a3); }
 
 .purchase-receiving-handoff { display: grid; gap: 14px; margin-top: 18px; }
 .inventory-correction-card { display: grid; gap: 12px; min-width: 0; }
@@ -143,18 +143,18 @@
 .inventory-correction-effect {
   min-width: 0;
   padding: 14px;
-  border: 1px solid var(--border-subtle, rgba(127, 145, 168, 0.32));
+  border: 1px solid var(--border-subtle, rgba(163, 133, 153, 0.32));
   border-radius: 14px;
   background: var(--surface-raised, rgba(255, 255, 255, 0.05));
 }
 .inventory-correction-effect { grid-column: 1 / -1; }
-.inventory-correction-effect p { margin: 6px 0 0; color: var(--text-muted, #8b9bb0); }
+.inventory-correction-effect p { margin: 6px 0 0; color: var(--text-muted, #ac91a3); }
 .inventory-reconciliation-preview {
   display: grid;
   gap: 14px;
   margin-top: 18px;
   padding: 16px;
-  border: 1px solid var(--border-subtle, rgba(127, 145, 168, 0.32));
+  border: 1px solid var(--border-subtle, rgba(163, 133, 153, 0.32));
   border-radius: 16px;
   background: var(--surface-raised, rgba(255, 255, 255, 0.05));
 }
@@ -169,7 +169,7 @@
 .inventory-reconciliation-heading h3 { margin: 8px 0 0; }
 .inventory-reconciliation-heading p,
 .inventory-reconciliation-records > p,
-.inventory-reconciliation-effects > p { margin: 6px 0 0; color: var(--text-muted, #8b9bb0); }
+.inventory-reconciliation-effects > p { margin: 6px 0 0; color: var(--text-muted, #ac91a3); }
 .inventory-reconciliation-state-flow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -182,7 +182,7 @@
   gap: 10px;
   min-width: 0;
   padding: 14px;
-  border: 1px solid var(--border-subtle, rgba(127, 145, 168, 0.32));
+  border: 1px solid var(--border-subtle, rgba(163, 133, 153, 0.32));
   border-radius: 14px;
   background: var(--surface-raised, rgba(255, 255, 255, 0.05));
 }
@@ -192,12 +192,12 @@
   gap: 10px;
   min-width: 0;
   padding: 12px;
-  border: 1px solid var(--border-subtle, rgba(127, 145, 168, 0.24));
+  border: 1px solid var(--border-subtle, rgba(163, 133, 153, 0.24));
   border-radius: 12px;
 }
 .inventory-reconciliation-record span,
 .inventory-reconciliation-record small { display: block; overflow-wrap: anywhere; }
-.inventory-reconciliation-record small { margin-top: 3px; color: var(--text-muted, #8b9bb0); }
+.inventory-reconciliation-record small { margin-top: 3px; color: var(--text-muted, #ac91a3); }
 .inventory-reconciliation-blocked {
   margin: 0;
   padding: 12px;
@@ -209,12 +209,12 @@
 .inventory-reconciliation-preview[aria-busy="true"] { opacity: 0.78; }
 .inventory-creation-candidate { display: grid; gap: 12px; min-width: 0; }
 .inventory-creation-review { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.inventory-creation-review label { display: grid; gap: 6px; min-width: 0; color: var(--text-muted, #8b9bb0); font-size: 0.85rem; font-weight: 750; }
+.inventory-creation-review label { display: grid; gap: 6px; min-width: 0; color: var(--text-muted, #ac91a3); font-size: 0.85rem; font-weight: 750; }
 .inventory-creation-review input,
-.inventory-creation-review select { width: 100%; min-height: 44px; box-sizing: border-box; border: 1px solid var(--border-subtle, rgba(127, 145, 168, 0.4)); border-radius: 10px; padding: 10px 12px; background: var(--surface-raised, rgba(255, 255, 255, 0.05)); color: inherit; font: inherit; }
+.inventory-creation-review select { width: 100%; min-height: 44px; box-sizing: border-box; border: 1px solid var(--border-subtle, rgba(163, 133, 153, 0.4)); border-radius: 10px; padding: 10px 12px; background: var(--surface-raised, rgba(255, 255, 255, 0.05)); color: inherit; font: inherit; }
 .purchase-receiving-warnings { margin: 0; padding-left: 22px; color: var(--warning-text, #d8a448); }
 .purchase-receiving-invariant { margin: 0; font-weight: 850; }
-.purchase-receiving-compatibility { color: var(--text-muted, #8b9bb0); }
+.purchase-receiving-compatibility { color: var(--text-muted, #ac91a3); }
 .purchase-receiving-compatibility p { margin: 6px 0 12px; }
 
 .purchase-receiving .ops-dialog > header .ops-button--icon {
