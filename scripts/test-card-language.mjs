@@ -352,7 +352,7 @@ test("wiring: scan, search results, Collect, Sell and listings use the language"
   has(screen, "...productTypeLabels, cardLanguageBadge(product.language)]", "add results name the language");
   has(several, "cardLanguageBadge(selectedCatalog.language)", "the picked item names its language");
   // Collect and Sell: a Language choice beside Condition; the card in the collection names it.
-  has(vault, '<CardLanguageField value={form.language} onChange={(language) => setForm("language", language)} /> <Field label="Condition Notes">', "Collect: beside Manual condition");
+  has(vault, '<CardLanguageField value={form.language} onChange={(language) => setForm("language", language)} /> <Field label="Condition notes">', "Collect: beside Manual condition"); // Dec 6 2026: the edit form's labels are normal case
   has(vault, '<Field label="Condition"><input value={form.condition || ""} onChange={(e) => setForm("condition", e.target.value)} placeholder="Sealed, damaged box, NM, LP..." /></Field> <CardLanguageField', "Sell: beside Condition");
   has(vault, 'cardLanguageBadge(item.language)].filter(Boolean).join(" · ")', "the collection card names a non-English copy's language");
   has(several, '<Field label="Language">', "add to several places has a Language choice");
