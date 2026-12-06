@@ -25,6 +25,7 @@ export const CARD_PHOTO_READER = Object.freeze({
   stripWidth: 1500,
   sharpWidth: 1000, // stage-3 adaptive-cut crops: smaller, since they only run on hard cards
   cornerWidth: 1200,
+  numberBlockWidth: 1800,
   uprightMaxSide: 2400,
   fullMaxSide: 1600,
   // Nov 28 2026 (owner's photos of one card lying on a mat): a chosen photo whose card the
@@ -435,7 +436,9 @@ export async function prepareCardCrops(file, { framed = false, staged = false } 
       { key: `name${index}`, psm: "6", stage: 1, make: () => crop(upright, 0, ch * nameTop, cw, ch * (nameBottom - nameTop), S.stripWidth, true) },
       // A taller second look at the top of the card, for tilted cards and tall name bars.
       { key: `nameWide${index}`, psm: "11", stage: later, make: () => crop(upright, 0, 0, cw, ch * 0.24, S.stripWidth, true) },
-      { key: `number${index}`, psm: "11", stage: later, make: () => crop(upright, 0, ch * numTop, cw, ch * (numBottom - numTop), S.stripWidth, true) },
+      // Dec 6 2026: the strip as scattered words is the best single read of the number (56 of 120
+      // phone-like photos), so the card the right way up reads it in the first look.
+      { key: `number${index}`, psm: "11", stage: index === 0 ? 1 : later, make: () => crop(upright, 0, ch * numTop, cw, ch * (numBottom - numTop), S.stripWidth, true) },
       // Nov 25 2026 (owner's 63 test photos): the text model's own black-and-white
       // cut is one level for the whole strip, and a shaded name bar or bright border
       // can wipe out the name. Stage 3 reads the strips again with a cut that adapts
@@ -450,12 +453,19 @@ export async function prepareCardCrops(file, { framed = false, staged = false } 
     );
     if (index === 0) {
       // Nov 23 2026: the number is tiny and sits in a corner (bottom left on Scarlet &
-      // Violet and later, bottom right on older cards). Read each corner as one line,
-      // enlarged, with only the characters a card number can have.
+      // Violet and later, bottom right on older cards). Each corner is read enlarged, with
+      // only the characters a card number can have.
+      // Dec 6 2026 (120 of the owner's scans drawn as phone photos): read as one line, the
+      // corners gave 1 number in 120, because a corner also holds the artist's line and the
+      // set mark. Read as scattered words they gave 42, and the whole strip read as a block
+      // of lines 42 more in part different cards. With the strip as words (number0) the three
+      // reads vote (voteCardNumbers): 77 right and 5 wrong, against 79 right for the old
+      // first, second and third looks together.
       const cornerTop = ch * 0.875, cornerHeight = ch * 0.115;
       entries.push(
-        { key: "numberLeft0", psm: "7", whitelist: NUMBER_CHARACTERS, stage: 1, make: () => crop(upright, 0, cornerTop, cw * 0.5, cornerHeight, S.cornerWidth, true) },
-        { key: "numberRight0", psm: "7", whitelist: NUMBER_CHARACTERS, stage: 1, make: () => crop(upright, cw * 0.5, cornerTop, cw * 0.5, cornerHeight, S.cornerWidth, true) },
+        { key: "numberLeft0", psm: "11", whitelist: NUMBER_CHARACTERS, stage: 1, make: () => crop(upright, 0, cornerTop, cw * 0.5, cornerHeight, S.cornerWidth, true) },
+        { key: "numberRight0", psm: "11", whitelist: NUMBER_CHARACTERS, stage: 1, make: () => crop(upright, cw * 0.5, cornerTop, cw * 0.5, cornerHeight, S.cornerWidth, true) },
+        { key: "numberBlock0", psm: "6", whitelist: NUMBER_CHARACTERS, stage: 1, make: () => crop(upright, 0, cornerTop, cw, cornerHeight, S.numberBlockWidth, true) },
         // The bottom strip as free text: the copyright year and part of a hidden number are clues.
         { key: "numberInk0", psm: "11", stage: 3, make: () => crop(upright, 0, ch * numTop, cw, ch * (numBottom - numTop), S.stripWidth, "ink") },
         // The bottom band as lines of text, cut patch by patch: on foil cards this is
@@ -473,8 +483,8 @@ export async function prepareCardCrops(file, { framed = false, staged = false } 
         };
         entries.push(
           { key: "nameFlip", psm: "6", threshold: LOCAL_THRESHOLD, stage: 3, make: () => crop(flipped(), 0, ch * nameTop, cw, ch * (nameBottom - nameTop), S.stripWidth, true) },
-          { key: "numberLeftFlip", psm: "7", whitelist: NUMBER_CHARACTERS, stage: 3, make: () => crop(flipped(), 0, cornerTop, cw * 0.5, cornerHeight, S.cornerWidth, true) },
-          { key: "numberRightFlip", psm: "7", whitelist: NUMBER_CHARACTERS, stage: 3, make: () => crop(flipped(), cw * 0.5, cornerTop, cw * 0.5, cornerHeight, S.cornerWidth, true) },
+          { key: "numberLeftFlip", psm: "11", whitelist: NUMBER_CHARACTERS, stage: 3, make: () => crop(flipped(), 0, cornerTop, cw * 0.5, cornerHeight, S.cornerWidth, true) },
+          { key: "numberRightFlip", psm: "11", whitelist: NUMBER_CHARACTERS, stage: 3, make: () => crop(flipped(), cw * 0.5, cornerTop, cw * 0.5, cornerHeight, S.cornerWidth, true) },
           { key: "nameInkFlip", psm: "6", stage: 3, make: () => crop(flipped(), 0, ch * nameTop, cw, ch * (nameBottom - nameTop), S.stripWidth, "ink") },
           // Stage 4 runs only for a card that turned out to be upside down, or that still
           // has no name: the whole card and its bottom band the right way up, for the
@@ -593,7 +603,10 @@ export async function readCardPhoto(file, { signal, onProgress, timeoutMs = read
         for (const entry of response.texts || []) byKey[entry.key] = String(entry.text || "");
       };
       let nameIndex = null;
-      const parse = () => parseCardPhotoText({ nameIndex, nameText: byKey.name0, extraNameTexts: [byKey.nameWide0, byKey.name1, byKey.nameWide1].filter(Boolean), numberText: [byKey.numberLeft0, byKey.numberRight0, byKey.number0, byKey.number1].filter(Boolean).join("\n"), fullText: byKey.full });
+      // The reads of the card's bottom, best first; the number most of them agree on wins.
+      const corners = () => [byKey.numberLeft0, byKey.numberRight0].filter(Boolean).join("\n");
+      const firstNumberReads = () => [corners(), byKey.numberBlock0, byKey.number0, byKey.number1];
+      const parse = () => parseCardPhotoText({ nameIndex, nameText: byKey.name0, extraNameTexts: [byKey.nameWide0, byKey.name1, byKey.nameWide1].filter(Boolean), numberReads: firstNumberReads(), fullText: byKey.full });
       const namesReady = loadCardNameIndex();
       const dexReady = loadDexNames();
       await read(prepared.images, "Reading the card", 0, 0.5);
@@ -629,15 +642,14 @@ export async function readCardPhoto(file, { signal, onProgress, timeoutMs = read
         if (last.length) {
           await read(last, "Taking one more look", 0.9, 0.1);
           lookedAgain = true;
-          const numberTexts = [byKey.numberLeft0, byKey.numberRight0, byKey.number0, byKey.number1, byKey.numberSharp0, byKey.numberSharp1, byKey.numberInk0, byKey.numberLines0];
-          const everyNumber = numberTexts.filter(Boolean).join("\n");
+          const everyNumber = [...firstNumberReads(), byKey.numberSharp0, byKey.numberSharp1, byKey.numberInk0, byKey.numberLines0];
           // Nov 26 2026: every upright read of the name is weighed together, so the name
           // that several reads agree on wins over one stray word read from the pattern
           // ("Ether" for a foil Golurk). The turned-around reads are weighed the same way.
           const sharpNames = [byKey.nameSharp0, byKey.nameWideSharp0, byKey.nameSharp1, byKey.nameWideSharp1, byKey.nameInk0, byKey.nameWideInk0, byKey.nameInk1, byKey.nameWideInk1].filter(Boolean);
-          const together = parseCardPhotoText({ nameIndex, nameText: sharpNames[0] || "", extraNameTexts: [...sharpNames.slice(1), byKey.name0, byKey.nameWide0, byKey.name1, byKey.nameWide1].filter(Boolean), numberText: everyNumber, fullText: byKey.full });
+          const together = parseCardPhotoText({ nameIndex, nameText: sharpNames[0] || "", extraNameTexts: [...sharpNames.slice(1), byKey.name0, byKey.nameWide0, byKey.name1, byKey.nameWide1].filter(Boolean), numberReads: everyNumber, fullText: byKey.full });
           const flippedRead = parseCardPhotoText({ nameIndex, nameText: byKey.nameFlip, extraNameTexts: [byKey.nameInkFlip].filter(Boolean), numberText: [byKey.numberLeftFlip, byKey.numberRightFlip].filter(Boolean).join("\n") });
-          const withEveryNumber = () => parseCardPhotoText({ nameIndex, nameText: byKey.name0, extraNameTexts: [byKey.nameWide0, byKey.name1, byKey.nameWide1].filter(Boolean), numberText: everyNumber, fullText: byKey.full });
+          const withEveryNumber = () => parseCardPhotoText({ nameIndex, nameText: byKey.name0, extraNameTexts: [byKey.nameWide0, byKey.name1, byKey.nameWide1].filter(Boolean), numberReads: everyNumber, fullText: byKey.full });
           if (trusted(together.name)) parsed = together;
           else if (trusted(flippedRead.name)) { parsed = flippedRead; upsideDown = true; }
           else if (nameKnown()) { const again = withEveryNumber(); if (again.number && isKnownCardName(again.name, nameIndex)) parsed = again; }
