@@ -82,6 +82,9 @@ test("card facts come out of the catalog's detail row", () => {
   assert.deepEqual(attacksOf("[2P] Reinforced Punch (60+)\r\n<br>If this Pokemon has a Pokemon Tool attached", "[2PP] Megaton Fall (190)"), ["Reinforced Punch", "Megaton Fall"]);
   assert.deepEqual(attacksOf("<b>Gooey</b>\r\n<br>Heal 30 damage from this Pokémon.", "<b>Gentle Slap -- 40</b>"), ["Gooey", "Gentle Slap"]);
   assert.deepEqual(attacksOf("C][C][C][C] Fighting Fist (120+) \nIf your opponent’s Active", "[1] Focus Energy\r\n<br>During your next turn"), ["Fighting Fist", "Focus Energy"]);
+  // Dec 12 2026: the older rows write the effect after " - " (Undaunted Hitmonchan 51/90).
+  assert.deepEqual(attacksOf("[F] Detect - Flip a coin.  If heads, prevent all effects of an attack, including damage, done to Hitmonchan during your opponent's next turn.", "[1FF] Sky Uppercut (40)"), ["Detect", "Sky Uppercut"]);
+  assert.deepEqual(attacksOf("[G] Gather Order - Search your deck for as many Combee as you like", "[1G] Double-Edge (50)"), ["Gather Order", "Double-Edge"]);
   assert.deepEqual(cardFactsFromDetails({}), { year: 0, hp: 0, attacks: [] });
   assert.deepEqual(cardFactsFromDetails({ published: null, facts: null }), { year: 0, hp: 0, attacks: [] });
   // A row from the other source keeps only its set's release date.
@@ -386,7 +389,7 @@ const detailsOf = (found) => found.filter((entry) => entry.year || entry.hp || e
 }));
 const lookup = (seen = [], extra = []) => async ({ names = [], species = "", setCodes = [] } = {}) => {
   seen.push({ names, species, setCodes });
-  const found = [...HIDDEN, ...extra].filter(({ row }) => names.some((name) => row.name === name || row.name.startsWith(`${name} -`) || row.name.startsWith(`${name} (`))
+  const found = [...HIDDEN, ...extra].filter(({ row }) => names.some((name) => row.name === name || row.name.startsWith(`${name} -`) || row.name.startsWith(`${name} (`) || row.name.startsWith(`${name} [`))
     || (species && row.name.toLowerCase().includes(species.toLowerCase())));
   return { rows: found.map((entry) => entry.row), facts: detailsOf(found) };
 };
@@ -422,7 +425,7 @@ test("a dark foil card is found by its species, and filed when two kinds of clue
   const skitty = await matchScanRowByClues(scanned("Skitty", { species: "Skitty", years: [2026], hp: 60, setCodes: ["ASC"], digitRuns: ["165", "2717"] }), { fetchCards: lookup(seen) });
   assert.equal(named(skitty.card), "Skitty | ME: Ascended Heroes 165/217");
   assert.equal(skitty.byClues, true);
-  assert.deepEqual(seen, [{ names: ["Skitty"], species: "Skitty", setCodes: ["ASC"] }]);
+  assert.deepEqual(seen, [{ names: ["Skitty", "Skitty ex"], species: "Skitty", setCodes: ["ASC"] }], "the ex card of a plain name is looked up last (Dec 12 2026)");
   // The year alone: offered, not filed. The three-Pokémon cards that only mention Togepi are not candidates.
   const togepi = await matchScanRowByClues(scanned("Togepi", { species: "Togepi", years: [2026] }), { fetchCards: lookup() });
   assert.equal(togepi.card, null);
@@ -450,7 +453,7 @@ test("no name and no species: the clue match leaves the card to the number match
   const byClues = await matchScanRowByClues(row, { fetchCards: lookup(seen) });
   assert.equal(byClues.card, null);
   assert.deepEqual(byClues.choices, []);
-  assert.deepEqual(seen, [{ names: ["Rees"], species: "", setCodes: ["OSH", "ASC"] }]);
+  assert.deepEqual(seen, [{ names: ["Rees", "Rees ex"], species: "", setCodes: ["OSH", "ASC"] }]);
   // The number match (pickCardByNumber) then finds it among the cards numbered 143/217.
   const numbered = HIDDEN.filter((entry) => entry.row.cardNumber === "143/217");
   const facts = new Map(detailsOf(numbered).map((detail) => [detail.catalog_product_id, cardFactsFromDetails(detail)]));
@@ -501,4 +504,77 @@ test("two printings with the same text in one set are both offered", async () =>
   const piplup = await matchScanRowByClues(scanned("Piplup", { hp: 70 }, { scanText: "basic piplup call for support search your deck for a supporter card tackle" }), { fetchCards: lookup() });
   assert.equal(piplup.card, null);
   assert.deepEqual(piplup.choices.map(named), ["Piplup - 027/094 | ME02: Phantasmal Flames 027/094", "Piplup - 098/094 | ME02: Phantasmal Flames 098/094"]);
+});
+
+test("an ex card read without its logo, a curly apostrophe, and number pieces in runs of digits (Dec 12 2026)", async () => {
+  // Rows and facts from the live catalog on Dec 12 2026, for cards from the owner's scans drawn
+  // as phone photos that the scan list matched to nothing.
+  const LIVE = `
+Cofagrigus|Dark Explorers|52/108|2012|100|Chuck;Lock Up
+Cofagrigus|SM - Lost Thunder|100/214|2018|120|Spirit Juggling
+Cofagrigus|SV: White Flare|040/086|2025|120|Perplex
+Cofagrigus|SV08: Surging Sparks|083/191|2024|120|Law of the Underworld;Spooky Shot
+Cofagrigus ex|SV04: Paradox Rift|076/182|2023|260|Hollow Hands
+Cofagrigus ex - 224/182|SV04: Paradox Rift|224/182|2023|260|Hollow Hands
+Vespiquen|SWSH10: Astral Radiance|012/189|2022|120|Honey Rush;Pierce
+Vespiquen|SV02: Paldea Evolved|009/193|2023|120|Double Stab;Order a Raid
+Vespiquen|SM - Lost Thunder|32/214|2018|120|Commanding Queen
+Vespiquen ex|SV03: Obsidian Flames|096/197|2023|270|Recovery Pheromones;Phantom Queen
+Vespiquen ex - 212/197|SV03: Obsidian Flames|212/197|2023|270|Recovery Pheromones;Phantom Queen
+Great Ball|Champion's Path|52/73|2020|0|
+Great Ball|Shining Legends|60/73|2017|0|
+Great Ball|SM Base Set|119/149|2017|0|
+Great Ball|SWSH01: Sword & Shield Base Set|164/202|2020|0|
+Great Ball|SV02: Paldea Evolved|183/193|2023|0|
+Professor's Research|SWSH01: Sword & Shield Base Set|178/202|2020|0|
+Professor's Research [Professor Oak]|SV: Prismatic Evolutions|122/131|2025|0|
+Professor's Research [Professor Oak] (Poke Ball Pattern)|SV: Prismatic Evolutions|122/131|2025|0|
+Brock's Vulpix|Gym Heroes|37/132|2000|50|Flare;Fire Spin
+Brock's Vulpix [W Stamped]|WoTC Promo|037/132|2000|50|Flare;Fire Spin
+Professor's Research|SV09: Journey Together|155/159|2025|0|
+`.trim().split("\n").map((line, at) => {
+    const [name, setName, cardNumber, year, hp, attacks] = line.split("|");
+    return { row: { id: `live-${at}`, name, setName, cardNumber }, year: Number(year), hp: Number(hp), attacks: attacks ? attacks.split(";") : [] };
+  });
+  const liveLookup = (seen = []) => async ({ names = [] } = {}) => {
+    seen.push(names);
+    const found = LIVE.filter(({ row }) => names.some((name) => row.name === name || row.name.startsWith(`${name} -`) || row.name.startsWith(`${name} (`) || row.name.startsWith(`${name} [`)));
+    return { rows: found.map((entry) => entry.row), facts: detailsOf(found) };
+  };
+
+  // Pieces of the number in runs of digits.
+  assert.equal(numberPieceScore("60/73", [], ["073"]), 2, "the end of the number run into the total, the / lost");
+  assert.equal(numberPieceScore("52/73", [], ["073"]), 0, "52/73 does not end in 0");
+  assert.equal(numberPieceScore("076/182", [], ["076"]), 2, "a run that starts with 0 is printed like a card number");
+  assert.equal(numberPieceScore("096/197", [], ["096", "197"]), 5, "number and total each read on their own");
+  assert.equal(numberPieceScore("212/197", [], ["096", "197"]), 2, "the total alone");
+  assert.equal(numberPieceScore("122/131", [], ["122"]), 0, "a run that does not start with 0 could be HP or damage");
+
+  // Cofagrigus ex (J-0650): the name came through without the ex logo; HP 260 and "076" were read.
+  let seen = [];
+  let found = await matchScanRowByClues(scanned("Cofagrigus", { hp: 260, digitRuns: ["076", "713208"] }), { fetchCards: liveLookup(seen) });
+  assert.equal(named(found.card), "Cofagrigus ex | SV04: Paradox Rift 076/182");
+  assert.deepEqual(seen, [["Cofagrigus", "Cofagrigus ex"]], "the ex card is looked up last");
+  // Vespiquen ex (R-0227): the number misread as 19/80, but 096 and 197 came through.
+  found = await matchScanRowByClues(scanned("Vespiquen", { hp: 270, digitRuns: ["096", "197", "961", "780", "000", "1308"] }, { cardNumber: "19/80" }), { fetchCards: liveLookup() });
+  assert.equal(named(found.card), "Vespiquen ex | SV03: Obsidian Flames 096/197");
+  // The HP alone does not bring the ex card in: "Articuno" is not "Articuno ex" on the name alone.
+  found = await matchScanRowByClues(scanned("Vespiquen", { hp: 270 }), { fetchCards: liveLookup() });
+  assert.equal(found.card, null);
+  assert.ok(!found.choices.some((card) => / ex\b/.test(card.name)), "no ex card offered");
+
+  // Great Ball (I-1182): "073" read, many printings: the one ending in 0 with total 73 is offered.
+  found = await matchScanRowByClues(scanned("Great Ball", { digitRuns: ["073", "1617"] }), { fetchCards: liveLookup() });
+  assert.equal(found.card, null, "a piece of the total alone is never filed");
+  assert.deepEqual(found.choices.map(named), ["Great Ball | Shining Legends 60/73"]);
+
+  // Professor's Research (T-1147): read with a curly apostrophe; the catalog's is straight, and
+  // names the card "Professor's Research [Professor Oak]".
+  seen = [];
+  found = await matchScanRowByClues(scanned("Professor’s Research", { numberParts: ["122/151"], digitRuns: ["122", "1510", "1227", "1310"], namesInText: ["Professor Oak"] }, { cardNumber: "1/50" }), { fetchCards: liveLookup(seen) });
+  assert.deepEqual(seen, [["Professor's Research", "Professor Oak"]], "no ex card for a trainer's name");
+  assert.equal(named(found.card), "Professor's Research [Professor Oak] | SV: Prismatic Evolutions 122/131");
+  // A tag in brackets that only one printing has is a stamp: the plain card is picked.
+  found = await matchScanRowByClues(scanned("Brock's Vulpix", { hp: 50, numberParts: ["37/132"], years: [2000] }), { fetchCards: liveLookup() });
+  assert.equal(named(found.card), "Brock's Vulpix | Gym Heroes 37/132");
 });

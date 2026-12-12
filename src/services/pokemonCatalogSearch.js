@@ -1101,7 +1101,8 @@ export async function fetchCardsForClues({ supabase, names = [], species = "", s
     return Array.isArray(data) ? data : [];
   };
   const found = [];
-  const clauses = wanted.flatMap((name) => [`name.eq."${name}"`, `name.ilike."${name} -%"`, `name.ilike."${name} (%"`]);
+  // Dec 12 2026: and with a tag in brackets ("Professor's Research [Professor Oak]"), see pickCardByClues.
+  const clauses = wanted.flatMap((name) => [`name.eq."${name}"`, `name.ilike."${name} -%"`, `name.ilike."${name} (%"`, `name.ilike."${name} [%"`]);
   if (kind.length >= 3) {
     // The read set first, so a much-printed species (Pikachu) cannot crowd the right card out of the limit.
     if (codes.length) found.push(...await run((query) => query.in("set_code", codes).ilike("name", `%${kind}%`).limit(60)).catch(() => []));

@@ -14,6 +14,10 @@ import {
 const plainText = (value = "") => String(value).replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/\r/g, "");
 const lettersOf = (value = "") => String(value).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z]+/g, " ").trim();
 const stripZeros = (value = "") => String(value).toLowerCase().replace(/^([a-z]*)0+(?=\d)/, "$1");
+// Dec 12 2026: the catalog names some cards with a tag in brackets ("Professor's Research
+// [Professor Oak]", "Boss's Orders [Ghetsis] - 172/193", "Brock's Vulpix [W Stamped]"), which
+// is not printed in the card's name bar. The clue match keys names without it.
+const clueNameKey = (value = "") => catalogCardNameKey(String(value || "").replace(/\s*\[[^\]]*\]/g, ""));
 
 /**
  * What the catalog knows about one card, from its tcg_card_details row:
@@ -32,8 +36,10 @@ export function cardFactsFromDetails(row = {}) {
   };
   for (const entry of list) {
     if (/^Attack \d$/.test(String(entry.name || ""))) {
-      // "[2P] Reinforced Punch (60+)", "C][C][C] Fighting Fist (120+)", "<b>Gentle Slap -- 40</b>"
-      addAttack(plainText(entry.value).split("\n")[0].trim().replace(/^(?:\[[^\]]*\]|[A-Z0-9]{1,6}\])+\s*/, "").replace(/\s*(?:\(|--|—|–).*$/, ""));
+      // "[2P] Reinforced Punch (60+)", "C][C][C] Fighting Fist (120+)", "<b>Gentle Slap -- 40</b>",
+      // "[F] Detect - Flip a coin." (Dec 12 2026: Undaunted's Hitmonchan lost its "Detect" to this
+      // form, so only its HGSS promo twin had the attack read from the card, and was filed).
+      addAttack(plainText(entry.value).split("\n")[0].trim().replace(/^(?:\[[^\]]*\]|[A-Z0-9]{1,6}\])+\s*/, "").replace(/\s*(?:\(|--|—|–).*$/, "").replace(/\s+-\s.*$/, ""));
     } else if (entry.name === "CardText") {
       for (const match of plainText(entry.value).matchAll(/(?:Ability|Pok[eé]-?\s?(?:Power|Body)|Ancient Trait)\s*[—–:-]+\s*([^\n]+)/gi)) addAttack(match[1]);
     }
@@ -107,7 +113,16 @@ export function numberPieceScore(cardNumber = "", parts = [], digitRuns = []) {
       if (total.length >= 3 && digits === rawTotal) best = Math.max(best, 2);
       const joined = rawNumber.length + rawTotal.length;
       if (rawNumber.length >= 2 && digits.length >= joined && digits.length <= joined + 2 && digits.startsWith(rawNumber) && digits.endsWith(rawTotal)) best = Math.max(best, 5);
+      // Dec 12 2026 (the owner's scans drawn as phone photos): the end of the card's own number
+      // run into the total, the "/" lost ("073" for 60/73): worth the total alone.
+      const head = digits.slice(0, digits.length - rawTotal.length);
+      if (digits.length >= 3 && head && head.length < own.length && digits.endsWith(rawTotal) && own.endsWith(head)) best = Math.max(best, 2);
     }
+    // A run that starts with 0 is printed like a card's own number ("076" for 076/182): the
+    // number alone is worth the total alone, and with the total read as a run of its own
+    // ("096" and "197" for 096/197) it is the number cut in two.
+    const ownRun = digitRuns.some((run) => /^0\d{2}$/.test(String(run || "")) && stripZeros(run) === own);
+    if (ownRun) best = Math.max(best, total.length >= 3 && digitRuns.some((run) => String(run || "") === rawTotal) ? 5 : 2);
   }
   return best;
 }
@@ -139,10 +154,10 @@ const VARIANT_SET = /\(shadowless\)|shadowless|1st edition/i;
  */
 export function pickCardByClues({ name = "", otherNames = [], number = "", clues = {}, text = "", species = "" } = {}, candidates = [], factsById = new Map()) {
   const none = { card: null, sure: false, others: 0, why: [], choices: [], nameFromText: false };
-  const mainKey = catalogCardNameKey(name);
-  const textKeys = new Set((otherNames || []).map((other) => catalogCardNameKey(other)).filter((key) => key && key !== mainKey));
+  const mainKey = clueNameKey(name);
+  const textKeys = new Set((otherNames || []).map((other) => clueNameKey(other)).filter((key) => key && key !== mainKey));
   const speciesWords = lettersOf(species);
-  const bySpecies = Boolean(speciesWords) && (!mainKey || mainKey === catalogCardNameKey(species));
+  const bySpecies = Boolean(speciesWords) && (!mainKey || mainKey === clueNameKey(species));
   // A card of several Pokémon ("Togepi & Cleffa & Igglybuff-GX") has no Pokédex line of its own.
   const ofSpecies = (row) => bySpecies && !String(catalogRowName(row)).includes("&") && ` ${lettersOf(catalogRowName(row).replace(/\s*\([^)]*\)/g, ""))} `.includes(` ${speciesWords} `);
   if (!mainKey && !textKeys.size && !bySpecies) return none;
@@ -156,15 +171,20 @@ export function pickCardByClues({ name = "", otherNames = [], number = "", clues
   const byPrinting = new Map();
   for (const row of candidates) {
     if (!row) continue;
-    const nameKey = catalogCardNameKey(catalogRowName(row));
+    const nameKey = clueNameKey(catalogRowName(row));
     const named = nameKey === mainKey || ofSpecies(row);
-    const fromText = !named;
+    // Dec 12 2026 (owner's scans: Cofagrigus ex, Vespiquen ex read without the "ex" logo): the
+    // ex card of the name read is a candidate too, kept only when a piece of its number or an
+    // attack agrees and nothing read disagrees (see below). "Articuno" is still not "Articuno ex"
+    // on the name alone.
+    const suffixed = !named && Boolean(mainKey) && nameKey === `${mainKey}ex`;
+    const fromText = !named && !suffixed;
     if (fromText && !textKeys.has(nameKey)) continue;
     if (!String(catalogRowNumber(row) || "").trim()) continue; // sealed products and rows with no number are not cards to pick here
     const facts = factsById.get(String(row.id)) || factsById.get(row.id) || null;
     const key = `${catalogPrintingKey(row)}|${String(catalogRowName(row)).includes("(") ? catalogRowName(row) : ""}`;
     const known = byPrinting.get(key);
-    if (!known || (!known.facts && facts)) byPrinting.set(key, { row, facts, fromText });
+    if (!known || (!known.facts && facts)) byPrinting.set(key, { row, facts, fromText, suffixed });
   }
   if (!byPrinting.size) return none;
 
@@ -203,9 +223,10 @@ export function pickCardByClues({ name = "", otherNames = [], number = "", clues
   const longAttack = (attack) => /\s/.test(String(attack).trim()) || String(attack).replace(/[^A-Za-zÀ-ž]/g, "").length >= 8;
   const onlyOneHas = (attack) => scoredAll.filter((other) => other.attacksSeen.some((seen) => lettersOf(seen) === lettersOf(attack))).length === 1;
   const ownAttack = (entry) => !entry.conflicts && entry.attacksSeen.some((attack) => longAttack(attack) && onlyOneHas(attack));
-  const bestOther = Math.max(0, ...scoredAll.filter((entry) => !entry.blind && !entry.fromText).map((entry) => entry.score - entry.numberPoints));
-  const scored = scoredAll.map((entry) => (entry.blind && !entry.fromText && bestOther > 0 ? { ...entry, score: entry.numberPoints + bestOther } : entry))
-    .filter((entry) => !entry.fromText || ((entry.why.has("attack") || entry.why.has("number")) && entry.score >= 5) || ownAttack(entry));
+  const bestOther = Math.max(0, ...scoredAll.filter((entry) => !entry.blind && !entry.fromText && !entry.suffixed).map((entry) => entry.score - entry.numberPoints));
+  const scored = scoredAll.map((entry) => (entry.blind && !entry.fromText && !entry.suffixed && bestOther > 0 ? { ...entry, score: entry.numberPoints + bestOther } : entry))
+    .filter((entry) => !entry.fromText || ((entry.why.has("attack") || entry.why.has("number")) && entry.score >= 5) || ownAttack(entry))
+    .filter((entry) => !entry.suffixed || (!entry.conflicts && entry.score >= 4 && (entry.numberPoints > 0 || entry.why.has("attack"))));
   if (!scored.length) return none;
 
   const top = Math.max(...scored.map((entry) => entry.score));
@@ -214,6 +235,8 @@ export function pickCardByClues({ name = "", otherNames = [], number = "", clues
   // reprint or first print run: the same order of choices pickScannedCard makes.
   const mainPrintings = (entries) => {
     let kept = narrow(entries, (entry) => !String(catalogRowName(entry.row)).includes("("));
+    // A tag in brackets is a stamp ("[W Stamped]") unless every card left has one ("[Professor Oak]").
+    kept = narrow(kept, (entry) => !String(catalogRowName(entry.row)).includes("["));
     kept = narrow(kept, (entry) => !isSpecialPrintSet(entry.row));
     return narrow(kept, (entry) => !VARIANT_SET.test(catalogRowSet(entry.row)));
   };
@@ -373,17 +396,22 @@ export async function matchScanRowByClues(row = {}, { fetchCards, mapCard = (car
   const none = { card: null, others: 0, byClues: false, choices: [] };
   const clues = row?.scanClues;
   if (!clues || typeof clues !== "object" || typeof fetchCards !== "function") return none;
-  const name = String(row.cardName || "").trim();
+  // Dec 12 2026: the reader can return a curly apostrophe ("Professor’s Research"); the catalog's is straight.
+  const straight = (value = "") => String(value || "").replace(/[’‘`´]/g, "'").trim();
+  const name = straight(row.cardName);
   const number = String(row.cardNumber || "").trim();
   const species = String(clues.species || "").trim();
   const bySpecies = Boolean(species) && (!name || name.toLowerCase() === species.toLowerCase());
-  const names = [name, ...(Array.isArray(clues.namesInText) ? clues.namesInText : [])].filter(Boolean);
+  const otherNames = (Array.isArray(clues.namesInText) ? clues.namesInText : []).map(straight).filter(Boolean);
+  // The ex card of a Pokémon name read without a suffix is fetched last (see pickCardByClues).
+  const plainName = name && !/\b(?:ex|gx|v|vmax|vstar|v-union|break|prime|lv\.?\s?x)$/i.test(name) && !name.includes("'") && name.split(/\s+/).length <= 2;
+  const names = [name, ...otherNames, ...(plainName ? [`${name} ex`] : [])].filter(Boolean);
   if (!names.length && !bySpecies) return none;
   const typedSet = String(row.setName || "").trim().toLowerCase();
   const { rows, facts } = await fetchCards({ names, species: bySpecies ? species : "", setCodes: clues.setCodes || [] });
   const factsById = new Map((facts || []).map((detail) => [String(detail.catalog_product_id), cardFactsFromDetails(detail)]));
   const cards = (rows || []).map(mapCard).filter((card) => !typedSet || String(card.setName || card.set_name || card.expansion || "").toLowerCase().includes(typedSet));
-  const picked = pickCardByClues({ name, otherNames: clues.namesInText, number, clues, text: row.scanText, species: bySpecies ? species : "" }, cards, factsById);
+  const picked = pickCardByClues({ name, otherNames, number, clues, text: row.scanText, species: bySpecies ? species : "" }, cards, factsById);
   // A pick resting on one kind of clue alone is offered as a choice, not filed.
   if (picked.card && !picked.sure) return { ...none, choices: [picked.card] };
   return { card: picked.card, others: picked.others, byClues: Boolean(picked.card), choices: picked.choices || [] };
