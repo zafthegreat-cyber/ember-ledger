@@ -1302,3 +1302,43 @@ Each item was checked against `main` first. Tests: `scripts/test-tracker-improve
   inline styles, has a blue or teal colour (hue 165-245), and checks that the guard still catches one.
 - **Not changed:** the brand image generator (`scripts/generate-brand-assets.cjs`) still lists a navy
   among its colours; it makes picture files, not styles.
+
+
+### December 12: catalog search counts, pages and filters on every screen (#16, the app's part)
+
+The games work moved catalog search into the database (748d1e97, Dec 12), so the 15 problems found on
+Nov 29 were checked again. The app's own part is fixed; the search service's part is still open (below).
+
+- **Market count is honest (4).** The header used the catalog's count even when the app's own filters
+  (set on the Catalog page, or the Near Retail tab) hid rows, so it could say "78 catalog results" over
+  "No catalog matches". It now adds "12 of the 48 on this page fit your filters." When the filters hide
+  the whole page it says so, with Clear filters and Edit search, and keeps the page buttons.
+- **Catalog page (12).** The count line gives the catalog's total and how many of this page the filters
+  kept ("Showing 30 on page 2."), with Previous page and Next page buttons and Clear filters. Changing
+  one of the app's own filters (era, year, printing, condition, graded, owned, watched, price history,
+  value range, Near Retail) on a later page goes back to page 1. Clear filters resets every filter and
+  keeps the words searched. A game change now searches again from the Catalog page too.
+- **Add pickers search on their own (10, 11).** Add, the multi-destination add and Collect's catalog
+  search used the Market's search state: they used Market filters they do not show, could be replaced by
+  the Market's next search, and listed every cached product. Each now runs its own search with no
+  filters, best match first, shows its own "Searching" state, and lists only what it found. The
+  Market's search, page and count are left alone, and the Market keeps an open picker's rows.
+- **Same filters on every path (5, 13).** The bundled rows added to page 1 and the cached rows shown
+  when the catalog cannot be reached now go through the same group, set, type, rarity, language and
+  data filters as the catalog search. The cached fallback counts and pages its own matches.
+- **Every page searches the same way (9).** Submitting a search used the mode its words suggest (a card
+  number, shorthand, an id), but Next page and filter changes searched in "general" mode, which the
+  catalog search treats differently, so page 2 could come from a different search than page 1. Both now
+  use the same mode (`catalogSearchModeFor`).
+- **Other games and the Language filter (6).** The Pokémon Language choice no longer hides other games'
+  rows (their Language picker is hidden, and the database search already ignores it for them).
+- **Closed without change (15).** The Exchange "Market Intelligence" panel that showed 8 results with no
+  way to see more is not on any screen; a test now fails if it comes back.
+- **Still open, in the search service (1, 2, 3, 7, 8, 14).** Cards/Other paging, multi-word and
+  single-word counts, the any-language fallback after page 1, barcode paging and suggestion filters all
+  live in `src/services/pokemonCatalogSearch.js` and the database queries, which were left to the games
+  work as the owner asked. #16 stays in progress until they are done.
+- **Checks.** `scripts/test-tracker-improvements.mjs` has a #16 block (8 tests); the language, effect
+  and search browser suites pass. Checked in the app preview: the Market count and hidden-page message,
+  Clear filters, the Catalog page count and page buttons, the page-1 reset, and an Add search that
+  leaves the Market's search alone.

@@ -36,6 +36,7 @@ export default function MultiDestinationContent({ scope }) {
     buildAiCatalogMatchSummary,
     catalogExpansionName,
     catalogImage,
+    catalogPickerSearch = { loading: false },
     catalogProductTypeLabel,
     catalogProducts,
     catalogTitle,
@@ -97,7 +98,6 @@ export default function MultiDestinationContent({ scope }) {
     startMultiDestinationManualEntry,
     submitMultiDestinationAdd,
     supabase,
-    supabaseCatalogStatus,
     updateMultiDestinationField,
     updateMultiDestinationSection,
     updateMultiDestinationToggle,
@@ -547,13 +547,13 @@ export default function MultiDestinationContent({ scope }) {
                       </div>
                     </div>
                   ) : null}
-                  {itemSearchQuery && supabaseCatalogStatus.loading ? (
+                  {itemSearchQuery && catalogPickerSearch.loading ? (
                     <div className="small-empty-state add-item-search-status">
                       <strong>Searching Market Watch...</strong>
                       <span>Looking for product names, sets, UPCs, SKUs, and sealed-product terms.</span>
                     </div>
                   ) : null}
-                  {itemSearchQuery && !supabaseCatalogStatus.loading && !itemSearchResults.length ? (
+                  {itemSearchQuery && !catalogPickerSearch.loading && !itemSearchResults.length ? (
                     <div className="empty-state small-empty-state add-item-no-results">
                       <h3>{quickSave ? "Can't find it?" : "Can't find item?"}</h3>
                       <p>{quickSave ? "Try fewer words, like just the card's name. Still not there? Type it in yourself." : "Try a shorter search like ETB, tin, booster bundle, a set name, UPC, or SKU. If it still is not there, add it manually now or suggest it for admin catalog review."}</p>

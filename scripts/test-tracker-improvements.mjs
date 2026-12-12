@@ -36,6 +36,7 @@ import { fetchMarketSourceQuotes } from "../src/services/liveMarketSources.mjs";
 import { retryGuidance } from "../src/utils/retryGuidance.mjs";
 import { ebayBrowseState, integrationState, soldPricesState } from "../src/features/ownerCenter/integrationStatus.mjs";
 import { createSetCatalogLoader } from "../src/services/setCatalogLoader.mjs";
+import { catalogClientFiltersActive, catalogPickerQueryKey, catalogResultCount, catalogRowFitsLanguageChoice, catalogRowIsOtherGame, catalogSearchModeFor } from "../src/utils/catalogSearchConsistency.mjs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
@@ -1285,5 +1286,134 @@ describe("#88 no blue or teal colour values in the app's styles (owner: no blue 
   it("the check itself still catches navy, teal and blue", () => {
     assert.deepEqual(blueOrTeal("a{color:#0b2037;border-color:#48d2d1;background:rgba(47, 149, 177, 0.2)}").length, 3);
     assert.deepEqual(blueOrTeal("a{color:#8A4B1F;background:#17101F;border-color:#F3D987}"), []);
+  });
+});
+
+describe("#16 catalog search: one count, page and filter rule on every screen that searches", () => {
+  const flat = (text) => text.replace(/\s+/g, " ");
+  const app = flat(read("src/App.jsx"));
+  const loaderStart = app.indexOf("async function loadImportedPokemonCatalog(");
+  const loader = app.slice(loaderStart, app.indexOf("function submitUniversalSuggestion(", loaderStart));
+
+  it("another game's rows ignore the Pokémon Language choice (problem 6)", () => {
+    assert.equal(catalogRowIsOtherGame({ game: "lorcana" }), true);
+    assert.equal(catalogRowIsOtherGame({ game: "pokemon" }), false);
+    assert.equal(catalogRowIsOtherGame({}), false, "a row whose game is not recorded counts as Pokémon");
+    assert.equal(catalogRowFitsLanguageChoice({ game: "lorcana" }, "Japanese"), true);
+    assert.equal(catalogRowFitsLanguageChoice({ game: "pokemon", language: "English" }, "Japanese"), false);
+    assert.equal(catalogRowFitsLanguageChoice({ game: "pokemon", language: "Japanese" }, "Japanese"), true);
+    assert.match(app, /const matchesLanguage = catalogRowFitsLanguageChoice\(product, catalogLanguageFilter\);/);
+    assert.match(loader, /if \(!catalogRowIsOtherGame\(product\)\) \{ if \(!catalogRowFitsSearchLanguage\(product, effectiveLanguage\)\) return false; \}/);
+  });
+
+  it("a count says how many of the page the app's own filters kept (problems 4 and 12)", () => {
+    const plain = catalogResultCount({ total: 120, loaded: 30, shown: 30, query: "pikachu" });
+    assert.equal(plain.headline, "120 catalog results for “pikachu”.");
+    assert.equal(plain.filtered, false);
+    assert.equal(plain.filterNote, "");
+    const narrowed = catalogResultCount({ total: 120, loaded: 30, shown: 12, query: "pikachu" });
+    assert.equal(narrowed.filterNote, "12 of the 30 on this page fit your filters.");
+    assert.equal(narrowed.allHidden, false);
+    const hidden = catalogResultCount({ total: 120, loaded: 30, shown: 0, page: 2 });
+    assert.equal(hidden.allHidden, true);
+    assert.equal(hidden.emptyTitle, "None of the 30 results on page 2 fit your filters.");
+    assert.equal(catalogResultCount({ total: null, loaded: 5, shown: 5, page: 3 }).pageNote, "Showing 5 on page 3.");
+    assert.equal(catalogResultCount({ total: null }).headline, "Many catalog results.");
+    assert.equal(catalogResultCount({ total: 1, loaded: 1, shown: 4 }).shown, 1, "never more shown than loaded");
+    assert.equal(catalogClientFiltersActive({ era: "All", minValue: "" }), false);
+    assert.equal(catalogClientFiltersActive({ owned: "Owned" }), true);
+    assert.equal(catalogClientFiltersActive({ maxValue: "25" }), true);
+  });
+
+  it("the Market and the Catalog page use that count, and the Market says when filters hid the whole page", () => {
+    const market = flat(read("src/pages/Market.jsx"));
+    assert.match(market, /const marketCount = catalogResultCount\(\{ total: marketResultCount, loaded: catalogPageLoadedCount, shown: catalogPageShownCount, query: submittedQuery \}\);/);
+    assert.match(market, /catalogSearchHasRun && marketCount\.allHidden \? \(/);
+    assert.match(market, /\{catalogFiltersSet && clearCatalogFilters \? <button type="button" onClick=\{clearCatalogFilters\}>Clear filters<\/button> : null\}/);
+    assert.match(market, /\(marketPreviewItems\.length \|\| \(catalogSearchHasRun && marketCount\.allHidden\)\)/, "the page buttons stay when the filters hid a page");
+    const catalogPage = flat(read("src/features/deferredViews/CatalogWorkspaceContent.jsx"));
+    assert.match(catalogPage, /catalogResultCount\(\{ total: catalogResultTotal, loaded: catalogPageLoadedCount, shown: catalogPageShownCount, query: submittedCatalogSearch, page: catalogResultPage \}\)/);
+    assert.match(catalogPage, /onClick=\{\(\) => goToCatalogPage\(catalogResultPage - 1\)\}>Previous page<\/button>/);
+    assert.match(catalogPage, /onClick=\{\(\) => goToCatalogPage\(catalogResultPage \+ 1\)\}>Next page<\/button>/);
+    assert.doesNotMatch(catalogPage, /paged search results\./);
+    assert.match(app, /const catalogPageShownCount = catalogPageLoadedCount \? \(marketCatalogDealFilter === "all" \? tideTradrCatalogRawResults\.length : tideTradrCatalogRawResults\.filter\(\(product\) => catalogProductMatchesMarketDealFilter\(product, marketCatalogDealFilter\)\)\.length\) : 0;/, "the Near Retail tab counts as a filter");
+    assert.match(app, /\|\| marketCatalogDealFilter !== "all";/);
+  });
+
+  it("every page of a search runs in the mode the first page used (problem 9)", () => {
+    assert.equal(catalogSearchModeFor("pikachu"), "general");
+    assert.equal(catalogSearchModeFor("4/102"), "cardNumber");
+    assert.equal(catalogSearchModeFor("820650851234"), "barcode");
+    assert.equal(catalogSearchModeFor("123456"), "barcode", "an id searches like a barcode, as a submit does");
+    assert.equal(catalogSearchModeFor("pikachu", "820650851234"), "barcode");
+    assert.equal(app.split("mode: catalogSearchModeFor(query, barcode),").length - 1, 3, "both refresh effects and the page buttons");
+    assert.ok(!app.includes('mode: barcode ? "barcode" : "general",'));
+    assert.match(app, /catalogRarityFilter, catalogLanguageFilter, catalogGame, catalogSort, catalogPageSize, catalogSearchHasRun, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun\]\);/, "a game change searches again from the Catalog page too");
+  });
+
+  it("changing one of the app's own filters goes back to page 1 (problem 12)", () => {
+    assert.match(app, /const catalogClientFilterKey = \[catalogEraFilter, catalogYearFilter, catalogVariantFilter, catalogConditionFilter, catalogGradedFilter, catalogOwnedFilter, catalogWatchlistFilter, catalogHistoryFilter, catalogMinValue, catalogMaxValue, marketCatalogDealFilter\]\.join\("\|"\);/);
+    assert.match(app, /if \(\(Number\(supabaseCatalogStatus\.page\) \|\| 1\) <= 1\) return; void goToCatalogPage\(1\);/);
+    assert.match(app, /\}, \[catalogClientFilterKey\]\);/);
+    const clear = app.slice(app.indexOf("function clearCatalogFilters()"), app.indexOf("function submitCatalogSearch("));
+    for (const setter of ["setCatalogKindFilter", "setCatalogSetFilter", "setCatalogEraFilter", "setCatalogOwnedFilter", "setCatalogMinValue", "setCatalogMaxValue", "setMarketCatalogDealFilter"]) {
+      assert.ok(clear.includes(`${setter}(`), `Clear filters resets ${setter}`);
+    }
+    assert.ok(!clear.includes("setCatalogSearch("), "Clear filters keeps the words searched");
+  });
+
+  it("every add picker searches on its own, without the Market's hidden filters (problems 10 and 11)", () => {
+    assert.match(loader, /const pickerScope = options\.scope === "picker";/);
+    for (const [name, rule] of [
+      ["type", /options\.productType \?\? \(pickerScope \? "All" : catalogTypeFilter\)/],
+      ["set", /options\.setName \?\? \(pickerScope \? "All" : catalogSetFilter\)/],
+      ["data", /options\.dataFilter \?\? \(pickerScope \? "All" : catalogDataFilter\)/],
+      ["rarity", /options\.rarity \?\? \(pickerScope \? "All" : catalogRarityFilter\)/],
+      ["language", /options\.language \?\? \(pickerScope \? CATALOG_SEARCH_LANGUAGE_AUTO : catalogLanguageFilter\)/],
+      ["kind", /options\.productGroup \|\| \(pickerScope \? "All" :/],
+      ["sort", /sort: pickerScope \? "bestMatch" : catalogSort,/],
+    ]) assert.match(loader, rule, `a picker ignores the Market's ${name} filter`);
+    assert.match(loader, /const requestRef = pickerScope \? catalogPickerRequestId : supabaseCatalogRequestId;/, "picker and Market searches do not cancel each other");
+    assert.match(loader, /if \(pickerScope\) \{ finishPickerSearch\(combinedProducts\); return; \} setCatalogPagedResultIds\(/, "a picker never writes the Market's page");
+    assert.match(loader, /product\.sourceType !== "supabase" \|\| catalogPickerIdsRef\.current\.has\(String\(product\.id\)\)/, "the Market's next search keeps an open picker's rows");
+    const effect = app.slice(app.indexOf('if (activeFlowModal?.type !== "multiDestinationAdd") return undefined;'));
+    assert.match(effect.slice(0, 900), /scope: "picker", \}\); \}, 280\);/);
+    assert.match(effect.slice(0, 1100), /\}, \[activeFlowModal\?\.type, multiDestinationStep, multiDestinationMatchSearchOpen, multiDestinationCatalogQuery, catalogPageSize\]\);/, "Market filter changes no longer re-run the picker's search");
+    const vaultSearch = app.slice(app.indexOf("function runVaultCatalogSearch("), app.indexOf("function selectVaultCatalogSearchProduct("));
+    assert.match(vaultSearch, /scope: "picker",/);
+    assert.ok(!vaultSearch.includes("setSubmittedCatalogSearch(") && !vaultSearch.includes("setCatalogSearchHasRun("), "Collect's catalog search leaves the Market's search alone");
+    const multi = app.slice(app.indexOf("function runMultiDestinationCatalogSearch("), app.indexOf("function startMultiDestinationManualEntry("));
+    assert.match(multi, /scope: "picker", \.\.\.options,/);
+    assert.match(flat(read("src/features/deferredViews/AddAnythingContent.jsx")), /forceSearch: true, scope: "picker", \}\);/);
+    const picker = app.slice(app.indexOf("function getCatalogPickerResults("), app.indexOf("const scannedMatches = getBestCatalogMatches(cleanQuery, pickerProducts)"));
+    assert.match(picker, /catalogPickerQueryKey\(catalogPickerSearch\.query\) === catalogPickerQueryKey\(cleanQuery\)/);
+    assert.match(picker, /\(searchedProducts\.length \? searchedProducts : catalogProducts\)\.forEach/);
+    assert.ok(!picker.includes("catalogPagedResultIds"), "the picker no longer reads the Market's page");
+    assert.equal(catalogPickerQueryKey("  Pikachu   VMAX "), "pikachu vmax");
+    const multiView = flat(read("src/features/deferredViews/MultiDestinationContent.jsx"));
+    assert.match(multiView, /itemSearchQuery && catalogPickerSearch\.loading \?/);
+    assert.ok(!multiView.includes("supabaseCatalogStatus"), "the picker shows its own search's loading state");
+    assert.match(app, /\{query && catalogPickerSearch\.loading \? \(/);
+  });
+
+  it("the bundled rows and the cached fallback follow the search's filters (problems 5 and 13)", () => {
+    assert.match(loader, /const matchingLocalProducts = localMatches\.filter\(fitsLoaderFilters\);/);
+    assert.match(loader, /getLocalCatalogSeedMatches\(cleanedSearch \|\| barcode, pageSize, seedProductsForSearch\.filter\(fitsLoaderFilters\)\)/);
+    assert.match(loader, /const cachedPool = catalogProducts\.filter\(fitsLoaderFilters\);/);
+    assert.match(loader, /totalCount: allCachedMatches\.length, hasMore: page \* pageSize < allCachedMatches\.length,/);
+    assert.ok(!loader.includes('catalogDataFilter === "Has image" ? catalogProducts.filter'), "the fallback reads the search's own filters, not the Market's data filter alone");
+  });
+
+  it("the Exchange Market Intelligence panel is not on any screen (problem 15)", () => {
+    const files = [];
+    (function walk(dir) {
+      for (const entry of readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true })) {
+        const rel = `${dir}/${entry.name}`;
+        if (entry.isDirectory()) { if (!["generated", "data"].includes(entry.name)) walk(rel); }
+        else if (/\.(jsx?|mjs)$/.test(entry.name)) files.push(rel);
+      }
+    })("src");
+    assert.ok(files.some((file) => file.endsWith(".jsx")), "the walk reads the screens");
+    assert.deepEqual(files.filter((file) => /(?<!function )renderExchangeMarketCatalogSearchSection\(\)/.test(read(file))), []);
   });
 });

@@ -143,6 +143,7 @@ import {
 import { POKEMON_SETS } from "./data/pokemonSetCatalog";
 import { COLLECTIBLE_GAMES, getRecordGame } from "./utils/collectibleGames.mjs";
 import { CATALOG_GAME_AUTO, CATALOG_GAME_OTHERS, catalogGameName, catalogGameOptions, validCatalogGameChoice } from "./utils/catalogGames.mjs";
+import { CATALOG_CLIENT_FILTER_DEFAULTS, catalogClientFiltersActive, catalogPickerQueryKey, catalogRowFitsLanguageChoice, catalogRowIsOtherGame, catalogSearchModeFor } from "./utils/catalogSearchConsistency.mjs";
 import "./data/storeGroups";
 import { DEFAULT_STORE_STATE_CODE, STORE_DIRECTORY_STATES, detectStoreStateFromText, getStoreDirectoryState, normalizeStoreStateCode, storeStateShortName, storeStatesNear } from "./data/storeStates";
 import { MARKET_SOURCES, MARKET_STATUS, MARKET_STATUS_LABELS } from "./data/marketSources";
@@ -6295,6 +6296,12 @@ export default function App() {
   const [catalogMaxValue, setCatalogMaxValue] = useState("");
   const supabaseCatalogRequestId = useRef(0);
   const supabaseCatalogAbortRef = useRef(null);
+  // #16 (Dec 12 2026): an add picker's own catalog search (Add Anything, add to several places, Collect's
+  // catalog search): its words, its rows and its loading state, kept apart from the Market's search.
+  const [catalogPickerSearch, setCatalogPickerSearch] = useState({ query: "", ids: [], loading: false });
+  const catalogPickerRequestId = useRef(0);
+  const catalogPickerAbortRef = useRef(null);
+  const catalogPickerIdsRef = useRef(new Set());
   const catalogResultsRef = useRef(null);
   const [bulkImportText, setBulkImportText] = useState("");
   const [bulkImportPreview, setBulkImportPreview] = useState([]);
@@ -11874,29 +11881,62 @@ export default function App() {
   }
 
   async function loadImportedPokemonCatalog(searchTerm = catalogSearch, options = {}) {
+    // #16 (Dec 12 2026): an add picker's search (options.scope "picker") uses its own words and none of the
+    // Market's filters, which the picker does not show, and keeps its rows, loading state and request apart
+    // from the Market's search, so neither one replaces the other's results.
+    const pickerScope = options.scope === "picker";
     const pageSize = clampPageSize(options.pageSize || catalogPageSize || supabaseCatalogStatus.pageSize, SUPABASE_CATALOG_PAGE_SIZE);
-    const effectiveProductType = options.productType ?? catalogTypeFilter;
-    const effectiveSetName = options.setName ?? catalogSetFilter;
-    const effectiveDataFilter = options.dataFilter ?? catalogDataFilter;
-    const effectiveRarity = options.rarity ?? catalogRarityFilter;
-    const effectiveLanguage = catalogSearchLanguageChoice(options.language ?? catalogLanguageFilter);
-    const requestId = supabaseCatalogRequestId.current + 1;
-    supabaseCatalogRequestId.current = requestId;
-    supabaseCatalogAbortRef.current?.abort?.();
+    const effectiveProductType = options.productType ?? (pickerScope ? "All" : catalogTypeFilter);
+    const effectiveSetName = options.setName ?? (pickerScope ? "All" : catalogSetFilter);
+    const effectiveDataFilter = options.dataFilter ?? (pickerScope ? "All" : catalogDataFilter);
+    const effectiveRarity = options.rarity ?? (pickerScope ? "All" : catalogRarityFilter);
+    const effectiveLanguage = catalogSearchLanguageChoice(options.language ?? (pickerScope ? CATALOG_SEARCH_LANGUAGE_AUTO : catalogLanguageFilter));
+    const requestRef = pickerScope ? catalogPickerRequestId : supabaseCatalogRequestId;
+    const abortRef = pickerScope ? catalogPickerAbortRef : supabaseCatalogAbortRef;
+    const requestId = requestRef.current + 1;
+    requestRef.current = requestId;
+    abortRef.current?.abort?.();
     const searchController = typeof AbortController !== "undefined" ? new AbortController() : null;
-    supabaseCatalogAbortRef.current = searchController;
-    const page = Math.max(1, Number(options.page || supabaseCatalogStatus.page || 1));
+    abortRef.current = searchController;
+    const page = Math.max(1, Number(options.page || (pickerScope ? 1 : supabaseCatalogStatus.page) || 1));
     const mode = options.mode || "general";
     const force = Boolean(options.forceSearch);
-    const barcode = options.barcode ?? catalogBarcodeSearch;
+    const barcode = options.barcode ?? (pickerScope ? "" : catalogBarcodeSearch);
     // A search that found nothing in Pokémon and showed other games keeps reading them on its later pages.
-    const gameChoice = options.game ?? (page > 1 && catalogSearchedGameRef.current === CATALOG_GAME_OTHERS ? CATALOG_GAME_OTHERS : catalogGame);
-    const productGroup = options.productGroup || (
+    const gameChoice = options.game ?? (pickerScope ? CATALOG_GAME_AUTO : page > 1 && catalogSearchedGameRef.current === CATALOG_GAME_OTHERS ? CATALOG_GAME_OTHERS : catalogGame);
+    const productGroup = options.productGroup || (pickerScope ? "All" :
       catalogKindFilter === "card" ? "Cards" :
       catalogKindFilter === "sealed" ? "Sealed" :
       catalogKindFilter === "other" ? "Other" :
       "All"
     );
+    const pickerQuery = String(searchTerm || "").trim();
+    // A picker's finished search: its rows stay in the shared product list for the picker to read.
+    const finishPickerSearch = (rows) => {
+      const ids = rows.map((product) => String(product.id));
+      catalogPickerIdsRef.current = new Set(ids);
+      setCatalogProducts((current) => mergeCatalogProductLists(rows, current, localCatalogSeedProducts));
+      setCatalogPickerSearch({ query: pickerQuery, ids, loading: false });
+    };
+    // One filter rule for every list this loader builds on the device (the bundled catalog, the bundled rows
+    // joined to a first page, and the cached rows used when the search cannot finish).
+    const fitsLoaderFilters = (product) => {
+      if (productGroup === "Cards" && !isCatalogCardProduct(product)) return false;
+      if (productGroup === "Sealed" && !isCatalogSealedProduct(product)) return false;
+      if (productGroup === "Other" && (isCatalogCardProduct(product) || isCatalogSealedProduct(product))) return false;
+      if (effectiveSetName !== "All" && product.setName !== effectiveSetName && product.expansion !== effectiveSetName) return false;
+      if (effectiveProductType !== "All" && product.productType !== effectiveProductType) return false;
+      if (effectiveRarity !== "All" && product.rarity !== effectiveRarity) return false;
+      // The Language choice is for Pokémon cards; another game's rows are filed in English.
+      if (!catalogRowIsOtherGame(product)) {
+        if (!catalogRowFitsSearchLanguage(product, effectiveLanguage)) return false;
+      }
+      const hasPrice = Number(product.marketPrice || product.marketValue || 0) > 0;
+      if (effectiveDataFilter === "Has market price" && !hasPrice) return false;
+      if (effectiveDataFilter === "Missing price" && hasPrice) return false;
+      if (effectiveDataFilter === "Has image" && !catalogImage(product)) return false;
+      return true;
+    };
     const hasCriteria = hasCatalogSearchCriteria({
       query: searchTerm,
       barcode,
@@ -11908,6 +11948,11 @@ export default function App() {
     });
 
     if (!force && !hasCriteria) {
+      if (pickerScope) {
+        catalogPickerIdsRef.current = new Set();
+        setCatalogPickerSearch({ query: pickerQuery, ids: [], loading: false });
+        return;
+      }
       setCatalogSearchHasRun(false);
       setCatalogPagedResultIds([]);
       setCatalogProducts((current) => current.filter((product) => product.sourceType !== "supabase"));
@@ -11936,30 +11981,21 @@ export default function App() {
       .catch(() => localCatalogSeedProductsRef.current || []);
 
     if (BETA_LOCAL_MODE || !isSupabaseConfigured || !supabase) {
-      setSupabaseCatalogStatus((current) => ({ ...current, loading: true, error: "", page, pageSize }));
+      if (pickerScope) setCatalogPickerSearch((current) => ({ ...current, query: pickerQuery, loading: true }));
+      else setSupabaseCatalogStatus((current) => ({ ...current, loading: true, error: "", page, pageSize }));
       const seedProductsForSearch = await localSeedPromise;
-      if (requestId !== supabaseCatalogRequestId.current) return;
+      if (requestId !== requestRef.current) return;
       const searchValue = cleanedSearch || barcode || (effectiveSetName !== "All" ? effectiveSetName : "") || (effectiveProductType !== "All" ? effectiveProductType : "");
       const localMatches = searchValue
         ? getLocalCatalogSeedCandidates(searchValue, seedProductsForSearch.length, seedProductsForSearch, true)
         : seedProductsForSearch || [];
-      const matchingLocalProducts = localMatches
-        .filter((product) => {
-          if (productGroup === "Cards" && !isCatalogCardProduct(product)) return false;
-          if (productGroup === "Sealed" && !isCatalogSealedProduct(product)) return false;
-          if (productGroup === "Other" && (isCatalogCardProduct(product) || isCatalogSealedProduct(product))) return false;
-          if (effectiveSetName !== "All" && product.setName !== effectiveSetName && product.expansion !== effectiveSetName) return false;
-          if (effectiveProductType !== "All" && product.productType !== effectiveProductType) return false;
-          if (effectiveRarity !== "All" && product.rarity !== effectiveRarity) return false;
-          if (!catalogRowFitsSearchLanguage(product, effectiveLanguage)) return false;
-          const hasPrice = Number(product.marketPrice || product.marketValue || 0) > 0;
-          if (effectiveDataFilter === "Has market price" && !hasPrice) return false;
-          if (effectiveDataFilter === "Missing price" && hasPrice) return false;
-          if (effectiveDataFilter === "Has image" && !catalogImage(product)) return false;
-          return true;
-        });
+      const matchingLocalProducts = localMatches.filter(fitsLoaderFilters);
       // Count/filter normalized seed metadata, then enrich only the visible page.
       const filteredLocalMatches = matchingLocalProducts.slice((page - 1) * pageSize, page * pageSize).map(mapCatalog);
+      if (pickerScope) {
+        finishPickerSearch(filteredLocalMatches);
+        return;
+      }
       setCatalogSearchHasRun(true);
       setCatalogPagedResultIds(filteredLocalMatches.map((product) => String(product.id)));
       setCatalogProducts((current) => mergeCatalogProductLists(filteredLocalMatches, current.filter((product) => product.sourceType !== "supabase"), localCatalogSeedProducts));
@@ -11984,7 +12020,8 @@ export default function App() {
       return;
     }
 
-    setSupabaseCatalogStatus({
+    if (pickerScope) setCatalogPickerSearch((current) => ({ ...current, query: pickerQuery, loading: true }));
+    else setSupabaseCatalogStatus({
       loading: true,
       loadedCount: 0,
       page,
@@ -12015,7 +12052,7 @@ export default function App() {
         setName: effectiveSetName,
         dataFilter: effectiveDataFilter,
         rarity: effectiveRarity,
-        sort: catalogSort,
+        sort: pickerScope ? "bestMatch" : catalogSort,
         page,
         pageSize,
         force,
@@ -12024,14 +12061,20 @@ export default function App() {
         language: effectiveLanguage,
       });
     } catch (error) {
-      if (requestId !== supabaseCatalogRequestId.current) return;
+      if (requestId !== requestRef.current) return;
       if (error?.name === "AbortError") return;
       if (catalogProducts.length) {
-        // A103: the cached fallback honors the data filter too.
-        const cachedPool = catalogDataFilter === "Has image" ? catalogProducts.filter((product) => getCatalogImage(product)) : catalogProducts;
-        const cachedMatches = cleanedSearch || barcode
-          ? getLocalCatalogSeedMatches(cleanedSearch || barcode, pageSize, cachedPool)
-          : cachedPool.slice(0, pageSize);
+        // A103 and #16: the cached fallback honours every filter the search had (the same rule as the bundled
+        // catalog), counts all its matches, and pages through them.
+        const cachedPool = catalogProducts.filter(fitsLoaderFilters);
+        const allCachedMatches = cleanedSearch || barcode
+          ? getLocalCatalogSeedMatches(cleanedSearch || barcode, cachedPool.length, cachedPool)
+          : cachedPool;
+        const cachedMatches = allCachedMatches.slice((page - 1) * pageSize, page * pageSize);
+        if (pickerScope) {
+          finishPickerSearch(cachedMatches);
+          return;
+        }
         setCatalogSearchHasRun(true);
         setCatalogPagedResultIds(cachedMatches.map((product) => String(product.id)));
         setSupabaseCatalogStatus({
@@ -12039,10 +12082,10 @@ export default function App() {
           loadedCount: cachedMatches.length,
           page,
           pageSize,
-          totalCount: cachedMatches.length,
-          hasMore: false,
+          totalCount: allCachedMatches.length,
+          hasMore: page * pageSize < allCachedMatches.length,
           message: cachedMatches.length
-            ? `Catalog search is unavailable. Showing ${cachedMatches.length} matching cached item${cachedMatches.length === 1 ? "" : "s"} for "${cleanedSearch || barcode}".`
+            ? `Catalog search is unavailable. Showing ${cachedMatches.length} of ${allCachedMatches.length} matching cached item${allCachedMatches.length === 1 ? "" : "s"} for "${cleanedSearch || barcode}".`
             : `Catalog search is unavailable. No matching cached items were found for "${cleanedSearch || barcode}". Try again or adjust your search.`,
           error: "",
           exactMatchCount: 0,
@@ -12052,6 +12095,11 @@ export default function App() {
           alternateCount: 0,
           coverageWarning: null,
         });
+        return;
+      }
+      // A picker offers its own manual entry; it gets no made-up draft result.
+      if (pickerScope) {
+        finishPickerSearch([]);
         return;
       }
       const fallbackName = cleanedSearch || barcode || "Market search item";
@@ -12091,23 +12139,32 @@ export default function App() {
       });
       return;
     }
-    if (requestId !== supabaseCatalogRequestId.current) return;
+    if (requestId !== requestRef.current) return;
 
     const searchedGame = result.searchedGame || "pokemon";
     const pokemonResults = searchedGame === "pokemon";
-    if (page === 1) catalogSearchedGameRef.current = searchedGame;
+    if (page === 1 && !pickerScope) catalogSearchedGameRef.current = searchedGame;
     const importedProducts = (result.rows || []).map(mapCatalog);
     const seedProductsForSearch = await localSeedPromise;
-    // The bundled seed is Pokémon only: it joins Pokémon results, never another game's.
-    const localSeedMatches = page === 1 && pokemonResults ? getLocalCatalogSeedMatches(cleanedSearch || barcode, pageSize, seedProductsForSearch) : [];
+    if (requestId !== requestRef.current) return;
+    // The bundled seed is Pokémon only: it joins Pokémon results, never another game's. #16: it joins only
+    // with the rows that fit the search's filters, like the catalog's own rows.
+    const localSeedMatches = page === 1 && pokemonResults
+      ? getLocalCatalogSeedMatches(cleanedSearch || barcode, pageSize, seedProductsForSearch.filter(fitsLoaderFilters))
+      : [];
     // Another game's results are matched to the words searched ("lorcana scar 1/204" searched "scar 1/204").
     const matchQuery = pokemonResults ? cleanedSearch || barcode : String(result.searchedQuery || "").trim() || barcode;
     const combinedProducts = mergeCatalogProductLists(importedProducts, localSeedMatches)
       .filter((product) => catalogCardQueryMatchesRow(matchQuery, product))
       .slice(0, pageSize);
+    if (pickerScope) {
+      finishPickerSearch(combinedProducts);
+      return;
+    }
     setCatalogPagedResultIds(combinedProducts.map((product) => String(product.id)));
     setCatalogProducts((current) => {
-      const baseline = options.append ? current : current.filter((product) => product.sourceType !== "supabase");
+      // An open picker's rows stay when the Market's search replaces its own.
+      const baseline = options.append ? current : current.filter((product) => product.sourceType !== "supabase" || catalogPickerIdsRef.current.has(String(product.id)));
       return mergeCatalogProductLists(combinedProducts, baseline, localCatalogSeedProducts);
     });
     setCatalogSearchHasRun(true);
@@ -12236,7 +12293,7 @@ export default function App() {
       onCatalogSearchDue(query, {
         page: 1,
         pageSize: catalogPageSize,
-        mode: barcode ? "barcode" : "general",
+        mode: catalogSearchModeFor(query, barcode),
         barcode,
         forceSearch: true,
       }).then(() => scrollToResultsTop(catalogResultsRef));
@@ -12261,16 +12318,18 @@ export default function App() {
     const exactIdentifier = /^\d{6,}$/.test(lookup);
     if (!lookup || (lookup.length < 2 && !exactIdentifier)) return undefined;
     const timer = window.setTimeout(() => {
+      // #16: the picker's own search, with none of the Market's filters (see loadImportedPokemonCatalog).
       void onCatalogSearchDue(lookup, {
         page: 1,
         pageSize: Math.min(24, catalogPageSize || 24),
         mode: exactIdentifier ? "barcode" : "general",
         barcode: exactIdentifier ? lookup : "",
         forceSearch: true,
+        scope: "picker",
       });
     }, 280);
     return () => window.clearTimeout(timer);
-  }, [activeFlowModal?.type, multiDestinationStep, multiDestinationMatchSearchOpen, multiDestinationCatalogQuery, catalogPageSize, catalogKindFilter, catalogTypeFilter, catalogSetFilter, catalogDataFilter, catalogRarityFilter, catalogLanguageFilter, catalogSort, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun]);
+  }, [activeFlowModal?.type, multiDestinationStep, multiDestinationMatchSearchOpen, multiDestinationCatalogQuery, catalogPageSize]);
 
   useEffect(() => {
     let frameId = 0;
@@ -12379,12 +12438,30 @@ export default function App() {
       onCatalogSearchDue(query, {
         page: 1,
         pageSize: catalogPageSize,
-        mode: barcode ? "barcode" : "general",
+        mode: catalogSearchModeFor(query, barcode),
         barcode,
       }).then(() => scrollToResultsTop(catalogResultsRef));
     }, 80);
     return () => window.clearTimeout(timer);
-  }, [catalogKindFilter, catalogDataFilter, catalogSetFilter, catalogTypeFilter, catalogRarityFilter, catalogLanguageFilter, catalogSort, catalogPageSize, catalogSearchHasRun, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun]);
+  }, [catalogKindFilter, catalogDataFilter, catalogSetFilter, catalogTypeFilter, catalogRarityFilter, catalogLanguageFilter, catalogGame, catalogSort, catalogPageSize, catalogSearchHasRun, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun]);
+
+  // #16 (Dec 12 2026): the app's own filters (era, year, printing, condition, graded, owned, watched, price
+  // history, value range, the Market's Near Retail tab) narrow the page the catalog sent, so changing one
+  // goes back to the first page instead of filtering whatever page was open. The search filters above
+  // already search page 1 again.
+  const catalogClientFilterKey = [catalogEraFilter, catalogYearFilter, catalogVariantFilter, catalogConditionFilter, catalogGradedFilter, catalogOwnedFilter, catalogWatchlistFilter, catalogHistoryFilter, catalogMinValue, catalogMaxValue, marketCatalogDealFilter].join("|");
+  const catalogClientFilterKeyRef = useRef(catalogClientFilterKey);
+  const onCatalogClientFiltersChanged = useEffectEvent(() => {
+    if (!catalogSearchHasRun || !catalogRefreshCanRun) return;
+    if ((Number(supabaseCatalogStatus.page) || 1) <= 1) return;
+    void goToCatalogPage(1);
+  });
+  useEffect(() => {
+    if (catalogClientFilterKeyRef.current === catalogClientFilterKey) return undefined;
+    catalogClientFilterKeyRef.current = catalogClientFilterKey;
+    const timer = window.setTimeout(() => onCatalogClientFiltersChanged(), 250);
+    return () => window.clearTimeout(timer);
+  }, [catalogClientFilterKey]);
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
@@ -13132,6 +13209,7 @@ export default function App() {
       mode: exactIdentifier ? "barcode" : "general",
       barcode: exactIdentifier ? normalizedLookupCode || lookup : "",
       forceSearch: true,
+      scope: "picker",
       ...options,
     });
   }
@@ -22866,18 +22944,16 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
     const lookup = String(value || "").trim();
     setVaultCatalogSearchQuery(lookup);
     if (!lookup) return;
-    setCatalogSearch(lookup);
-    setCatalogBarcodeSearch("");
-    setSubmittedCatalogSearch(lookup);
-    setSubmittedCatalogBarcodeSearch("");
-    setCatalogSearchHasRun(true);
     closeCatalogSuggestions();
+    // #16 (Dec 12 2026): a picker search. It used to rewrite the Market's search box and run the Market's
+    // search with the Market's hidden filters; now it searches these words alone and the Market keeps its own.
     loadImportedPokemonCatalog(lookup, {
       page: 1,
       pageSize: Math.min(24, catalogPageSize || 24),
       mode: "general",
       barcode: "",
       forceSearch: true,
+      scope: "picker",
     });
   }
 
@@ -35303,7 +35379,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     const matchesEra = catalogEraFilter === "All" || product.productLine === catalogEraFilter;
     const matchesYear = catalogYearFilter === "All" || String(product.releaseYear || "") === catalogYearFilter;
     const matchesRarity = catalogRarityFilter === "All" || product.rarity === catalogRarityFilter;
-    const matchesLanguage = catalogRowFitsSearchLanguage(product, catalogLanguageFilter);
+    // #16: the Language choice is for Pokémon cards (the Market hides it when another game is picked).
+    const matchesLanguage = catalogRowFitsLanguageChoice(product, catalogLanguageFilter);
     const matchesVariant =
       catalogVariantFilter === "All" ||
       getCatalogVariantOptions(product).some((variant) => variant.variantName === catalogVariantFilter);
@@ -35471,6 +35548,28 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
           .filter(Boolean)
       : filteredCatalogProducts;
   }, [catalogSearchHasRun, catalogPagedResultSet, catalogPagedResultIds, filteredCatalogProductsById, filteredCatalogProducts]);
+  // #16 (Dec 12 2026): rows the catalog sent for this page, and how many of them the app's own filters kept
+  // (the catalog's count does not know those filters; the result screens say how many are left).
+  const catalogPageLoadedCount = catalogSearchHasRun && catalogPagedResultSet.size ? catalogPagedResultIds.length : 0;
+  const catalogPageShownCount = catalogPageLoadedCount
+    ? (marketCatalogDealFilter === "all"
+      ? tideTradrCatalogRawResults.length
+      : tideTradrCatalogRawResults.filter((product) => catalogProductMatchesMarketDealFilter(product, marketCatalogDealFilter)).length)
+    : 0;
+  const catalogFiltersSet = catalogClientFiltersActive({
+    era: catalogEraFilter,
+    year: catalogYearFilter,
+    variant: catalogVariantFilter,
+    condition: catalogConditionFilter,
+    graded: catalogGradedFilter,
+    owned: catalogOwnedFilter,
+    watchlist: catalogWatchlistFilter,
+    history: catalogHistoryFilter,
+    minValue: catalogMinValue,
+    maxValue: catalogMaxValue,
+  }) || [catalogCategoryFilter, catalogKindFilter, catalogDataFilter, catalogSetFilter, catalogTypeFilter, catalogRarityFilter].some((value) => value !== "All")
+    || catalogLanguageFilter !== CATALOG_SEARCH_LANGUAGE_AUTO
+    || marketCatalogDealFilter !== "all";
   const tideTradrCatalogResults = useMemo(
     () => buildCatalogParentCardResults(tideTradrCatalogRawResults)
       .filter((product) => catalogProductMatchesMarketDealFilter(product, marketCatalogDealFilter)),
@@ -35758,14 +35857,16 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
   function getCatalogPickerResults(query, limit = 12) {
     const cleanQuery = String(query || "").trim();
     if (!cleanQuery) return [];
-    const pagedProducts = catalogPagedResultSet.size
-      ? catalogPagedResultIds
-        .map((id) => catalogProducts.find((product) => String(product.id) === String(id)))
-        .filter(Boolean)
+    // #16 (Dec 12 2026): once the picker's own search for these words has finished, its rows are the
+    // results (not the Market's page, and not every product cached on the device). Before it finishes, or
+    // when it found nothing, cached products that match the words still suggest something.
+    const pickerSearchDone = !catalogPickerSearch.loading && catalogPickerQueryKey(catalogPickerSearch.query) === catalogPickerQueryKey(cleanQuery);
+    const searchedProducts = pickerSearchDone
+      ? catalogPickerSearch.ids.map((id) => catalogProductsById.get(String(id))).filter(Boolean)
       : [];
     const pickerProducts = [];
     const pickerProductIds = new Set();
-    [...pagedProducts, ...catalogProducts].forEach((product) => {
+    (searchedProducts.length ? searchedProducts : catalogProducts).forEach((product) => {
       if (!catalogCardQueryMatchesRow(cleanQuery, product)) return;
       const key = String(product.id || product.externalProductId || product.tcgplayerProductId || catalogTitle(product)).toLowerCase();
       if (!key || pickerProductIds.has(key)) return;
@@ -36666,6 +36767,29 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     });
   }
 
+  // #16 (Dec 12 2026): clears every filter but keeps the words searched. Changed search filters search
+  // page 1 again; the app's own filters go back to page 1 when another page was open.
+  function clearCatalogFilters() {
+    setCatalogCategoryFilter("All");
+    setCatalogKindFilter("All");
+    setCatalogDataFilter("All");
+    setCatalogSetFilter("All");
+    setCatalogTypeFilter("All");
+    setCatalogRarityFilter("All");
+    setCatalogLanguageFilter(CATALOG_SEARCH_LANGUAGE_AUTO);
+    setCatalogEraFilter(CATALOG_CLIENT_FILTER_DEFAULTS.era);
+    setCatalogYearFilter(CATALOG_CLIENT_FILTER_DEFAULTS.year);
+    setCatalogVariantFilter(CATALOG_CLIENT_FILTER_DEFAULTS.variant);
+    setCatalogConditionFilter(CATALOG_CLIENT_FILTER_DEFAULTS.condition);
+    setCatalogGradedFilter(CATALOG_CLIENT_FILTER_DEFAULTS.graded);
+    setCatalogOwnedFilter(CATALOG_CLIENT_FILTER_DEFAULTS.owned);
+    setCatalogWatchlistFilter(CATALOG_CLIENT_FILTER_DEFAULTS.watchlist);
+    setCatalogHistoryFilter(CATALOG_CLIENT_FILTER_DEFAULTS.history);
+    setCatalogMinValue(CATALOG_CLIENT_FILTER_DEFAULTS.minValue);
+    setCatalogMaxValue(CATALOG_CLIENT_FILTER_DEFAULTS.maxValue);
+    setMarketCatalogDealFilter("all");
+  }
+
   function submitCatalogSearch(eventOrValue) {
     const event = typeof eventOrValue === "object" ? eventOrValue : null;
     const overrideQuery = typeof eventOrValue === "string" ? eventOrValue : "";
@@ -36743,7 +36867,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     return {
       query,
       barcode,
-      mode: barcode ? "barcode" : "general",
+      mode: catalogSearchModeFor(query, barcode),
     };
   }
 
@@ -44484,7 +44608,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
           </div>
         ) : null}
 
-        {query && supabaseCatalogStatus.loading ? (
+        {query && catalogPickerSearch.loading ? (
           <div className="small-empty-state">
             <strong>Searching Market Watch...</strong>
             <span>Looking for catalog matches and shorthand aliases.</span>
@@ -44497,7 +44621,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
           </div>
         ) : null}
 
-        {query && !supabaseCatalogStatus.loading && !results.length ? (
+        {query && !catalogPickerSearch.loading && !results.length ? (
           <div className="empty-state small-empty-state">
             <h3>No match found.</h3>
             <p>Continue manual entry or submit a Market Watch suggestion for admin review.</p>
@@ -44718,6 +44842,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         submitMultiDestinationAdd,
         supabase,
         supabaseCatalogStatus,
+        catalogPickerSearch,
         updateMultiDestinationField,
         updateMultiDestinationSection,
         updateMultiDestinationToggle,
@@ -47586,6 +47711,11 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     catalogTypeOptions,
     catalogViewMode,
     clearCatalogSearch,
+    // #16: the page's own counts, and clearing every filter but the words searched.
+    catalogPageLoadedCount,
+    catalogPageShownCount,
+    catalogFiltersSet,
+    clearCatalogFilters,
     destinationDefaults,
     getCatalogKindLabel,
     getTideTradrMarketInfo,
@@ -51428,6 +51558,17 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         catalogYearOptions,
         editingCatalogId,
         filteredCatalogProducts,
+        // #16: the page's own counts and pages, and clearing every filter but the words searched.
+        catalogPageLoadedCount,
+        catalogPageShownCount,
+        catalogFiltersSet,
+        clearCatalogFilters,
+        catalogResultPage: Math.max(1, Number(supabaseCatalogStatus.page) || 1),
+        catalogResultTotal: supabaseCatalogStatus.totalCount,
+        catalogResultHasMore: Boolean(supabaseCatalogStatus.hasMore),
+        catalogResultLoading: Boolean(supabaseCatalogStatus.loading),
+        goToCatalogPage,
+        submittedCatalogSearch,
         getCatalogKindLabel,
         getImageSourceLabel,
         handleBulkCatalogFileUpload,

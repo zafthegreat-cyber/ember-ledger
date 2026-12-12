@@ -5,6 +5,7 @@ import { ExperiencePresentationContext } from "../utils/experiencePresentationCo
 import "./market-search-results.css";
 import { buildManualMarketDraft, formatMarketQuoteValue, getMarketQuoteContext, getMarketResultMatchLabel } from "../utils/marketSearchPresentation.mjs";
 import { CATALOG_GAME_ALL, CATALOG_GAME_AUTO, catalogGameName, catalogGamesList } from "../utils/catalogGames.mjs";
+import { catalogResultCount } from "../utils/catalogSearchConsistency.mjs";
 import {
   CommandMetricGrid,
   CommandBoardV4,
@@ -22,6 +23,10 @@ export default function MarketPage(props) {
     catalogImage,
     catalogSearch,
     catalogSearchHasRun,
+    catalogPageLoadedCount = 0,
+    catalogPageShownCount = 0,
+    catalogFiltersSet = false,
+    clearCatalogFilters,
     submittedCatalogSearch = catalogSearch,
     catalogTitle,
     destinationDefaults,
@@ -57,6 +62,9 @@ export default function MarketPage(props) {
   const showLanguageChoice = Boolean(setCatalogLanguageFilter && catalogLanguageOptions.length && (catalogGame === CATALOG_GAME_AUTO || catalogGame === "pokemon"));
   const marketResultCount = Math.max(0, Number(supabaseCatalogStatus.totalCount ?? tideTradrCatalogResults.length) || 0);
   const submittedQuery = String(submittedCatalogSearch || "").trim();
+  // #16 (Dec 12 2026): the catalog's count does not know the app's own filters (set on the Catalog page);
+  // say how many of this page they kept instead of a count over "No catalog matches".
+  const marketCount = catalogResultCount({ total: marketResultCount, loaded: catalogPageLoadedCount, shown: catalogPageShownCount, query: submittedQuery });
   const currentPage = Math.max(1, Number(supabaseCatalogStatus.page) || 1);
   const resultKey = JSON.stringify([catalogSearchHasRun, submittedQuery, currentPage]);
   const [preview, setPreview] = useState({ key: "", count: 4 });
@@ -269,7 +277,7 @@ export default function MarketPage(props) {
             </form>
             <SavedSearches currentQuery={submittedQuery} hasRun={Boolean(catalogSearchHasRun)} onRun={(query) => { setCatalogSearch(query); submitCatalogSearch(query); }} />
             <p id={searchStatusId} role="status" aria-live="polite" aria-atomic="true">
-              {supabaseCatalogStatus.loading ? "Searching the catalog…" : catalogSearchHasRun ? `${marketResultCount} catalog result${marketResultCount === 1 ? "" : "s"}${submittedQuery ? ` for “${submittedQuery}”` : ""}.` : "Search by card name and number, set, UPC or SKU."}
+              {supabaseCatalogStatus.loading ? "Searching the catalog…" : catalogSearchHasRun ? `${marketCount.headline}${marketCount.filtered ? ` ${marketCount.filterNote}` : ""}` : "Search by card name and number, set, UPC or SKU."}
             </p>
 
             <div className="market-v4-result-list" aria-label="Market result preview">
@@ -322,6 +330,13 @@ export default function MarketPage(props) {
                   </article>
                   );
                 })
+              ) : catalogSearchHasRun && marketCount.allHidden ? (
+                <article className="market-v4-empty-state" data-market-filters-hid-page="true">
+                  <strong>{marketCount.emptyTitle}</strong>
+                  <p>The catalog found {marketResultCount} for this search, but your other filters hide everything on this page. Clear them, or look at the next page.</p>
+                  {catalogFiltersSet && clearCatalogFilters ? <button type="button" onClick={clearCatalogFilters}>Clear filters</button> : null}
+                  <button type="button" onClick={marketFocusSearch}>Edit search</button>
+                </article>
               ) : catalogSearchHasRun ? (
                 <article className="market-v4-empty-state">
                   <strong>{submittedQuery ? `No catalog matches for “${submittedQuery}”.` : "No items match these filters."}</strong>
@@ -338,9 +353,9 @@ export default function MarketPage(props) {
               )}
             </div>
 
-            {!supabaseCatalogStatus.loading && !supabaseCatalogStatus.error && marketPreviewItems.length ? (
+            {!supabaseCatalogStatus.loading && !supabaseCatalogStatus.error && (marketPreviewItems.length || (catalogSearchHasRun && marketCount.allHidden)) ? (
               <nav className="market-result-navigation" aria-label="Market result navigation">
-                <p>Showing {marketPreviewItems.length} of {marketResultSource.length} loaded {catalogSearchHasRun ? "results" : "watched items"}{catalogSearchHasRun ? ` on page ${currentPage}` : ""}.</p>
+                {marketPreviewItems.length ? <p>Showing {marketPreviewItems.length} of {marketResultSource.length} loaded {catalogSearchHasRun ? "results" : "watched items"}{catalogSearchHasRun ? ` on page ${currentPage}` : ""}.</p> : <p>Page {currentPage}.</p>}
                 {marketResultSource.length > 4 ? <button type="button" onClick={() => setPreview({ key: resultKey, count: visibleResultCount >= marketResultSource.length ? 4 : Math.min(marketResultSource.length, visibleResultCount + 12) })}>{marketPreviewItems.length < marketResultSource.length ? "Show more results" : "Show fewer results"}</button> : null}
                 {catalogSearchHasRun && goToCatalogPage && (currentPage > 1 || supabaseCatalogStatus.hasMore) ? <>
                   <button type="button" disabled={currentPage <= 1} onClick={() => goToCatalogPage(currentPage - 1)}>Previous result page</button>

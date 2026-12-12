@@ -140,12 +140,14 @@ export default function AddAnythingContent({ scope }) {
       updateQuickAddWizard({ query, message: "" });
       const normalizedCode = normalizeBarcodeValue(query);
       const exactIdentifier = isLikelyBarcodeValue(query) || /^\d{6,}$/.test(normalizedCode);
+      // #16 (Dec 12 2026): the picker's own search, with none of the Market's filters, kept apart from it.
       void loadImportedPokemonCatalog(query, {
         page: 1,
         pageSize: Math.min(24, catalogPageSize || 24),
         mode: exactIdentifier ? "barcode" : "general",
         barcode: exactIdentifier ? normalizedCode || query : "",
         forceSearch: true,
+        scope: "picker",
       });
     };
     const runUpcLookup = () => {
