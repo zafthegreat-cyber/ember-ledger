@@ -748,6 +748,184 @@ try {
     const plan = await planOf(`select id from public.product_catalog where market_source = 'TCGCSV' and source_group_id = ${FOUNDATIONS}`);
     ok(JSON.stringify(plan).includes("product_catalog_source_group_id_idx"), "a set's product_catalog rows are found with the set lookup index");
   }
+  // ---- Searches filter and sort a compact copy of the searched fields (20261130010000_catalog_search_keys.sql),
+  // kept by trigger; the views show exactly what they showed. ----
+  const keysMigration = await readFile(new URL("../supabase/migrations/20261130010000_catalog_search_keys.sql", import.meta.url), "utf8");
+  const applyKeys = async () => { await db.query("begin"); await db.query(keysMigration); await db.query("commit"); };
+  const pokemonItems = await all("select id from public.master_catalog_items where game = 'pokemon' order by id limit 2");
+  await db.query("update public.master_catalog_items set archived_at = now() where id = $1", [pokemonItems[0].id]);
+  await db.query("update public.master_catalog_items set duplicate_of = $2 where id = $1", [pokemonItems[1].id, pokemonItems[0].id]);
+  const viewRows = async () => [
+    await all("select * from public.catalog_search_all_games order by master_catalog_item_id"),
+    await all("select * from public.catalog_search_all_languages order by master_catalog_item_id"),
+    await all("select * from public.catalog_search_lightweight order by master_catalog_item_id"),
+    await all("select * from public.catalog_game_sets order by game, set_name"),
+  ];
+  const viewColumns = async () => Promise.all(["catalog_search_all_games", "catalog_search_all_languages", "catalog_search_lightweight", "catalog_game_sets"].map(columns));
+  const keysBefore = { counts: await counts(), rows: await viewRows(), columns: await viewColumns() };
+  await applyKeys();
+  equal(await counts(), keysBefore.counts, "the copy changes no row and no view's row count");
+  equal(await viewRows(), keysBefore.rows, "every search view and the Sets tab show exactly the rows they showed");
+  equal(await viewColumns(), keysBefore.columns, "and keep their columns");
+  let keysTable = "public.catalog_search_keys"; // catalog_private.catalog_search_keys after 20261130030000
+  const copyDrift = async () => (await one(`select count(*)::int n from public.master_catalog_items m
+    full join ${keysTable} k on k.id = m.id
+    where (m.id is not null and m.archived_at is null and m.duplicate_of is null) is distinct from (k.id is not null)
+       or (k.id is not null and (k.game, k.language, k.name, k.product_name, k.set_name, k.series, k.product_line, k.product_type,
+             k.catalog_item_type, k.set_code, k.card_number, k.release_date, k.last_verified_at)
+           is distinct from (m.game, m.language, m.name, m.product_name, m.set_name, m.series, m.product_line, m.product_type,
+             m.catalog_item_type, m.set_code, m.card_number, m.release_date, m.last_verified_at))`)).n;
+  equal(await copyDrift(), 0, "the copy holds each live item's fields exactly, and no archived or duplicate item");
+  ok((await one("select count(*)::int n from public.catalog_search_keys")).n > 0 && (await one("select count(*)::int n from public.catalog_search_keys where id = $1 or id = $2", [pokemonItems[0].id, pokemonItems[1].id])).n === 0,
+    "the archived item and the duplicate are left out");
+  await applyKeys();
+  equal([await counts(), await viewRows(), await copyDrift()], [keysBefore.counts, keysBefore.rows, 0], "running it again changes nothing");
+
+  // The copy follows every change, in the same transaction.
+  const findShivan = async (term) => (await all(`select name from public.catalog_search_all_games where ${nameSearch(term)} order by name`)).map((row) => row.name);
+  const shivan = (await one(`insert into public.master_catalog_items (catalog_item_type, name, set_name, set_code, card_number, game, language, series, last_verified_at)
+    values ('card', 'Shivan Dragon', 'Foundations', 'FDN', '0199', 'magic', 'English', 'Magic: The Gathering', now()) returning id`)).id;
+  equal(await findShivan("shivan"), ["Shivan Dragon"], "a new item is found at once");
+  const copyStamp = async () => (await one("select xmin::text x from public.catalog_search_keys where id = $1", [shivan]))?.x;
+  const stamp = await copyStamp();
+  await db.query("update public.master_catalog_items set image_url = 'https://example.test/shivan.jpg', raw_source = '{\"a\": 1}' where id = $1", [shivan]);
+  equal(await copyStamp(), stamp, "a change to a field searches do not read leaves the copy alone");
+  await db.query("update public.master_catalog_items set name = 'Shivan Hellkite' where id = $1", [shivan]);
+  equal([await findShivan("hellkite"), await findShivan("shivan dragon")], [["Shivan Hellkite"], []], "a renamed item is found by its new name only");
+  await db.query("update public.master_catalog_items set archived_at = now() where id = $1", [shivan]);
+  equal(await findShivan("shivan"), [], "an archived item leaves the search");
+  await db.query("update public.master_catalog_items set archived_at = null where id = $1", [shivan]);
+  equal(await findShivan("shivan"), ["Shivan Hellkite"], "and comes back when it is restored");
+  await db.query("update public.master_catalog_items set duplicate_of = $2 where id = $1", [shivan, pokemonItems[0].id]);
+  equal(await findShivan("shivan"), [], "an item marked as a duplicate leaves the search");
+  await db.query("update public.master_catalog_items set duplicate_of = null where id = $1", [shivan]);
+  await db.query("delete from public.master_catalog_items where id = $1", [shivan]);
+  equal([await findShivan("shivan"), (await one("select count(*)::int n from public.catalog_search_keys where id = $1", [shivan])).n], [[], 0], "a deleted item's copy goes with it");
+  // Items the daily job adds are copied too.
+  tcgcsv.products[FOUNDATIONS].push(gameProduct(1, FOUNDATIONS, 594001, "Ghalta, Primal Hunger", { Rarity: "R", Number: "0130" }));
+  tcgcsv.prices[FOUNDATIONS].push(price(594001, "Normal", 0.5));
+  // The daily run: a price for a product the catalog lacks gets that set's product list read the same run.
+  await run("public.catalog_price_refresh(null, false)");
+  equal([await findShivan("ghalta"), await copyDrift()], [["Ghalta, Primal Hunger"], 0], "a card the daily job adds is found, and the copy matches the items exactly");
+  equal(await all("select set_name, card_count from public.catalog_game_sets where game = 'magic'"), [{ set_name: "Foundations", card_count: 2 }], "the Sets tab counts it");
+
+  // Searches and lists read the copy's indexes; the wide item is read by its key, for the rows shown only.
+  await db.query("analyze public.catalog_search_keys");
+  const scansOf = (node, found = []) => {
+    if (/Scan/.test(node["Node Type"]) && node["Relation Name"]) found.push(`${node["Node Type"]} ${node["Relation Name"]}${node["Index Name"] ? ` ${node["Index Name"]}` : ""}`);
+    for (const child of node.Plans || []) scansOf(child, found);
+    return found;
+  };
+  // A name search may combine the copy's trigram indexes or walk its newest-first index (signed-in
+  // reads get no parallel sort, so the order indexes are how they sort before fetching wide rows).
+  const nameOrOrder = /_trgm_idx|catalog_search_keys_verified_name_idx/;
+  for (const [label, sql, wanted] of [
+    ["a name search of every game", `select id from public.catalog_search_all_games where ${nameSearch("dragon")} ${newestFirst} limit 30`, nameOrOrder],
+    ["a search of other games", `select id from public.catalog_search_all_games where game <> 'pokemon' and ${nameSearch("luffy")} ${newestFirst} limit 30`, nameOrOrder],
+    ["an A-Z search", `select id from public.catalog_search_all_games where ${nameSearch("dragon")} order by name asc nulls last limit 30`, /_trgm_idx|catalog_search_keys_name_order_idx/],
+    ["a by-set search", `select id from public.catalog_search_all_games where ${nameSearch("dragon")} order by set_name asc nulls last, card_number asc nulls last, name asc nulls last limit 30`, /_trgm_idx|catalog_search_keys_set_order_idx/],
+    ["the start-up list", `select id from public.catalog_search_lightweight ${newestFirst} limit 50`, /catalog_search_keys_english_pokemon_verified_name_idx/],
+    ["a card number lookup", `select id from public.catalog_search_lightweight where card_number = any(array['057/084', '158/204'])`, /catalog_search_keys_card_number/],
+  ]) {
+    const scans = scansOf(await planOf(sql));
+    const items = scans.filter((scan) => scan.includes(" master_catalog_items"));
+    ok(scans.some((scan) => scan.includes(" catalog_search_keys ") && wanted.test(scan)) && items.every((scan) => scan.includes("master_catalog_items_pkey")),
+      `${label} reads the copy's index and each item by its key only (${scans.filter((scan) => /catalog_search_keys|master_catalog_items /.test(scan)).join("; ")})`);
+  }
+  {
+    const scans = scansOf(await planOf("select * from public.catalog_game_sets"));
+    ok(scans.some((scan) => scan.includes("catalog_search_keys")) && !scans.some((scan) => scan.includes("master_catalog_items")), `the Sets tab counts the copy, not the items (${scans.join("; ")})`);
+  }
+
+  // ---- The access check runs once per query (20261130020000_catalog_access_check_once.sql): same rule, same answer. ----
+  const guardTables = ["master_catalog_items", "master_catalog_identifiers", "master_catalog_variants", "master_market_price_sources", "master_market_summaries"];
+  await db.query(`
+    create function public.has_full_app_access() returns boolean language sql stable as $$ select current_setting('test.full_access', true) = 'on' $$;
+    create function public.is_admin_or_moderator() returns boolean language sql stable as $$ select current_setting('test.moderator', true) = 'on' $$;
+    grant select on all tables in schema public to anon, authenticated;
+    grant usage on schema extensions to anon, authenticated;`);
+  for (const table of guardTables) {
+    await db.query(`alter table public.${table} enable row level security;
+      create policy "Public read ${table}" on public.${table} for select using (true);
+      create policy "shoreline_full_access_guard" on public.${table} as restrictive for all to authenticated
+        using (public.has_full_app_access() or public.is_admin_or_moderator()) with check (public.has_full_app_access() or public.is_admin_or_moderator());`);
+  }
+  const seen = async (role, fullAccess, moderator = "off") => {
+    await db.query("begin");
+    await db.query(`set local test.full_access = '${fullAccess}'; set local test.moderator = '${moderator}'; set local role ${role}`);
+    const row = await one(`select (select count(*) from public.catalog_search_all_games)::int games, (select count(*) from public.master_catalog_identifiers)::int ids,
+      (select count(*) from public.catalog_search_lightweight where market_price is not null)::int priced`);
+    await db.query("rollback");
+    return row;
+  };
+  const access = async () => [await seen("anon", "off"), await seen("authenticated", "on"), await seen("authenticated", "off"), await seen("authenticated", "off", "on")];
+  const accessBefore = await access();
+  ok(accessBefore[1].games > 0 && accessBefore[2].games === 0 && accessBefore[3].games === accessBefore[1].games && accessBefore[0].games === accessBefore[1].games,
+    "before: signed out and full access see the catalog, a signed-in user without access sees none, a moderator sees it");
+  const checkOnce = await readFile(new URL("../supabase/migrations/20261130020000_catalog_access_check_once.sql", import.meta.url), "utf8");
+  await db.query("begin"); await db.query(checkOnce); await db.query("commit");
+  await db.query("begin"); await db.query(checkOnce); await db.query("commit");
+  equal(await access(), accessBefore, "after (and after running it again): each caller sees exactly what it saw");
+  const guards = await all(`select c.relname, pg_get_expr(p.polqual, p.polrelid) q, pg_get_expr(p.polwithcheck, p.polrelid) wc from pg_policy p
+    join pg_class c on c.oid = p.polrelid where p.polname = 'shoreline_full_access_guard' order by 1`);
+  ok(guards.length === guardTables.length && guards.every((g) => /\(\s*SELECT (public\.)?has_full_app_access\(\)/.test(g.q) && /\(\s*SELECT (public\.)?is_admin_or_moderator\(\)/.test(g.q) && g.q === g.wc),
+    `the five catalog guards ask once per query, for reads and writes (${guards[0]?.q})`);
+
+  // ---- The copy leaves the API schema and its row security, so the planner can read its statistics
+  // (20261130030000_catalog_search_keys_private.sql); the price, identifier and printing lookups run for
+  // the rows returned only (20261130040000_catalog_search_lookups_after_sort.sql). Same rows for every caller. ----
+  const applyFile = async (file) => {
+    const sql = await readFile(new URL(`../supabase/migrations/${file}`, import.meta.url), "utf8");
+    await db.query("begin"); await db.query(sql); await db.query("commit");
+  };
+  const asRole = async (role, sql) => {
+    await db.query("begin");
+    try { await db.query(`set local role ${role}`); return (await db.query(sql)).rows; } catch (error) { return error.message; } finally { await db.query("rollback"); }
+  };
+  const asSeen = async () => ({ counts: await counts(), rows: await viewRows(), columns: await viewColumns(), access: await access() });
+  const searchBefore = await asSeen();
+  await applyFile("20261130030000_catalog_search_keys_private.sql");
+  await applyFile("20261130030000_catalog_search_keys_private.sql");
+  keysTable = "catalog_private.catalog_search_keys";
+  equal(await one(`select to_regclass('public.catalog_search_keys') is null as moved, c.relrowsecurity as row_security,
+      (select count(*)::int from pg_policy where polrelid = c.oid) as policies
+    from pg_class c where c.oid = 'catalog_private.catalog_search_keys'::regclass`), { moved: true, row_security: false, policies: 0 },
+    "the copy sits in catalog_private, without row security, and public has no copy");
+  equal([await asSeen(), await copyDrift()], [searchBefore, 0], "after the move (and running it again) every view shows each caller the same rows and columns, and the copy matches the items");
+  equal(await asRole("anon", "select count(*) from catalog_private.catalog_search_keys"), "permission denied for schema catalog_private", "no caller can read the copy on its own");
+  {
+    const estimate = async (role) => {
+      const rows = await asRole(role, `explain (format json) select id from public.catalog_search_all_games where ${nameSearch("zzqx")}`);
+      const plans = [];
+      const walk = (node) => { if (node["Relation Name"] === "catalog_search_keys") plans.push(node["Plan Rows"]); (node.Plans || []).forEach(walk); };
+      walk(rows[0]["QUERY PLAN"][0].Plan);
+      return plans;
+    };
+    equal(await estimate("anon"), await estimate("code3qa"), "a signed-out search gets the same estimate as the owner: the copy's statistics are readable");
+  }
+  const ixalor = (await one(`insert into public.master_catalog_items (catalog_item_type, name, set_name, set_code, card_number, game, language, series, last_verified_at)
+    values ('card', 'Ixalan Wayfinder', 'Foundations', 'FDN', '0250', 'magic', 'English', 'Magic: The Gathering', now()) returning id`)).id;
+  equal([await findShivan("wayfinder"), await copyDrift()], [["Ixalan Wayfinder"], 0], "the trigger keeps the moved copy: a new item is found at once");
+  await db.query("delete from public.master_catalog_items where id = $1", [ixalor]);
+  equal([await findShivan("wayfinder"), await copyDrift()], [[], 0], "and a deleted one leaves it");
+
+  await applyFile("20261130040000_catalog_search_lookups_after_sort.sql");
+  await applyFile("20261130040000_catalog_search_lookups_after_sort.sql");
+  equal(await asSeen(), searchBefore, "with the lookups after the sort (and running it again) every view shows each caller the same rows and columns");
+  ok(!(await one("select pg_get_viewdef('public.catalog_search_all_games'::regclass, true) d")).d.includes("LATERAL"), "the search view joins no per-item lookups");
+  {
+    const underSort = (node, below = false, found = []) => {
+      if (below && node["Parent Relationship"] === "SubPlan") found.push(node["Subplan Name"] || node["Node Type"]);
+      for (const child of node.Plans || []) underSort(child, below || node["Node Type"] === "Sort", found);
+      return found;
+    };
+    const page = await planOf(`select * from public.catalog_search_all_games where ${nameSearch("dragon")} order by release_date desc nulls last, name limit 30`);
+    const text = JSON.stringify(page);
+    ok(text.includes('"Node Type":"Sort"') && text.includes('"Parent Relationship":"SubPlan"') && underSort(page).length === 0,
+      `a sorted page runs the lookups after the sort, for the rows it returns (under the sort: ${underSort(page).join(", ") || "none"})`);
+    const count = await planOf(`select 1 from public.catalog_search_all_games where ${nameSearch("dragon")} limit 1000`);
+    ok(!JSON.stringify(count).includes('"Parent Relationship":"SubPlan"'), "the app's capped count runs no lookups");
+  }
   console.log(`catalog new sets: ${checks} checks passed`);
 } finally {
   await db.end().catch(() => {});
