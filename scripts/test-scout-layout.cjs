@@ -76,6 +76,7 @@ async function readLayout(page) {
       mobileDock: rect(".ops-mobile-nav") || rect(".mobile-bottom-nav, .ets-bottom-nav, .command-board-v4-mobile-dock"),
       shellChildren,
       tileCount: document.querySelectorAll(".scout-tile-map-tile").length,
+      mapBase: document.querySelector(".scout-tile-map")?.dataset.base || "",
       pinCount: document.querySelectorAll(".scout-tile-map-pin").length,
       mapIsPannable: Boolean(map?.classList.contains("is-pannable")),
       oldOverviewVisible: Array.from(document.querySelectorAll(".scout-overview-intelligence-board")).some(visible),
@@ -103,7 +104,8 @@ function validateLayout(layout, viewport, theme) {
   if (layout.clippedHeadings.length) failures.push(`clipped headings: ${layout.clippedHeadings.join(" | ")}`);
   if (layout.mapStage && layout.mapStage.height < viewport.minMapHeight) failures.push(`map is only ${layout.mapStage.height}px high`);
   if (!layout.mapIsPannable) failures.push("map canvas is not pannable");
-  if (layout.tileCount < 4) failures.push(`expected map tiles, found ${layout.tileCount}`);
+  // Dec 12 2026: the streets are drawn by MapLibre ("vector"); the OSM pictures only where it cannot draw.
+  if (layout.mapBase !== "vector" && layout.tileCount < 4) failures.push(`expected map tiles, found ${layout.tileCount}`);
   if (layout.pinCount < 1) failures.push("expected at least one mapped store pin");
 
   const boardBrightness = colorBrightness(layout.boardBackground);

@@ -48,6 +48,7 @@ export function mapTileUrl(z, x, y, template = MAP_TILE_URL) {
 // OSM's tiles are 256 px pictures with the names drawn in, so a 2x or 3x phone screen stretches them and
 // OSM offers no sharper ones. The restock map now draws streets and names itself from vector tiles with
 // MapLibre (src/features/restocks/vectorBaseMap.js): sharp on any screen, names at their normal size.
+// The Scout map (src/components/ScoutTileMap.jsx) draws its streets the same way since Dec 12 2026.
 // The default is OpenFreeMap (https://openfreemap.org): free for commercial apps, no key or sign-up,
 // no limit on map views, but no uptime promise. Its credit is "© OpenMapTiles" and
 // "© OpenStreetMap contributors". The raster tiles above stay as the fallback: phones without WebGL2,
