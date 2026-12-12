@@ -21,8 +21,9 @@ const records = [
 ];
 const tilt = (page, beta, gamma) => page.evaluate(([b, g]) => window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: 0, beta: b, gamma: g })), [beta, gamma]);
 
-async function setup(browser, reducedMotion) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion, serviceWorkers: "block" });
+async function setup(browser, reducedMotion, desktop = false) {
+  const device = desktop ? { viewport: { width: 1280, height: 860 } } : { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+  const context = await browser.newContext({ ...device, reducedMotion, serviceWorkers: "block" });
   const safety = { writes: [], external: [], errors: [] };
   await context.route("**/*", route => {
     const request = route.request(); const url = new URL(request.url());
@@ -80,6 +81,9 @@ const lightX = object => object.evaluate(node => parseFloat(node.style.getProper
     await expect.poll(tileLight).toBeLessThan(30);
     // A card tile itself turns further than the old 12 degrees.
     await expect.poll(() => tile(portfolio, "QA Holo Card").evaluate(node => parseFloat(node.style.getPropertyValue("--item-yaw")))).toBeGreaterThan(12.5);
+    // Each card tile has its own soft shadow beside the clipped card, sized to the card.
+    const tileShadow = await portfolio.locator(".collection-portfolio-item").filter({ hasText: "QA Normal Card" }).locator(".catalog-item-display__shadow").first().evaluate(node => ({ opacity: Number(getComputedStyle(node).opacity), width: node.getBoundingClientRect().width, card: node.nextElementSibling.getBoundingClientRect().width }));
+    assert.ok(tileShadow.opacity > .2 && tileShadow.width > tileShadow.card * .8, `card tile shadow ${JSON.stringify(tileShadow)}`);
     await tilt(page, 45, -20);
     await expect.poll(tileLight).toBeGreaterThan(70);
     await tile(portfolio, "QA Holo Card").scrollIntoViewIfNeeded();
@@ -88,6 +92,8 @@ const lightX = object => object.evaluate(node => parseFloat(node.style.getProper
     // Inspector: tilt sweeps the light across the holo window.
     const object = await openInspector(page, "QA Holo Card");
     await expect(object).toHaveAttribute("data-finish", "holo");
+    await expect(object.locator(".product-inspect__card-shadow")).toHaveCount(1);
+    await expect.poll(() => object.locator(".product-inspect__card-shadow").evaluate(node => Number(getComputedStyle(node).opacity))).toBeGreaterThan(.4);
     assert.match(await object.evaluate(node => node.style.getPropertyValue("--foil-mask")), /modern-holo-mask/);
     await tilt(page, 45, 0);
     await expect(object).toHaveAttribute("data-foil-motion", "tilt");
@@ -119,6 +125,21 @@ const lightX = object => object.evaluate(node => parseFloat(node.style.getProper
     await expect(stillObject).not.toHaveAttribute("data-foil-motion", "tilt");
     assert.deepEqual(still.safety.writes, []); assert.deepEqual(still.safety.external, []); assert.deepEqual(still.safety.errors, []);
     await still.context.close();
+    // On a computer a card tile leans toward the mouse and settles when it leaves.
+    const desk = await setup(browser, "no-preference", true);
+    for (const name of ["QA Holo Card", "QA Normal Card"]) {
+      const host = desk.portfolio.locator(".collection-portfolio-item").filter({ hasText: name }).locator(".catalog-item-display").first();
+      const yaw = () => tile(desk.portfolio, name).evaluate(node => parseFloat(node.style.getPropertyValue("--item-yaw") || "0"));
+      await host.scrollIntoViewIfNeeded(); const box = await host.boundingBox();
+      await desk.page.mouse.move(box.x + box.width * .95, box.y + box.height / 2, { steps: 4 });
+      await expect.poll(yaw).toBeGreaterThan(10);
+      await desk.page.mouse.move(box.x + box.width * .05, box.y + box.height / 2, { steps: 4 });
+      await expect.poll(yaw).toBeLessThan(-10);
+      await desk.page.mouse.move(2, 2);
+      await expect.poll(yaw).toBe(0);
+    }
+    assert.deepEqual(desk.safety.writes, []); assert.deepEqual(desk.safety.external, []); assert.deepEqual(desk.safety.errors, []);
+    await desk.context.close();
     console.log("Card foil browser checks passed.");
   } finally {
     await browser.close();

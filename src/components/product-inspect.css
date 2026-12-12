@@ -196,3 +196,12 @@
 .app.app-command-shell[data-theme] .product-inspect__wrapper-photo{position:absolute;left:0;width:100%}
 .app.app-command-shell[data-theme] .product-inspect__wrapper-edge,.app.app-command-shell[data-theme] .product-inspect__wrapper-end{position:absolute;top:50%;left:50%;backface-visibility:hidden;background:#494945;pointer-events:none}
 .app.app-command-shell[data-theme] .product-inspect__wrapper-end{left:0;width:100%;background:#74736d}
+/* The card's shadow on the backdrop. It sits inside the card so it shares the card's
+   size in every view, but the card's turn is undone first (rotateY then rotateX
+   cancel rotateX then rotateY) and it is set 60px back. It stays flat behind the
+   card and moves half as far when the card slides: a card lifted off the page. */
+.app.app-command-shell[data-theme] .product-inspect__card-shadow{position:absolute;inset:3% 5%;border-radius:var(--card-radius,10px);background:#1d0c12;opacity:0;transition:opacity .25s ease-out;filter:blur(12px);transform:rotateY(calc(var(--inspect-yaw) * -1)) rotateX(calc(var(--inspect-pitch) * -1)) translate3d(calc(var(--inspect-drift-x,0px) * -.5),calc(9px - var(--inspect-drift-y,0px) * .5),-60px);pointer-events:none}
+/* It waits for the card picture, like the tile shadow. */
+.app.app-command-shell[data-theme] .product-inspect__object[data-art-ready="true"] > .product-inspect__card-shadow{opacity:.55}
+.app.app-command-shell[data-theme="dark"] .product-inspect__card-shadow{background:#000}
+.app.app-command-shell[data-theme="dark"] .product-inspect__object[data-art-ready="true"] > .product-inspect__card-shadow{opacity:.7}

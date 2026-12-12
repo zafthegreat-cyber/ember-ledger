@@ -38,6 +38,9 @@ export function followCatalogBaseline(sample, baseline, reach = BASELINE_REACH) 
 // the gentle turn. The light keeps using the controller's own angles.
 export const PHONE_CARD_MOTION = Object.freeze({ turn: 30, drift: 14 });
 export const PHONE_TILE_MOTION = Object.freeze({ turn: 20, drift: 4 });
+// On a computer a card tile leans toward the mouse instead: the side under the
+// pointer dips away, up to 14 degrees at the card's edge, with no slide.
+export const POINTER_TILE_MOTION = Object.freeze({ turn: 14, drift: 0 });
 export function phoneItemMotion(tilt, { turn = CATALOG_TILT_DEGREES, drift = 0 } = {}) {
   const x = finite(tilt?.x) ? Math.max(-1, Math.min(1, tilt.x)) : 0;
   const y = finite(tilt?.y) ? Math.max(-1, Math.min(1, tilt.y)) : 0;

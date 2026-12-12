@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CATALOG_TILT_DEGREES, PHONE_CARD_MOTION, PHONE_TILE_MOTION, catalogTiltFromOrientation, createCatalogMotionController, followCatalogBaseline, phoneItemMotion, smoothCatalogTilt } from "../src/utils/catalogMotion.mjs";
+import { CATALOG_TILT_DEGREES, PHONE_CARD_MOTION, PHONE_TILE_MOTION, POINTER_TILE_MOTION, catalogTiltFromOrientation, createCatalogMotionController, followCatalogBaseline, phoneItemMotion, smoothCatalogTilt } from "../src/utils/catalogMotion.mjs";
 
 function fixture({ coarse = true, reduced = false, permission, supported = true } = {}) {
   class TrackedTarget extends EventTarget {
@@ -149,4 +149,14 @@ test("a card turns and slides with the phone well past the light's angle", () =>
   assert.deepEqual(phoneItemMotion({ x: 3, y: -3 }, PHONE_CARD_MOTION), { yaw: 30, pitch: 30, driftX: 14, driftY: -8.4 });
   assert.deepEqual(phoneItemMotion({ pitch: 0, yaw: 0 }, PHONE_TILE_MOTION), { yaw: 0, pitch: 0, driftX: 0, driftY: 0 });
   assert.deepEqual(phoneItemMotion(null), { yaw: 0, pitch: 0, driftX: 0, driftY: 0 });
+});
+
+test("on a computer a card tile leans toward the mouse without sliding", () => {
+  // The mouse on the right edge pushes that edge away; on the top edge, the top tips away.
+  assert.deepEqual(phoneItemMotion({ x: 1, y: 0 }, POINTER_TILE_MOTION), { yaw: 14, pitch: 0, driftX: 0, driftY: 0 });
+  const top = phoneItemMotion({ x: 0, y: -1 }, POINTER_TILE_MOTION);
+  assert.equal(top.pitch, 14); assert.equal(top.driftY, 0);
+  // Past the card's edge it stops at the limit, and it never turns as far as a phone tilt does.
+  assert.equal(phoneItemMotion({ x: -4, y: 0 }, POINTER_TILE_MOTION).yaw, -14);
+  assert.ok(POINTER_TILE_MOTION.turn < PHONE_TILE_MOTION.turn && POINTER_TILE_MOTION.drift === 0);
 });
