@@ -31532,12 +31532,19 @@ function renderForgeBusinessLedgerPanel() {
     const declaredGame = ["tcgGame", "tcg_game", "gameId", "game_id", "game", "gameName", "game_name"].some((field) => item[field] != null && String(item[field]).trim());
     return declaredGame ? "" : getProductImageUrl(product);
   }, [vaultCatalogLookup]);
+  // Dec 12 2026 (speeds): with an empty collection the lookup above switches on and off as Collect or
+  // Business opens and closes. Keep the same empty list then, so the set summary and the other
+  // collection totals are not rebuilt on every screen move (0.2-0.5 s on a phone).
   const vaultItems = useMemo(
-    () => rawVaultItems.map((item) => enrichVaultItemWithCatalogData(item, resolveCatalogProductForItem(item, vaultCatalogLookup))),
+    () => (rawVaultItems.length
+      ? rawVaultItems.map((item) => enrichVaultItemWithCatalogData(item, resolveCatalogProductForItem(item, vaultCatalogLookup)))
+      : rawVaultItems),
     [rawVaultItems, vaultCatalogLookup]
   );
   const wishlistItems = useMemo(
-    () => rawWishlistItems.map((item) => enrichVaultItemWithCatalogData(item, resolveCatalogProductForItem(item, vaultCatalogLookup))),
+    () => (rawWishlistItems.length
+      ? rawWishlistItems.map((item) => enrichVaultItemWithCatalogData(item, resolveCatalogProductForItem(item, vaultCatalogLookup)))
+      : rawWishlistItems),
     [rawWishlistItems, vaultCatalogLookup]
   );
   const wishlistIsoPlannerItems = useMemo(

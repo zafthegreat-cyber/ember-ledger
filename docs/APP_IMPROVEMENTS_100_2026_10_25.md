@@ -1342,3 +1342,35 @@ Nov 29 were checked again. The app's own part is fixed; the search service's par
   and search browser suites pass. Checked in the app preview: the Market count and hidden-page message,
   Clear filters, the Catalog page count and page buttons, the page-1 reset, and an Add search that
   leaves the Market's search alone.
+
+### December 12: screen moves no longer rebuild the set summary
+
+- **What was slow.** Live profiles on Dec 6 (guest mode, phone screen, CPU slowed 4x) showed the set
+  summary (`deriveSetCompletionSummary`, behind Collect > Sets, the Home top set and the search set chips)
+  being rebuilt on every move into or out of Collect. It cost 0.2-0.5 s each time and was the largest
+  single piece of work in each move. With an empty collection and wants list, the catalog lookup switches
+  on and off as Collect or Business opens and closes. Each switch handed the summary a new empty
+  collection and wants list. A collection with cards keeps the lookup on, so this was the guest and
+  new-user case.
+- **What changed.**
+  - `src/App.jsx`: an empty collection or wants list now keeps the same list when the lookup switches.
+    The summary and the collection totals are not recomputed then.
+  - `src/utils/vaultSetMastery.js`: the summary's text sort uses one shared `Intl.Collator` instead of
+    `localeCompare` with options on every comparison. That sort was 35-65% of each rebuild. The order is
+    the same: 1,369 test pairs matched, and a 20,000-row sort went from 1,276 ms to 48 ms in Node.
+- **Measured** on local builds of main and of the change, guest mode, CPU 4x, six interleaved runs,
+  median. "Busy" is main-thread long-task time in the 3 s after the tap:
+
+  | Move | Before: shown / busy | After: shown / busy |
+  |---|---|---|
+  | Back to Collect | 669 / 596 ms | 322 / 250 ms |
+  | Back to Find | 680 / 588 ms | 324 / 257 ms |
+  | Open Collect | 865 / 672 ms | 520 / 323 ms |
+  | Open Find | 1319 / 1029 ms | 995 / 755 ms |
+  | Search "pikachu" | 900 / 1772 ms | 744 / 1510 ms |
+  | Switch to Sell, open Prices | unchanged | unchanged |
+
+  A search still rebuilds the summary twice, because the catalog list really changes; those rebuilds
+  now use the faster sort. Largest chunk 1931.8 KB (budget 2304).
+- **Guard.** `scripts/test-vault-set-mastery.mjs` checks the sort order against `localeCompare` and that
+  the empty lists stay the same list.
