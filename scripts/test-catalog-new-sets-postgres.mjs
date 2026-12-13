@@ -994,6 +994,181 @@ try {
     await db.query("delete from public.master_catalog_items where id = $1", [darkrai]);
     // Every other card's sort number is unchanged: the rows compared above hold them all.
   }
+  // ---- Searches count and sort from the copy alone, and barcodes and item ids are looked up by index
+  // (20261213200000_catalog_search_copy_answers_alone.sql): the copy also holds each item's app id, rarity and
+  // codes, and the view looks up everything else for the rows it returns. Same rows for every caller. ----
+  {
+    // The identifier kinds the real table allows (20260510190000_master_catalog_market_foundation.sql).
+    await db.query(`alter table public.master_catalog_identifiers drop constraint master_catalog_identifiers_identifier_type_check,
+      add constraint master_catalog_identifiers_identifier_type_check check (identifier_type in ('UPC', 'EAN', 'GTIN', 'SKU', 'RETAILER_SKU', 'BEST_BUY_SKU', 'TARGET_TCIN',
+        'WALMART_ITEM_ID', 'WALMART_SKU', 'GAMESTOP_SKU', 'POKEMON_CENTER_SKU', 'TCGPLAYER_PRODUCT_ID', 'TCGPLAYER_SKU_ID', 'PRICECHARTING_ID', 'POKEMONTCG_IO_ID', 'CARD_NUMBER', 'SET_CODE', 'OTHER'))`);
+    // Items with every kind of code: their own, an identifier's, two kinds at once, a rejected one, none.
+    const coded = async (name, fields, identifiers = []) => {
+      const { id } = await one(`insert into public.master_catalog_items (catalog_item_type, name, set_name, game, language, rarity, upc, sku, tcgplayer_product_id, external_links, last_verified_at)
+        values ('sealed', $1, 'Code Test', 'pokemon', 'English', $2, $3, $4, $5, $6, now()) returning id`,
+      [name, fields.rarity ?? null, fields.upc ?? null, fields.sku ?? null, fields.tcgplayer ?? null, JSON.stringify(fields.links ?? {})]);
+      for (const [i, [type, value, status = "source_imported"]] of identifiers.entries()) await identifier(id, type, value, status, i);
+      return id;
+    };
+    const identifier = async (id, type, value, status = "source_imported", minutes = 0) => (await one(`insert into public.master_catalog_identifiers (catalog_item_id, identifier_type, identifier_value, status, created_at)
+      values ($1, $2, $3, $4, now() + make_interval(mins => $5)) returning id`, [id, type, value, status, minutes])).id;
+    const own = await coded("Code Test Own", { rarity: "Promo", upc: "0111111111111", sku: "OWN-SKU", tcgplayer: "9100001", links: { external_product_id: "EXT-1" } }, [["UPC", "0999999999999"], ["SKU", "OTHER-SKU"]]);
+    const borrowed = await coded("Code Test Borrowed", { upc: "", sku: "" }, [["EAN", "0222222222222"], ["UPC", "0333333333333"], ["TARGET_TCIN", "8800001"], ["TCGPLAYER_PRODUCT_ID", "9100002"]]);
+    const rejected = await coded("Code Test Rejected", {}, [["UPC", "0444444444444", "rejected"], ["GTIN", "0555555555555"], ["CARD_NUMBER", "77"]]);
+    const bare = await coded("Code Test Bare", {});
+
+    const types = async () => all(`select c.relname, a.attname, format_type(a.atttypid, a.atttypmod) as type from pg_attribute a join pg_class c on c.oid = a.attrelid
+      where c.oid in ('public.catalog_search_all_games'::regclass, 'public.catalog_search_all_languages'::regclass, 'public.catalog_search_lightweight'::regclass, 'public.catalog_game_sets'::regclass)
+        and a.attnum > 0 order by 1, a.attnum`);
+    const grants = async () => all(`select table_schema, table_name, grantee, privilege_type from information_schema.role_table_grants
+      where table_name in ('catalog_search_all_games', 'catalog_search_all_languages', 'catalog_search_lightweight', 'catalog_game_sets', 'catalog_search_keys')
+        and grantee in ('anon', 'authenticated', 'service_role') order by 1, 2, 3, 4`);
+    const indexNames = async () => (await all("select indexname from pg_indexes where schemaname = 'catalog_private' and tablename = 'catalog_search_keys' order by 1")).map((row) => row.indexname);
+    const before = { seen: await asSeen(), types: await types(), indexes: await indexNames(), viewGrants: (await grants()).filter((row) => row.table_schema === "public") };
+    const codeRow = async (id) => one("select barcode, upc, sku, external_product_id, tcgplayer_product_id from public.catalog_search_all_games where master_catalog_item_id = $1", [id]);
+    const codesBefore = [await codeRow(own), await codeRow(borrowed), await codeRow(rejected), await codeRow(bare)];
+    equal(codesBefore, [
+      { barcode: "0111111111111", upc: "0111111111111", sku: "OWN-SKU", external_product_id: "EXT-1", tcgplayer_product_id: "9100001" },
+      { barcode: "0333333333333", upc: "0333333333333", sku: "8800001", external_product_id: "8800001", tcgplayer_product_id: "9100002" },
+      { barcode: "0555555555555", upc: "0555555555555", sku: null, external_product_id: null, tcgplayer_product_id: null },
+      { barcode: null, upc: null, sku: null, external_product_id: null, tcgplayer_product_id: null },
+    ], "before: the view shows each item's own code, else its first identifier that was not rejected");
+
+    const migration = "20261213200000_catalog_search_copy_answers_alone.sql";
+    // It stops on a view it does not know, and leaves everything as it was.
+    await db.query("begin");
+    await db.query("create or replace view public.catalog_search_all_games with (security_invoker = true) as " + (await one("select pg_get_viewdef('public.catalog_search_all_games'::regclass, true) d")).d.replace(/;\s*$/, " AND k.name <> 'nothing'"));
+    const refusal = await db.query(await readFile(new URL(`../supabase/migrations/${migration}`, import.meta.url), "utf8")).then(() => "applied", (error) => error.message);
+    await db.query("rollback");
+    ok(/is not as 20261212230000/.test(refusal), `it refuses a search view someone else changed (${refusal.slice(0, 60)}...)`);
+
+    await db.query("begin");
+    await db.query("insert into public.catalog_price_refresh_runs (started_at) values (now() - interval '1 hour')");
+    const busy = await db.query(await readFile(new URL(`../supabase/migrations/${migration}`, import.meta.url), "utf8")).then(() => "applied", (error) => error.message);
+    await db.query("rollback");
+    equal(busy, "the daily price job is running: try again when it has finished", "it does not start during the daily price job");
+
+    const viewBefore = (await one("select pg_get_viewdef('public.catalog_search_all_games'::regclass, true) d")).d;
+    await applyFile(migration);
+    const codeDrift = async () => (await one(`select count(*)::int n from catalog_private.catalog_search_keys k join public.master_catalog_items m on m.id = k.id
+      cross join lateral catalog_private.catalog_item_codes(m.id) c
+      where (k.item_id, k.rarity, k.barcode, k.sku, k.external_product_id, k.tcgplayer_product_id)
+        is distinct from (coalesce(m.legacy_product_catalog_id, m.id), m.rarity, c.barcode, c.sku, c.external_product_id, c.tcgplayer_product_id)`)).n;
+    const checkSame = async (when) => {
+      const now = await asSeen();
+      equal(now.rows, before.seen.rows, `${when}: every search view and the Sets tab show exactly the rows they showed`);
+      equal([now.counts, now.columns, now.access, await types()], [before.seen.counts, before.seen.columns, before.seen.access, before.types], `${when}: same counts, columns and types, and each caller sees what it saw`);
+      equal([await copyDrift(), await codeDrift()], [0, 0], `${when}: the copy matches the items, codes included`);
+    };
+    await checkSame("rebuilt");
+    await db.query("begin");
+    await db.query(`create or replace view public.catalog_search_all_games with (security_invoker = true) as ${viewBefore}`);
+    equal(await viewRows(), before.seen.rows, "undo: the view from before runs on the rebuilt copy, with the same rows");
+    await db.query("rollback");
+    const rebuilt = (await one("select 'catalog_private.catalog_search_keys'::regclass::oid::int o")).o;
+    await applyFile(migration);
+    await checkSame("run again");
+    equal((await one("select 'catalog_private.catalog_search_keys'::regclass::oid::int o")).o, rebuilt, "running it again builds no second copy");
+    equal(await indexNames(), [...before.indexes, ...["barcode", "external", "item_id", "sku", "tcgplayer"].map((name) => `catalog_search_keys_${name}_idx`)].sort(),
+      "the rebuilt copy has the old one's indexes under their old names, and five for ids and codes");
+    equal([await grants(), await one("select to_regclass('catalog_private.catalog_search_keys_next') as left_over")],
+      [[...["anon", "authenticated"].map((grantee) => ({ table_schema: "catalog_private", table_name: "catalog_search_keys", grantee, privilege_type: "SELECT" })),
+        ...["DELETE", "INSERT", "MAINTAIN", "REFERENCES", "SELECT", "TRIGGER", "TRUNCATE", "UPDATE"].map((privilege_type) => ({ table_schema: "catalog_private", table_name: "catalog_search_keys", grantee: "service_role", privilege_type }))]
+        .filter((row) => row.privilege_type !== "MAINTAIN").concat(before.viewGrants), { left_over: null }], "same grants on the views, read-only on the copy, and nothing left over");
+    equal(await asRole("anon", "select count(*) from catalog_private.catalog_search_keys"), "permission denied for schema catalog_private", "no caller can read the copy on its own");
+    equal((await all(`select a.attname as field from pg_attribute a where a.attrelid = 'catalog_private.catalog_search_keys'::regclass and a.attnum > 0 and a.attstattarget = 1000
+      union all select c.relname from pg_attribute a join pg_class c on c.oid = a.attrelid
+      where c.relname in ('catalog_search_keys_product_name_search_trgm_idx', 'catalog_search_keys_series_search_trgm_idx') and a.attstattarget = 1000 order by 1`)).length, 9, "the searched fields keep their 1,000 samples");
+
+    // The row rules the view asks once must not depend on the row: if this fails, the view has to join the items again.
+    const rowRules = await all(`select c.relname, p.polname, pg_get_expr(p.polqual, p.polrelid) q from pg_policy p join pg_class c on c.oid = p.polrelid
+      where c.relname = 'master_catalog_items' and p.polcmd in ('r', '*')`);
+    const itemColumns = (await columns("master_catalog_items")).filter((name) => name !== "id");
+    ok(rowRules.length >= 2 && rowRules.every((rule) => !new RegExp(`\\b(${itemColumns.join("|")}|id)\\b`).test(rule.q || "")), "no read rule on the items looks at a column, so asking it once per query is the same answer");
+
+    // Plans: the items and prices are read for the rows returned only, and codes and ids are found by index.
+    const relations = (node, found = [], below = false) => {
+      if (node["Relation Name"]) found.push({ table: node["Relation Name"], index: node["Index Name"], initPlan: below });
+      for (const child of node.Plans || []) relations(child, found, below || child["Parent Relationship"] === "InitPlan" || child["Parent Relationship"] === "SubPlan");
+      return found;
+    };
+    const readBySearch = (plan) => [...new Set(relations(plan).filter((row) => !row.initPlan).map((row) => row.table))];
+    const indexNamesIn = (node, found = []) => {
+      if (node["Index Name"]) found.push(node["Index Name"]);
+      for (const child of node.Plans || []) indexNamesIn(child, found);
+      return found;
+    };
+    const allGames = "public.catalog_search_all_games";
+    for (const [label, sql] of [
+      ["a page of a word", `select * from ${allGames} where ${nameSearch("dragon")} order by sort_last_verified desc nulls last, name limit 30`],
+      ["the count of a word", `select 1 from ${allGames} where ${nameSearch("dragon")} limit 1000`],
+      ["a page of one game", `select * from ${allGames} where game = 'magic' and ${nameSearch("dragon")} order by sort_name limit 30`],
+      ["a rarity in a set", `select * from ${allGames} where set_name = 'Foundations' and rarity = 'R' order by sort_name limit 30`],
+      ["older builds' view", `select * from public.catalog_search_lightweight where ${nameSearch("dragon")} order by release_date desc nulls last limit 30`],
+    ]) equal(readBySearch(await planOf(sql)), ["catalog_search_keys"], `${label} is found, sorted and counted from the copy alone`);
+    for (const [label, sql, index] of [
+      ["an item by its app id", `select * from public.catalog_search_lightweight where id = '${own}'`, "catalog_search_keys_item_id_idx"],
+      ["a barcode", `select * from ${allGames} where barcode = '0111111111111'`, "catalog_search_keys_barcode_idx"],
+      ["a SKU", `select * from ${allGames} where sku = 'OWN-SKU'`, "catalog_search_keys_sku_idx"],
+      ["an outside id", `select * from ${allGames} where external_product_id = 'EXT-1'`, "catalog_search_keys_external_idx"],
+      ["a TCGplayer id", `select * from ${allGames} where tcgplayer_product_id = '9100001'`, "catalog_search_keys_tcgplayer_idx"],
+    ]) ok(indexNamesIn(await planOf(sql)).includes(index), `${label} is found with ${index}`);
+    const anyCode = (code) => ["barcode", "upc", "sku", "tcgplayer_product_id", "external_product_id", "card_number"].map((field) => `${field} = '${code}'`).join(" or ");
+    // (Without the Pokémon and English filters: on these few rows the planner would rather read their small
+    // index whole. On the Dec 13 rehearsal's 195,000 items it chose the code indexes with them too.)
+    const codePlan = indexNamesIn(await planOf(`select * from ${allGames} where ${anyCode("0111111111111")} limit 30`));
+    ok(["barcode", "sku", "tcgplayer", "external"].every((name) => codePlan.includes(`catalog_search_keys_${name}_idx`)), `the app's barcode search uses the code indexes (${[...new Set(codePlan)].join(", ")})`);
+    equal((await all(`select name from public.catalog_search_all_languages where category = 'Pokemon' and language = 'English' and (${anyCode("0333333333333")})`)).map((row) => row.name), ["Code Test Borrowed"], "and finds the item");
+
+    // Codes follow every change to the item and to its identifiers.
+    const copied = async (id) => one("select barcode, sku, external_product_id, tcgplayer_product_id, rarity from catalog_private.catalog_search_keys where id = $1", [id]);
+    const stampOf = async (id) => (await one("select xmin::text x from catalog_private.catalog_search_keys where id = $1", [id])).x;
+    const gtin = await identifier(bare, "GTIN", "0666666666666");
+    equal((await copied(bare)).barcode, "0666666666666", "a new identifier is searchable at once");
+    await identifier(bare, "UPC", "0777777777777", "source_imported", 5);
+    equal((await copied(bare)).barcode, "0777777777777", "a better kind replaces it");
+    await db.query("update public.master_catalog_identifiers set status = 'rejected' where catalog_item_id = $1 and identifier_type = 'UPC'", [bare]);
+    equal((await copied(bare)).barcode, "0666666666666", "a rejected one gives way");
+    await db.query("update public.master_catalog_identifiers set catalog_item_id = $2 where id = $1", [gtin, rejected]);
+    equal([(await copied(bare)).barcode, await codeDrift()], [null, 0], "one moved to another item leaves the first, and both are right");
+    await db.query("delete from public.master_catalog_identifiers where catalog_item_id = $1 and identifier_type = 'TARGET_TCIN'", [borrowed]);
+    equal([(await copied(borrowed)).sku, (await copied(borrowed)).external_product_id], [null, null], "a deleted one goes");
+    const still = await stampOf(bare);
+    await identifier(bare, "CARD_NUMBER", "12");
+    await identifier(bare, "POKEMONTCG_IO_ID", "sv1-12");
+    equal(await stampOf(bare), still, "an identifier that is no code leaves the copy alone");
+    await db.query("update public.master_catalog_items set upc = '0888888888888', sku = 'NEW', rarity = 'Rare', external_links = '{\"external_product_id\": \"EXT-2\"}', tcgplayer_product_id = '9100009' where id = $1", [bare]);
+    equal(await copied(bare), { barcode: "0888888888888", sku: "NEW", external_product_id: "EXT-2", tcgplayer_product_id: "9100009", rarity: "Rare" }, "an item's own new codes and rarity follow");
+    const steady = await stampOf(bare);
+    await db.query("update public.master_catalog_items set image_url = 'https://example.test/code.jpg', external_links = external_links || '{\"shop\": 1}' where id = $1", [bare]);
+    equal(await stampOf(bare), steady, "a change to a field the copy does not hold leaves it alone");
+    equal([await copyDrift(), await codeDrift()], [0, 0], "after all of it the copy matches");
+
+    // The daily job still adds cards, and their codes are searchable.
+    tcgcsv.products[FOUNDATIONS].push(gameProduct(1, FOUNDATIONS, 594002, "Etali, Primal Storm", { Rarity: "R", Number: "0131" }));
+    tcgcsv.prices[FOUNDATIONS].push(price(594002, "Normal", 0.75));
+    await run("public.catalog_price_refresh(null, false)");
+    equal([(await all(`select name from ${allGames} where tcgplayer_product_id = '594002'`)).map((row) => row.name), await findShivan("etali"), await copyDrift(), await codeDrift()],
+      [["Etali, Primal Storm"], ["Etali, Primal Storm"], 0, 0], "a card the daily job adds is found by name and by TCGplayer id, and the copy matches");
+
+    // ---- The copy's words stay in memory (20261213210000_catalog_search_copy_preload.sql). ----
+    await db.query(`create table cron.calls (name text, schedule text, command text);
+      create or replace function cron.schedule(text, text, text) returns bigint language sql as 'insert into cron.calls values ($1, $2, $3); select 1::bigint'`);
+    await applyFile("20261213210000_catalog_search_copy_preload.sql");
+    await applyFile("20261213210000_catalog_search_copy_preload.sql");
+    equal(await all("select distinct * from cron.calls"), [{ name: "catalog-search-preload", schedule: "2-59/5 * * * *", command: "select catalog_private.catalog_search_preload()" }], "it is scheduled every 5 minutes under one name");
+    const preload = async () => Number((await one("select catalog_private.catalog_search_preload() n")).n);
+    const pages = Number((await one(`select sum(pg_relation_size(c.oid) / 8192) n from pg_class c join pg_am a on a.oid = c.relam left join pg_index i on i.indexrelid = c.oid
+      where c.oid = 'catalog_private.catalog_search_keys'::regclass or (i.indrelid = 'catalog_private.catalog_search_keys'::regclass and a.amname = 'gin')`)).n);
+    equal([await preload(), pages > 10], [pages, true], `it reads the copy and its word indexes (${pages} pages here)`);
+    await db.query("begin");
+    await db.query("insert into public.catalog_price_refresh_runs (started_at) values (now() - interval '1 hour')");
+    equal(await preload(), 0, "it stands aside while the daily price job runs");
+    await db.query("update public.catalog_price_refresh_runs set started_at = now() - interval '7 hours' where finished_at is null");
+    equal(await preload(), pages, "a run that never finished does not stop it for good");
+    await db.query("rollback");
+    for (const role of ["anon", "authenticated"]) ok(/permission denied/.test(await asRole(role, "select catalog_private.catalog_search_preload()")), `${role} cannot call it`);
+  }
   console.log(`catalog new sets: ${checks} checks passed`);
 } finally {
   await db.end().catch(() => {});
