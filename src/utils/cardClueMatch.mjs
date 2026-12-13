@@ -247,8 +247,11 @@ export function pickCardByClues({ name = "", otherNames = [], number = "", clues
     // no number read, nothing else picks out a printing, or one misread clue counts against
     // the only one there is. A name that belongs to only a few printings still says a lot:
     // those are offered (never filed), unless two things read from the card disagree with one.
-    // A row whose number was read is left to that number (see settleScanMatch).
-    const named = String(number).trim() ? [] : mainPrintings(scored.filter((entry) => !entry.fromText && entry.conflicts <= 1));
+    // A row whose number was read is left to that number (see settleScanMatch), unless that
+    // number fits none of the printings of the name read (Dec 12 2026, owner's Luxurious Cape
+    // 166/182 read as "16/120"): then it was misread, and counts as no number.
+    const numberFits = String(number).trim() && scored.some((entry) => entry.numberPoints > 0);
+    const named = numberFits ? [] : mainPrintings(scored.filter((entry) => !entry.fromText && entry.conflicts <= 1));
     return { ...none, choices: named.length && named.length <= 4 ? choicesOf(named) : [] };
   }
   // Every printing within two points of the best one still fits about as well.
@@ -267,7 +270,10 @@ export function pickCardByClues({ name = "", otherNames = [], number = "", clues
   // The HP alone, or the set total alone: never a pick, but a few printings that fit equally are worth offering.
   if (top < 3) return { ...none, choices: list.length <= 4 ? choicesOf(list) : [] };
   // Picked only when one printing is left and nothing read from the card disagrees with it.
-  if (list.length !== 1 || list[0].conflicts) return { ...none, choices: list.length > 1 ? choicesOf([...list, ...setAside]) : [] };
+  // Dec 12 2026 (owner's Okidogi 057/131, its HP 130 read as 190): one printing that a piece of
+  // its number picks out, with one misread clue against it, is offered rather than dropped.
+  const pinned = list.length === 1 && list[0].conflicts === 1 && list[0].numberPoints >= 3;
+  if (list.length !== 1 || list[0].conflicts) return { ...none, choices: list.length > 1 ? choicesOf([...list, ...setAside]) : pinned ? [list[0].row] : [] };
   const picked = list[0];
   if (setAside.length && !picked.why.has("number")) return { ...none, choices: choicesOf([picked, ...setAside]) };
   const others = new Set(close.filter((entry) => entry !== picked).map((entry) => catalogPrintingKey(entry.row))).size;

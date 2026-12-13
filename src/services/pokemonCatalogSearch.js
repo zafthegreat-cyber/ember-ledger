@@ -1102,7 +1102,11 @@ export async function fetchCardsForClues({ supabase, names = [], species = "", s
   };
   const found = [];
   // Dec 12 2026: and with a tag in brackets ("Professor's Research [Professor Oak]"), see pickCardByClues.
-  const clauses = wanted.flatMap((name) => [`name.eq."${name}"`, `name.ilike."${name} -%"`, `name.ilike."${name} (%"`, `name.ilike."${name} [%"`]);
+  // The bundled name list keeps names without apostrophes ("Lillies Pearl") and the reader snaps
+  // to it, while the catalog has "Lillie's Pearl": a word ending in s is also asked as a possessive.
+  const possessive = (name) => (name.includes("'") ? name : name.replace(/\b([A-Za-z]{3,})s\b/g, "$1's"));
+  const asked = [...new Set(wanted.flatMap((name) => [name, possessive(name)]))];
+  const clauses = asked.flatMap((name) => [`name.eq."${name}"`, `name.ilike."${name} -%"`, `name.ilike."${name} (%"`, `name.ilike."${name} [%"`]);
   if (kind.length >= 3) {
     // The read set first, so a much-printed species (Pikachu) cannot crowd the right card out of the limit.
     if (codes.length) found.push(...await run((query) => query.in("set_code", codes).ilike("name", `%${kind}%`).limit(60)).catch(() => []));

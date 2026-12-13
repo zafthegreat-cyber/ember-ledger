@@ -211,7 +211,8 @@ test("a name with only a few printings is offered when nothing else read picks o
   assert.deepEqual(pick({ name: "Zangoose", clues: {} }).choices.map(where), ["SM - Cosmic Eclipse 173/236", "SWSH06: Chilling Reign 120/198", "SV08: Surging Sparks 149/191"], "nothing read but the name");
   assert.deepEqual(pick({ name: "Zangoose", clues: { years: [2021], hp: 70 } }).choices.map(where), ["SWSH06: Chilling Reign 120/198"], "two things read disagree with the others");
   assert.deepEqual(pick({ name: "Golurk", clues: {} }).choices, [], "too many printings to offer");
-  assert.deepEqual(pick({ name: "Zangoose", number: "999/999", clues: {} }).choices, [], "a number that was read is left to the number match");
+  // Dec 12 2026: a number read that fits none of the printings was misread, and counts as no number.
+  assert.deepEqual(pick({ name: "Zangoose", number: "999/999", clues: {} }).choices.map(where), ["SM - Cosmic Eclipse 173/236", "SWSH06: Chilling Reign 120/198", "SV08: Surging Sparks 149/191"], "a number that fits no printing counts as no number");
 });
 
 test("a name found in the card's text and an attack only one printing of it has: offered (Nov 27 2026)", () => {
@@ -530,6 +531,15 @@ Professor's Research|SWSH01: Sword & Shield Base Set|178/202|2020|0|
 Professor's Research [Professor Oak]|SV: Prismatic Evolutions|122/131|2025|0|
 Professor's Research [Professor Oak] (Poke Ball Pattern)|SV: Prismatic Evolutions|122/131|2025|0|
 Brock's Vulpix|Gym Heroes|37/132|2000|50|Flare;Fire Spin
+Okidogi|SV06: Twilight Masquerade|111/167|2024|130|Adrena-Power;Good Punch
+Okidogi|ME: Ascended Heroes|122/217|2026|140|Light Punch;Settle the Score
+Okidogi|SV: Prismatic Evolutions|057/131|2025|130|Good Punch
+Okidogi (Poke Ball Pattern)|SV: Prismatic Evolutions|057/131|2025|130|Good Punch
+Okidogi|SV: Shrouded Fable|074/064|2024|130|Good Punch
+Okidogi ex - 036/064|SV: Shrouded Fable|036/064|2024|250|Poisonous Musculature;Chain-Crazed
+Luxurious Cape|SV04: Paradox Rift|166/182|2023|0|
+Luxurious Cape - 265/182|SV04: Paradox Rift|265/182|2023|0|
+Luxurious Cape|Prize Pack Series Cards|166/182|2022|0|
 Brock's Vulpix [W Stamped]|WoTC Promo|037/132|2000|50|Flare;Fire Spin
 Professor's Research|SV09: Journey Together|155/159|2025|0|
 `.trim().split("\n").map((line, at) => {
@@ -574,6 +584,19 @@ Professor's Research|SV09: Journey Together|155/159|2025|0|
   found = await matchScanRowByClues(scanned("Professor’s Research", { numberParts: ["122/151"], digitRuns: ["122", "1510", "1227", "1310"], namesInText: ["Professor Oak"] }, { cardNumber: "1/50" }), { fetchCards: liveLookup(seen) });
   assert.deepEqual(seen, [["Professor's Research", "Professor Oak"]], "no ex card for a trainer's name");
   assert.equal(named(found.card), "Professor's Research [Professor Oak] | SV: Prismatic Evolutions 122/131");
+  // Okidogi 057/131 (F-0404 flat scan): the number pins one printing, but the HP 130 was read as 190.
+  // One clue against it: offered, not filed.
+  found = await matchScanRowByClues(scanned("Okidogi", { hp: 190, numberParts: ["057/131", "057/19", "057/431"], digitRuns: ["057", "131", "431"] }, { cardNumber: "057/431" }), { fetchCards: liveLookup() });
+  assert.equal(found.card, null);
+  assert.deepEqual(found.choices.map(named), ["Okidogi | SV: Prismatic Evolutions 057/131"]);
+  // Luxurious Cape 166/182 (F-0180): the number read as 16/120 fits none of its printings, so the
+  // few printings of the name are offered as if no number had been read.
+  found = await matchScanRowByClues(scanned("Luxurious Cape", { numberParts: ["16/120"], digitRuns: ["120", "1166", "152"] }, { cardNumber: "16/120" }), { fetchCards: liveLookup() });
+  assert.equal(found.card, null);
+  assert.deepEqual(found.choices.map(named).sort(), ["Luxurious Cape - 265/182 | SV04: Paradox Rift 265/182", "Luxurious Cape | SV04: Paradox Rift 166/182"]);
+  // A number that fits one of them still keeps the others out of a name-only offer.
+  found = await matchScanRowByClues(scanned("Luxurious Cape", { numberParts: ["166/182"] }, { cardNumber: "166/182" }), { fetchCards: liveLookup() });
+  assert.equal(named(found.card), "Luxurious Cape | SV04: Paradox Rift 166/182");
   // A tag in brackets that only one printing has is a stamp: the plain card is picked.
   found = await matchScanRowByClues(scanned("Brock's Vulpix", { hp: 50, numberParts: ["37/132"], years: [2000] }), { fetchCards: liveLookup() });
   assert.equal(named(found.card), "Brock's Vulpix | Gym Heroes 37/132");
