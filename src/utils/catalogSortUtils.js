@@ -82,8 +82,11 @@ export function getCardSortMeta(product = {}) {
   };
 }
 
+// One shared collator: localeCompare with options builds a new one on every comparison. Same order.
+const catalogTextCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
 function compareText(a, b) {
-  return String(a || "").localeCompare(String(b || ""), undefined, { numeric: true, sensitivity: "base" });
+  return catalogTextCollator.compare(String(a || ""), String(b || ""));
 }
 
 function compareCardNumber(a, b) {

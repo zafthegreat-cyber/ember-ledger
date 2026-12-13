@@ -101,6 +101,64 @@ test("search ranking: the card with the queried number comes first; barcodes mat
   assert.equal(spaced[0]?.item.id, "e");
 });
 
+// Dec 13 2026 (speeds): the bundled catalog's search entries, identifiers and exact-match texts are kept per
+// product. A search must answer the same as one that has seen nothing, and read a product once.
+test("bundled search: remembered products give the same answers, are read once, and are read again when replaced", async () => {
+  const { searchCatalog, catalogExactMatchText, normalizeCatalogName } = await load("src/utils/catalogSearchUtils.js", "catalog-search-cache");
+  const { getBestCatalogMatches, matchUpcToProduct, matchSkuToProduct } = await load("src/utils/scanMatchUtils.js", "scan-match-cache");
+  const rows = JSON.parse(src("src/data/generated/sealedProducts.json")).filter((_, index) => index % 17 === 0);
+  assert.ok(rows.length > 150);
+  const coded = rows.filter((row) => row.upc || row.barcode || row.sku || row.tcgplayerProductId).slice(0, 12);
+  const queries = ["elite trainer box", "prismatic evolutons", "boostr bundle", "charizard 4/102", "sv9", "151", "tin", "&", "zzzzqqq", "pokemon",
+    ...coded.flatMap((row) => [row.upc, row.barcode, row.sku, row.tcgplayerProductId].filter(Boolean).map(String)),
+    ...rows.slice(0, 12).map((row) => String(row.name || row.productName || "")).filter(Boolean)];
+  const shape = (matches) => matches.map((match) => ({ ...match, item: match.item.id ?? match.item.name }));
+  const answers = (query, list) => JSON.stringify([
+    shape(searchCatalog(query, list, 30)), shape(getBestCatalogMatches(query, list, 24)), shape(matchUpcToProduct(query, list)), shape(matchSkuToProduct(query, list)),
+  ]);
+  for (let round = 0; round < 2; round += 1) {
+    for (const query of queries) assert.equal(answers(query, rows.filter(() => true)), answers(query, structuredClone(rows)), `${query} (round ${round + 1})`);
+  }
+
+  // Market search passes a new list every time; the same product is not indexed again.
+  let reads = 0;
+  const counted = { id: "counted", setName: "Base Set", upc: "036000291452", get searchName() { reads += 1; return "Counted Booster Box"; } };
+  searchCatalog("booster", [counted]);
+  const afterFirst = reads;
+  assert.ok(afterFirst > 0);
+  for (const query of ["booster", "counted", "base set", "036000291452"]) assert.equal(searchCatalog(query, [counted])[0]?.item, counted, query);
+  assert.equal(reads, afterFirst, "a second list with the same product reads nothing again");
+
+  // An edited product is a new object, so its new words and codes count and its old ones do not.
+  const before = { id: "x", name: "Crown Zenith Tin", upc: "036000291452" };
+  assert.equal(getBestCatalogMatches("036000291452", [before])[0]?.item, before);
+  const edited = { ...before, name: "Evolving Skies Box", upc: "196214108417" };
+  assert.equal(searchCatalog("crown zenith", [edited]).length, 0);
+  assert.equal(searchCatalog("evolving skies", [edited])[0]?.item, edited);
+  assert.equal(matchUpcToProduct("036000291452", [edited]).length, 0);
+  assert.equal(matchUpcToProduct("196214108417", [edited])[0]?.item, edited);
+
+  // The exact-match pass compares the same texts as before.
+  for (const row of rows.slice(0, 40)) {
+    const title = normalizeCatalogName([row.name, row.productName, row.cleanName].filter(Boolean).join(" "));
+    const set = normalizeCatalogName([row.setName, row.expansion, row.productLine].filter(Boolean).join(" "));
+    const type = normalizeCatalogName([row.productType, row.sealedProductType, row.catalogType, row.catalogItemType].filter(Boolean).join(" "));
+    const expected = { title, haystack: normalizeCatalogName([title, set, type, row.searchName].filter(Boolean).join(" ")), sortTitle: normalizeCatalogName(row.productName || row.name || "") };
+    assert.deepEqual({ ...catalogExactMatchText(row) }, expected);
+    assert.equal(catalogExactMatchText(row), catalogExactMatchText(row));
+  }
+  assert.match(src("src/App.jsx"), /function getExactLocalCatalogSeedMatches\([\s\S]{0,900}?catalogExactMatchText\(product\)/);
+});
+
+// compareCatalogProducts sorts text with one shared collator.
+test("catalog sort: names sort the same as localeCompare with numeric, case-blind options", async () => {
+  const { compareCatalogProducts } = await load("src/utils/catalogSortUtils.js", "catalog-sort");
+  const names = ["Set 10", "Set 2", "set 2", "Évolutions", "Evolutions", "151", "Pokémon GO", "Pokemon Go", "", "Ultra-Premium", "Ultra Premium"].map((name) => ({ name, productName: name }));
+  const title = (row) => row.productName || "Unknown product";
+  const expected = [...names].sort((a, b) => title(a).localeCompare(title(b), undefined, { numeric: true, sensitivity: "base" }));
+  assert.deepEqual([...names].sort((a, b) => compareCatalogProducts(a, b, "nameAsc")).map(title), expected.map(title));
+});
+
 // ---------- 15. Persona checklist ----------
 const checklist = await import("../src/features/onboarding/personaChecklist.js");
 

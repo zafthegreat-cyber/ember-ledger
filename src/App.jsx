@@ -160,7 +160,7 @@ import {
   variantMatches as setMasteryVariantMatches,
 } from "./utils/vaultSetMastery";
 import { buildWishlistAddSeed, buildWishlistToOwnedRecord } from "./utils/vaultWorkflowUtils";
-import { normalizeCatalogName } from "./utils/catalogSearchUtils";
+import { catalogExactMatchText, normalizeCatalogName } from "./utils/catalogSearchUtils";
 import { getBestCatalogMatches } from "./utils/scanMatchUtils";
 import { buildMarketSourceDetailItem } from "./utils/marketSourceDetailIdentity.mjs";
 import {
@@ -11845,18 +11845,13 @@ export default function App() {
     const queryLooksSealed = /\b(sealed|booster|bundle|box|tin|pack|blister|collection|deck|elite trainer|etb)\b/i.test(normalizedQuery);
     return (seedProducts || [])
       .filter((product) => {
-        const titleText = normalizeCatalogName([product.name, product.productName, product.cleanName].filter(Boolean).join(" "));
-        const setText = normalizeCatalogName([product.setName, product.expansion, product.productLine].filter(Boolean).join(" "));
-        const typeText = normalizeCatalogName([product.productType, product.sealedProductType, product.catalogType, product.catalogItemType].filter(Boolean).join(" "));
-        const haystack = normalizeCatalogName([titleText, setText, typeText, product.searchName].filter(Boolean).join(" "));
-        const productLooksSealed = isCatalogSealedProduct(product) && !isCatalogCardProduct(product);
-        const titleMatches = titleText === normalizedQuery || titleText.includes(normalizedQuery);
-        const allTokensMatch = queryTokens.every((token) => haystack.includes(token));
-        return (titleMatches || allTokensMatch) && (!queryLooksSealed || productLooksSealed);
+        const { title, haystack } = catalogExactMatchText(product);
+        if (!title.includes(normalizedQuery) && !queryTokens.every((token) => haystack.includes(token))) return false;
+        return !queryLooksSealed || (isCatalogSealedProduct(product) && !isCatalogCardProduct(product));
       })
       .sort((a, b) => {
-        const aTitle = normalizeCatalogName(a.productName || a.name || "");
-        const bTitle = normalizeCatalogName(b.productName || b.name || "");
+        const aTitle = catalogExactMatchText(a).sortTitle;
+        const bTitle = catalogExactMatchText(b).sortTitle;
         const aExact = aTitle === normalizedQuery ? 0 : aTitle.includes(normalizedQuery) ? 1 : 2;
         const bExact = bTitle === normalizedQuery ? 0 : bTitle.includes(normalizedQuery) ? 1 : 2;
         return aExact - bExact || compareCatalogProducts(a, b, "bestMatch");

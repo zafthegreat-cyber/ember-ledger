@@ -8,7 +8,12 @@ import { catalogCardQueryMatchesRow, getCatalogCollectorQuery } from "./catalogR
 
 const QUERY_EXPANSION_CACHE_LIMIT = 160;
 const queryExpansionCache = new Map();
+// Dec 13 2026 (speeds): the index was kept per list, and a Market search passes a freshly filtered list every
+// time, so every search indexed the whole bundled catalog again. Each product's entry is now kept too, for as
+// long as that product object is; products are replaced, never edited in place.
 const catalogIndexCache = new WeakMap();
+const catalogItemIndexCache = new WeakMap();
+const exactMatchTextCache = new WeakMap();
 
 export function normalizeCatalogName(name) {
   return String(name || "")
@@ -41,7 +46,7 @@ function identifierVariants(...values) {
   const variants = new Set();
   values.flatMap(searchValuesFrom).forEach((value) => {
     const normalized = normalizeCatalogName(value);
-    const compact = compactIdentifier(value);
+    const compact = normalized.replace(/[^a-z0-9]/g, "");
     const noLeadingZeroes = compact.replace(/^0+/, "");
     [normalized, compact, noLeadingZeroes, ...gtinVariants(value)].forEach((variant) => {
       if (variant && variant.length >= 3) variants.add(variant);
@@ -92,96 +97,133 @@ export function getAliasExpansions(value) {
   return result;
 }
 
+// The texts the bundled catalog's exact-match pass compares, cleaned once per product.
+export function catalogExactMatchText(product) {
+  const cached = exactMatchTextCache.get(product);
+  if (cached) return cached;
+  const title = normalizeCatalogName([product.name, product.productName, product.cleanName].filter(Boolean).join(" "));
+  const setText = normalizeCatalogName([product.setName, product.expansion, product.productLine].filter(Boolean).join(" "));
+  const typeText = normalizeCatalogName([product.productType, product.sealedProductType, product.catalogType, product.catalogItemType].filter(Boolean).join(" "));
+  const text = {
+    title,
+    haystack: normalizeCatalogName([title, setText, typeText, product.searchName].filter(Boolean).join(" ")),
+    sortTitle: normalizeCatalogName(product.productName || product.name || ""),
+  };
+  exactMatchTextCache.set(product, text);
+  return text;
+}
+
 function buildCatalogSearchIndex(catalog = []) {
   if (!Array.isArray(catalog)) return [];
   const cached = catalogIndexCache.get(catalog);
   if (cached) return cached;
   const indexed = catalog.map((item) => {
-    const fields = [
-      item.name,
-      item.productName,
-      item.product_name,
-      item.cleanName,
-      item.searchName,
-      item.search_name,
-      item.cardName,
-      item.card_name,
-      item.pokemonName,
-      item.pokemon_name,
-      item.setName,
-      item.set_name,
-      item.expansion,
-      item.expansionDisplayName,
-      item.expansion_display_name,
-      item.officialExpansionName,
-      item.official_expansion_name,
-      item.productLine,
-      item.product_line,
-      item.setCode,
-      item.set_code,
-      item.cardNumber,
-      item.card_number,
+    const known = catalogItemIndexCache.get(item);
+    if (known) return known;
+    const entry = indexCatalogItem(item);
+    catalogItemIndexCache.set(item, entry);
+    return entry;
+  });
+  catalogIndexCache.set(catalog, indexed);
+  return indexed;
+}
+
+// The words a typo can match (four letters or more), each once, sharing one copy of a word across products.
+const typoWordPool = new Map();
+function typoWordsFrom(haystack) {
+  const found = new Set();
+  for (const word of haystack.split(" ")) {
+    if (word.length < 4) continue;
+    const shared = typoWordPool.get(word);
+    if (shared === undefined) typoWordPool.set(word, word);
+    found.add(shared ?? word);
+  }
+  return [...found];
+}
+
+function indexCatalogItem(item) {
+  const fields = [
+    item.name,
+    item.productName,
+    item.product_name,
+    item.cleanName,
+    item.searchName,
+    item.search_name,
+    item.cardName,
+    item.card_name,
+    item.pokemonName,
+    item.pokemon_name,
+    item.setName,
+    item.set_name,
+    item.expansion,
+    item.expansionDisplayName,
+    item.expansion_display_name,
+    item.officialExpansionName,
+    item.official_expansion_name,
+    item.productLine,
+    item.product_line,
+    item.setCode,
+    item.set_code,
+    item.cardNumber,
+    item.card_number,
+    item.productType,
+    item.product_type,
+    item.sealedProductType,
+    item.sealed_product_type,
+    item.catalogItemType,
+    item.catalog_item_type,
+    item.catalogType,
+    item.catalog_type,
+    item.productKind,
+    item.product_kind,
+    item.productCategory,
+    item.upc,
+    item.barcode,
+    item.sku,
+    item.externalProductId,
+    item.external_product_id,
+    item.tcgplayerProductId,
+    item.tcgplayer_product_id,
+    item.identifierSearch,
+    item.identifier_search,
+    item.retailerSkus,
+    item.retailer_skus,
+    item.retailerSkusSearch,
+    item.retailer_skus_search,
+    ...(item.aliases || []),
+    ...(item.searchTokens || []),
+  ].flatMap(searchValuesFrom).filter(Boolean);
+  const sourceText = normalizeCatalogName([
+    item.source,
+    item.sourceType,
+    item.source_type,
+    item.imageSource,
+    item.imageStatus,
+    item.setName,
+    item.set_name,
+  ].filter(Boolean).join(" "));
+  const haystack = normalizeCatalogName(fields.join(" "));
+  return {
+    item,
+    haystack,
+    typoWords: typoWordsFrom(haystack),
+    exactIds: identifierVariants(item.upc, item.barcode, item.sku, item.externalProductId, item.external_product_id, item.tcgplayerProductId, item.tcgplayer_product_id, item.identifierSearch, item.identifier_search, item.retailerSkus, item.retailer_skus),
+    cardNumber: normalizeCatalogName(item.cardNumber || item.card_number),
+    cardNumberFirst: normalizeCatalogName(item.cardNumber || item.card_number).split("/")[0].replace(/^0+(?=\d)/, ""),
+    setCode: normalizeCatalogName(item.setCode || item.set_code),
+    sourceText,
+    hasImage: Boolean(getProductImageUrl(item)),
+    setSpecific: Boolean(item.setName || item.set_name || item.expansion || item.productLine || item.product_line),
+    titleText: normalizeCatalogName([item.name, item.productName, item.cardName].filter(Boolean).join(" ")),
+    productTypeText: normalizeCatalogName([
       item.productType,
       item.product_type,
       item.sealedProductType,
       item.sealed_product_type,
-      item.catalogItemType,
-      item.catalog_item_type,
-      item.catalogType,
-      item.catalog_type,
-      item.productKind,
-      item.product_kind,
-      item.productCategory,
-      item.upc,
-      item.barcode,
-      item.sku,
-      item.externalProductId,
-      item.external_product_id,
-      item.tcgplayerProductId,
-      item.tcgplayer_product_id,
-      item.identifierSearch,
-      item.identifier_search,
-      item.retailerSkus,
-      item.retailer_skus,
-      item.retailerSkusSearch,
-      item.retailer_skus_search,
-      ...(item.aliases || []),
-      ...(item.searchTokens || []),
-    ].flatMap(searchValuesFrom).filter(Boolean);
-    const sourceText = normalizeCatalogName([
-      item.source,
-      item.sourceType,
-      item.source_type,
-      item.imageSource,
-      item.imageStatus,
-      item.setName,
-      item.set_name,
-    ].filter(Boolean).join(" "));
-    const haystack = normalizeCatalogName(fields.join(" "));
-    return {
-      item,
-      haystack,
-      haystackTokens: catalogTokens(haystack),
-      exactIds: identifierVariants(item.upc, item.barcode, item.sku, item.externalProductId, item.external_product_id, item.tcgplayerProductId, item.tcgplayer_product_id, item.identifierSearch, item.identifier_search, item.retailerSkus, item.retailer_skus),
-      cardNumber: normalizeCatalogName(item.cardNumber || item.card_number),
-      cardNumberFirst: normalizeCatalogName(item.cardNumber || item.card_number).split("/")[0].replace(/^0+(?=\d)/, ""),
-      setCode: normalizeCatalogName(item.setCode || item.set_code),
-      sourceText,
-      hasImage: Boolean(getProductImageUrl(item)),
-      setSpecific: Boolean(item.setName || item.set_name || item.expansion || item.productLine || item.product_line),
-      titleText: normalizeCatalogName([item.name, item.productName, item.cardName].filter(Boolean).join(" ")),
-      productTypeText: normalizeCatalogName([
-        item.productType,
-        item.product_type,
-        item.sealedProductType,
-        item.sealed_product_type,
-        item.catalogGroup,
-        item.catalog_group,
-      ].filter(Boolean).join(" ")),
-    };
-  });
-  catalogIndexCache.set(catalog, indexed);
-  return indexed;
+      item.catalogGroup,
+      item.catalog_group,
+    ].filter(Boolean).join(" ")),
+  };
 }
 
 function buildCatalogQueryMeta(query) {
@@ -205,6 +247,9 @@ function buildCatalogQueryMeta(query) {
     // "jolteon ex 109" (no slash) is how most people type it: a trailing bare
     // number counts as the card number for ranking (never for filtering).
     collectorNumber: collector ? collector.collectorNumber.split("/")[0] : ((normalized.match(/(?:^|\s)0*(\d{1,4}[a-z]?)$/) || [])[1] || ""),
+    // Typo checks already made in this search, by query word and catalog word: the same few thousand catalog
+    // words repeat across all products.
+    typoChecks: new Map(),
   };
 }
 
@@ -216,7 +261,7 @@ function indexedItemMayMatch(queryMeta, indexed) {
   if (indexed.cardNumber && indexed.cardNumber === normalized) return true;
   if (indexed.setCode && tokens.includes(indexed.setCode)) return true;
   if (normalized.length > 3 && indexed.haystack.includes(normalized)) return true;
-  if (tokens.length && tokens.every((token) => catalogTokenMatches(indexed, token))) return true;
+  if (tokens.length && tokens.every((token) => catalogTokenMatches(indexed, token, queryMeta.typoChecks))) return true;
   return expansions.some((term) => term && indexed.haystack.includes(term));
 }
 
@@ -244,14 +289,19 @@ function levenshteinWithin(a = "", b = "", maxDistance = 1) {
   return previous[b.length] <= maxDistance;
 }
 
-function catalogTokenMatches(indexed, token) {
+function catalogTokenMatches(indexed, token, typoChecks) {
   if (!token) return false;
   if (indexed.haystack.includes(token)) return true;
   if (token.length < 5) return false;
   const maxDistance = token.length > 8 ? 2 : 1;
-  return (indexed.haystackTokens || catalogTokens(indexed.haystack)).some((candidate) =>
-    candidate.length >= 4 && levenshteinWithin(token, candidate, maxDistance)
-  );
+  let checked = typoChecks.get(token);
+  if (!checked) typoChecks.set(token, checked = new Map());
+  return indexed.typoWords.some((candidate) => {
+    if (Math.abs(candidate.length - token.length) > maxDistance) return false;
+    let close = checked.get(candidate);
+    if (close === undefined) checked.set(candidate, close = levenshteinWithin(token, candidate, maxDistance));
+    return close;
+  });
 }
 
 function scoreIndexedCatalogItem(queryMeta, indexed) {
@@ -274,7 +324,7 @@ function scoreIndexedCatalogItem(queryMeta, indexed) {
   // every substring/alias hit (only an exact identifier beats it).
   if (cardNumberBoost) {
     const nameTokens = tokens.filter((token) => !/^\d{1,4}[a-z]?$/.test(token) && !token.includes("/"));
-    if (nameTokens.length && nameTokens.every((token) => catalogTokenMatches(indexed, token))) {
+    if (nameTokens.length && nameTokens.every((token) => catalogTokenMatches(indexed, token, queryMeta.typoChecks))) {
       return { item, score: 920 + (indexed.cardNumber.includes("/") ? 10 : 0), reason: "Card number match" };
     }
   }
@@ -294,7 +344,7 @@ function scoreIndexedCatalogItem(queryMeta, indexed) {
   });
   tokens.forEach((token) => {
     if (haystack.includes(token)) score += token.length > 2 ? 35 : 10;
-    else if (catalogTokenMatches(indexed, token)) score += token.length > 5 ? 18 : 8;
+    else if (catalogTokenMatches(indexed, token, queryMeta.typoChecks)) score += token.length > 5 ? 18 : 8;
   });
   score += cardNumberBoost;
   if (score > 0) {
