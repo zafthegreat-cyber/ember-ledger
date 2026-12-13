@@ -818,7 +818,9 @@ describe("#32 profit says when costs are missing", () => {
   });
   it("the notice sits under the profit tiles in Sales and Reports, with a way to fix it", () => {
     const page = read("src/pages/EverydayWorkspaces.jsx");
-    assert.ok(page.includes("profitCostNotice({ lotsNeedingSplit: unallocatedLots.length, itemsMissingCost: missingInventoryCost.length })"));
+    // Dec 13 2026 (seller review): only items that have sold can make the profit wrong, and sales saved with no cost count too.
+    assert.ok(page.includes("const soldWithoutCost = missingInventoryCost.filter((row) => soldFor(row) > 0);"));
+    assert.ok(page.includes("profitCostNotice({ lotsNeedingSplit: unallocatedLots.length, itemsMissingCost: soldWithoutCost.length, salesMissingCost: view === \"sales\" ? 0 : salesWithoutCost.length })"));
     assert.ok(page.includes("{completedSales.length ? profitNoticeBlock : null}"));
     assert.ok(page.includes("{ label: \"Expenses\", value: money(allExpenses.reduce((sum, row) => sum + number(row.amount), 0)) }]} />{profitNoticeBlock}"));
     assert.ok(page.includes("<QuietButton onClick={reviewCosts}>Review costs</QuietButton>"));
@@ -942,7 +944,7 @@ describe("#40 seller forms list what to fix, with links to the fields", () => {
   it("record forms report the required field and the sale quantity", () => {
     const page = read("src/pages/EverydayWorkspaces.jsx");
     assert.ok(page.includes("label: REQUIRED_FIELD_LABELS[type] || \"Required field\", message: \"This is required.\", step: 0"));
-    assert.ok(page.includes("...(quantityError ? [{ label: \"Quantity sold\", message: quantityError, step: 0 }] : [])"));
+    assert.ok(page.includes("...(quantityError ? [{ label: \"How many?\", message: quantityError, step: 0 }] : [])"));
   });
 });
 
@@ -1212,7 +1214,8 @@ describe("#73 restored drafts say so and can be discarded", () => {
   it("only a draft that differs from a blank form counts as restored", () => {
     const page = read("src/pages/EverydayWorkspaces.jsx");
     assert.ok(page.includes("JSON.stringify({ ...initialValue, ...saved }) !== JSON.stringify(initialValue)"));
-    assert.ok(page.includes("const discard = () => { clear(); setValue(initialValue); setRestored(false); };"));
+    assert.ok(page.includes("const restart = (next) => { clear(); setValue(next); setRestored(false); };"));
+    assert.ok(page.includes("const discard = () => restart(initialValue);"));
     assert.ok(page.includes("<QuietButton onClick={discardDraft}>Discard draft</QuietButton>"));
   });
 });

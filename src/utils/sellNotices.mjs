@@ -4,11 +4,13 @@ const count = (value, one, many) => `${value} ${value === 1 ? one : many}`;
 const lower = (value) => String(value || "").trim().toLowerCase();
 
 // #32: realized profit can only count costs that are recorded.
-export function profitCostNotice({ lotsNeedingSplit = 0, itemsMissingCost = 0 } = {}) {
+export function profitCostNotice({ lotsNeedingSplit = 0, itemsMissingCost = 0, salesMissingCost = 0 } = {}) {
   const parts = [];
+  if (salesMissingCost > 0) parts.push(`${count(salesMissingCost, "sale was", "sales were")} saved without a cost`);
   if (lotsNeedingSplit > 0) parts.push(`${count(lotsNeedingSplit, "purchase lot still needs its", "purchase lots still need their")} cost split`);
   if (itemsMissingCost > 0) parts.push(`${count(itemsMissingCost, "item has", "items have")} no cost`);
-  return parts.length ? `Profit may be too high: ${parts.join(" and ")}. Profit only counts costs that are recorded.` : "";
+  const list = parts.length > 2 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts.join(" and ");
+  return parts.length ? `Profit may be too high: ${list}. Profit only counts costs that are recorded.` : "";
 }
 
 // #34: an item sent back to the seller is out of stock, whatever quantity it still lists.

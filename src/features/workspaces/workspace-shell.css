@@ -171,6 +171,9 @@
   .code3-workspace-switcher > summary strong { font-size: 18px; }
   .code3-workspace-home__header { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .code3-workspace-actions .ops-button { flex: 1 1 auto; }
+  .code3-workspace-summary.is-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .code3-workspace-summary.is-four > div:nth-child(2n) { border-right: 0; }
+  .code3-workspace-summary.is-four > div:nth-child(n + 3) { border-top: 1px solid var(--border-subtle); }
 }
 
 @media (min-width: 1180px) {

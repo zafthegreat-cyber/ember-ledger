@@ -719,7 +719,8 @@ export default function MultiDestinationContent({ scope }) {
                 />
               </Field>
             ) : null}
-            <Field label={quickSave ? "What it's worth (optional)" : "Saved market estimate"}>
+            {/* Dec 13 2026 (seller review): an item to sell asks what you paid and your price below, not what it's worth. */}
+            {quickSave && quickTarget === "forge" ? null : <Field label={quickSave ? "What it's worth (optional)" : "Saved market estimate"}>
               <input
                 type="number"
                 min="0"
@@ -729,7 +730,7 @@ export default function MultiDestinationContent({ scope }) {
                 placeholder="0.00"
               />
               {quickSave ? null : <small>Changes apply to this item's saved estimate. The catalog's market quote is kept.</small>}
-            </Field>
+            </Field>}
               </div></details>}
           </div>
           {quickSave && quickHasItem ? (
@@ -746,6 +747,11 @@ export default function MultiDestinationContent({ scope }) {
               {quickTarget !== "wishlist" ? (
                 <Field label="What you paid for each (optional)" fieldId={`${quickTarget}-unit-cost`} error={fieldError(`${quickTarget}-unit-cost`)}>
                   <input type="number" min="0" step="0.01" inputMode="decimal" placeholder="0.00" value={multiDestinationForm[quickTarget]?.unitCost ?? ""} onChange={(event) => updateMultiDestinationSection(quickTarget, "unitCost", event.target.value)} />
+                </Field>
+              ) : null}
+              {quickTarget === "forge" ? (
+                <Field label="Your price for each (optional)" fieldId="forge-planned-sell-price" error={fieldError("forge-planned-sell-price")}>
+                  <input type="number" min="0" step="0.01" inputMode="decimal" placeholder="0.00" value={multiDestinationForm.forge?.plannedSellPrice ?? ""} onChange={(event) => updateMultiDestinationSection("forge", "plannedSellPrice", event.target.value)} />
                 </Field>
               ) : null}
               {quickTarget === "forge" ? (

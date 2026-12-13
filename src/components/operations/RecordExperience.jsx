@@ -75,7 +75,7 @@ export function SelectField({ label, required, helper, error, value, onChange, o
   return <FormField id={props.id} label={label} required={required} helper={helper} error={error} className={className}>{(id, accessibility) => <select id={id} value={value ?? ""} onChange={(event) => onChange?.(event.target.value)} {...accessibility} {...props} aria-describedby={joinClassNames(accessibility["aria-describedby"], props["aria-describedby"]) || undefined}>{options.map((option) => { const normalized = typeof option === "string" ? { value: option, label: option } : option; return <option key={normalized.value} value={normalized.value} disabled={Boolean(normalized.disabled)}>{normalized.label}</option>; })}</select>}</FormField>;
 }
 
-export function GuidedFormPage({ title, description, steps = [], activeStep = 0, onStepChange, onBack, onCancel, onSubmit, canContinue = true, submitLabel = "Save", draftLabel = "Draft saved on this device", error = "", problems = [], children }) {
+export function GuidedFormPage({ title, description, steps = [], activeStep = 0, onStepChange, onBack, onCancel, onSubmit, canContinue = true, submitLabel = "Save", extraAction = null, cancelLabel = "Cancel", draftLabel = "Draft saved on this device", error = "", problems = [], children }) {
   const isLast = activeStep >= steps.length - 1;
   // #40 (Nov 29 2026): a summary of what needs fixing, each line a link to its field.
   const formRef = useRef(null);
@@ -105,7 +105,7 @@ export function GuidedFormPage({ title, description, steps = [], activeStep = 0,
       <section className="ops-form-surface">{children}</section>
       {problems.length ? <div className="ops-form-problems" ref={problemsRef} tabIndex={-1} aria-labelledby={problemsId} data-form-problems="true"><strong id={problemsId}>{problems.length === 1 ? "Fix this to continue:" : `Fix these ${problems.length} things to continue:`}</strong><ul>{problems.map((problem) => <li key={`${problem.step ?? ""}-${problem.label}`}><button type="button" className="ops-form-problem-link" onClick={() => goToProblem(problem)}>{problem.label}: {problem.message}</button></li>)}</ul></div> : null}
       {errorShown ? <p className="ops-form-error" role="alert">{error}</p> : null}
-      <div className="ops-form-sticky"><QuietButton onClick={onCancel}>Cancel</QuietButton>{activeStep > 0 ? <QuietButton onClick={() => onStepChange?.(activeStep - 1)}>Previous</QuietButton> : null}<PrimaryButton type="submit" disabled={!canContinue}>{isLast ? submitLabel : "Continue"}</PrimaryButton></div>
+      <div className="ops-form-sticky"><QuietButton onClick={onCancel}>{cancelLabel}</QuietButton>{activeStep > 0 ? <QuietButton onClick={() => onStepChange?.(activeStep - 1)}>Previous</QuietButton> : null}{isLast ? extraAction : null}<PrimaryButton type="submit" disabled={!canContinue}>{isLast ? submitLabel : "Continue"}</PrimaryButton></div>
     </form>
   </main>;
 }

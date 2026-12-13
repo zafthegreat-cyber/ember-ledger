@@ -175,6 +175,7 @@ jobs:
           scripts/test-restock-shortcuts.mjs
           scripts/test-scout-verification-status.mjs
           scripts/test-sealed-photo-completion.mjs
+          scripts/test-seller-fixes.mjs
           scripts/test-set-catalog-ui.mjs
           scripts/test-set-catalog.mjs
           scripts/test-stock-proof-references.mjs

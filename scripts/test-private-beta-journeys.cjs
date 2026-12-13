@@ -88,7 +88,7 @@ async function journey(browser, theme, width) {
   const addItem = async ({ collector, name, quantity, cost }) => {
     await go(collector ? "/collection" : "/business/inventory");
     // Nov 28 2026 (simpler app): an empty Collection offers "Type it in instead" under Scan a card and Search for a card.
-    await page.getByRole("button", { name: collector ? /^(Add item|Type it in instead)$/ : /^Add inventory$/ }).first().click();
+    await page.getByRole("button", { name: collector ? /^(Add item|Type it in instead)$/ : /^Add with purchase details$/ }).first().click();
     await page.getByLabel(/^Item name/).fill(name);
     await page.getByLabel("Quantity", { exact: true }).fill(String(quantity));
     await page.getByLabel("Set", { exact: true }).fill("Synthetic acceptance set");
@@ -149,6 +149,12 @@ async function journey(browser, theme, width) {
   await capture("collector-search");
 
   currentStep = `${theme}/${width}: seller intake and sale`;
+  // Dec 13 2026 (seller review): Add inventory is the short Add sheet; the form with purchase details is a seller's second button.
+  await page.evaluate(() => {
+    const key = "et-tcg-beta-data";
+    const data = JSON.parse(localStorage.getItem(key) || "{}");
+    localStorage.setItem(key, JSON.stringify({ ...data, userType: "seller", dashboardPreset: "seller", appSetupPersonalization: { ...data.appSetupPersonalization, experiencePersona: "seller" } }));
+  });
   const stock = await addItem({ collector: false, name: "Synthetic resale acceptance pair", quantity: 2, cost: 20 });
   await openRecord(stock.name, false);
   await manual().getByRole("button", { name: "Add Processing & storage", exact: true }).click();
@@ -156,11 +162,11 @@ async function journey(browser, theme, width) {
   await form().getByLabel("Storage location", { exact: true }).fill("SYN-BIN-VERIFIED"); await saveManual();
   await go("/business/sales");
   await page.getByRole("button", { name: "Record sale", exact: true }).first().click();
-  await page.getByLabel(/^Inventory item/).selectOption(stock.id);
-  await page.getByLabel("Quantity sold", { exact: true }).fill("1");
-  await page.getByLabel("Sale price — transaction total", { exact: true }).fill("50");
-  await page.getByLabel("Sales channel", { exact: true }).fill("Synthetic acceptance booth");
-  await next(); await next(); await page.getByRole("button", { name: "Save sale", exact: true }).click();
+  await page.getByLabel(/^What did you sell/).selectOption(stock.id);
+  await page.getByLabel("How many?", { exact: true }).fill("1");
+  await page.getByLabel("Sold for", { exact: true }).fill("50");
+  await page.getByLabel("Where it sold", { exact: true }).fill("Synthetic acceptance booth");
+  await page.getByRole("button", { name: "Save sale", exact: true }).click();
   await expect(page.locator(".everyday-record-card")).toHaveCount(1);
   const originalSale = (await saved()).sales[0];
   assert.equal(originalSale.netProceeds, 50); assert.equal(originalSale.allocatedCostOfGoodsSold, 10);

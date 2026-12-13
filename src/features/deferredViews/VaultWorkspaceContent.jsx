@@ -1,5 +1,6 @@
 import { PrivateStorageImage } from "../../components/PrivateReceipt.jsx";
 import SetBinderView from "../../components/SetBinderView.jsx";
+import { notesWithoutPurpose } from "../../utils/legacyPurposeMetadata.mjs";
 import { wantsSpanSeveralPrintings } from "../../utils/cardPrintings.mjs";
 // App owns state, authority and handlers; only this existing renderer is deferred.
 export default function VaultWorkspaceContent({ scope }) {
@@ -490,7 +491,7 @@ export default function VaultWorkspaceContent({ scope }) {
                       const itemKind = detectCollectorItemVisualType(item);
                       const statusLabel = vaultStatusShown(normalizeVaultStatus(item));
                       const conditionLabel = item.conditionName || item.condition || (isInventorySealedProduct(item) ? "Sealed status to check" : "Condition pending");
-                      const notesLabel = item.collectorNotes || item.notes || item.actionNotes || "No collector notes yet.";
+                      const notesLabel = item.collectorNotes || item.notes || notesWithoutPurpose(item.actionNotes || "") || "No collector notes yet.";
                       const valueLabel = totalValue ? `${money(totalValue)} saved estimate` : "No value saved yet";
                       return (
                         <CollectorFlipDetailCard

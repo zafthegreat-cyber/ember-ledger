@@ -8,6 +8,9 @@ import { BRAND_CONFIG } from "../../config/brand.js";
 import { createFlipScoutRepository } from "../flipScout/storageRepository.js";
 import { OWNER_SESSION_STATES } from "../../services/ownerSession.js";
 import { resolveExperiencePresentation } from "../../utils/experiencePresentation.js";
+import { isCompletedSale, localDay, profitByMonth, saleForDisplay, saleItemName } from "../../utils/salesHistory.mjs";
+import { soldUnitsByItem, unitsLeft } from "../../utils/sellStock.mjs";
+import { inferOwnedItemPurpose, OWNED_ITEM_PURPOSES } from "../ownedItems/ownedItemPurpose.js";
 import "./workspace-shell.css";
 
 // Audit 2026-11-14: the native (Play/App Store) build leaves the bot tooling out entirely;
@@ -29,7 +32,7 @@ const WORKSPACE_COPY = Object.freeze({
   SELL: {
     title: "Sell",
     purpose: "Prepare resale inventory and record completed sales.",
-    empty: "No items ready to sell.",
+    empty: "No sales yet. Record one and it shows here.",
   },
   BOT: {
     title: "Bot",
@@ -76,7 +79,7 @@ function WorkspaceHeader({ workspace, presentation }) {
 
 function SummaryStrip({ values }) {
   return (
-    <dl className="code3-workspace-summary">
+    <dl className={`code3-workspace-summary${values.length === 4 ? " is-four" : ""}`}>
       {values.map((value) => (
         <div key={value.label}>
           <dt>{value.label}</dt>
@@ -169,26 +172,51 @@ function FindHome({ onNavigate, presentation }) {
   );
 }
 
-function SellHome({ items, sales, onNavigate, onAdd, presentation }) {
+const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const shortDay = (date) => (/^\d{4}-\d{2}-\d{2}/.test(date || "") ? new Date(`${String(date).slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "");
+const saleLine = (sale) => [shortDay(sale.saleDate), sale.grossSalePrice === "" || sale.grossSalePrice == null ? "" : `sold for ${dollars.format(Number(sale.grossSalePrice) || 0)}`, isCompletedSale(sale) ? "" : sale.status].filter(Boolean).join(" · ");
+
+function SellHome({ items, sales, onNavigate, onAdd, onRecordSale, presentation }) {
   const showOperationalTools = presentation.showBusinessTools || presentation.showAdminTools;
-  const resaleItems = items.filter((item) => purposeOf(item) === "FOR_RESALE" || /listed|resale|preparing|in stock/i.test(item.status || ""));
-  const readyItems = resaleItems.filter((item) => /ready|preparing|in stock/i.test(item.status || ""));
-  const activeListings = resaleItems.filter((item) => /listed/i.test(item.status || ""));
-  const recentSales = recentRecords(sales);
+  // Dec 13 2026 (seller review): sales and items saved by Sell's own pages count here too, and sold-out
+  // items no longer count as ready. The same rule decides what is for sale here and in Inventory.
+  const repository = useMemo(() => createFlipScoutRepository(), []);
+  const state = useMemo(() => repository.load(), [repository]);
+  const view = useMemo(() => {
+    const own = new Set(state.inventory.map((item) => String(item.id)));
+    const everyItem = [...state.inventory, ...items.filter((item) => !own.has(String(item.id)))];
+    const ownSales = new Set(state.sales.map((sale) => String(sale.id)));
+    const everySale = [...state.sales, ...sales.filter((sale) => !ownSales.has(String(sale.id))).map((sale) => saleForDisplay({ ...sale, _recordOrigin: "legacy" }))];
+    const sold = soldUnitsByItem(state.sales);
+    const forSale = everyItem.filter((item) => inferOwnedItemPurpose(item) === OWNED_ITEM_PURPOSES.FOR_RESALE && unitsLeft(item, sold) > 0);
+    const byId = new Map(everyItem.map((item) => [String(item.id), item]));
+    const listed = forSale.filter((item) => /^listed$/i.test(String(item.status || "").trim())).length;
+    const month = localDay().slice(0, 7);
+    return {
+      listed,
+      ready: forSale.length - listed,
+      completed: everySale.filter(isCompletedSale).length,
+      thisMonth: profitByMonth({ sales: everySale, state }).find((row) => row.month === month)?.profit || 0,
+      recentSales: recentRecords(everySale).map((sale) => ({ ...sale, title: saleItemName(sale, (id) => byId.get(String(id))), detail: saleLine(sale) })),
+    };
+  }, [items, sales, state]);
   return (
     <>
       <SummaryStrip values={[
-        { label: "Ready to list", value: readyItems.length },
-        { label: "Listed", value: activeListings.length },
-        { label: "Recorded sales", value: sales.length },
+        { label: "Ready to list", value: view.ready },
+        { label: "Listed", value: view.listed },
+        { label: "Sales", value: view.completed },
+        { label: "Profit this month", value: dollars.format(view.thisMonth) },
       ]} />
       <section className="code3-workspace-actions" aria-label="Sell actions">
         <PrimaryButton onClick={onAdd}>{showOperationalTools ? "Add Resale Inventory" : "Add an item to sell"}</PrimaryButton>
+        {onRecordSale ? <SecondaryButton onClick={() => onRecordSale()}>Record a sale</SecondaryButton> : null}
         <SecondaryButton onClick={() => onNavigate("/business/inventory")}>{showOperationalTools ? "Open Inventory" : "Items for sale"}</SecondaryButton>
+        <SecondaryButton onClick={() => onNavigate("/exchange/harbor")}>Listings</SecondaryButton>
       </section>
       <RecentList
         title="Recent sales"
-        records={recentSales}
+        records={view.recentSales}
         empty={WORKSPACE_COPY.SELL.empty}
         onOpen={() => onNavigate("/business/sales")}
         action={<button type="button" onClick={() => onNavigate("/business/sales")}>Sales</button>}
@@ -223,6 +251,7 @@ export default function WorkspaceHomePage({
   onBotOpsSectionChange,
   onAddCollection,
   onAddResale,
+  onRecordSale,
   onReturnHome,
   experiencePresentation,
 }) {
@@ -235,7 +264,7 @@ export default function WorkspaceHomePage({
       {!botDenied && workspace !== "BOT" ? <WorkspaceHeader workspace={workspace} presentation={presentation} /> : null}
       {workspace === "COLLECT" ? <CollectHome items={items} onNavigate={onNavigate} onAdd={onAddCollection} /> : null}
       {workspace === "FIND" ? <FindHome onNavigate={onNavigate} presentation={presentation} /> : null}
-      {workspace === "SELL" ? <SellHome items={items} sales={sales} onNavigate={onNavigate} onAdd={onAddResale} presentation={presentation} /> : null}
+      {workspace === "SELL" ? <SellHome items={items} sales={sales} onNavigate={onNavigate} onAdd={onAddResale} onRecordSale={onRecordSale} presentation={presentation} /> : null}
       {workspace === "BOT" ? <BotHome session={ownerSession} onReturn={onReturnHome} initialSection={botOpsSection} onSectionChange={onBotOpsSectionChange} /> : null}
     </section>
   );

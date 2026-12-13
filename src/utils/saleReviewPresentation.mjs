@@ -10,5 +10,5 @@ export function saleStockPreview(available,draft) {
   return {available:Number.isFinite(available)?available:null,consumes,after:Number.isFinite(available)&&Number.isFinite(quantity)?available-(consumes?quantity:0):null};
 }
 export function saleCalculationRows(form,cogs) {
-  return [['Sale total','grossSalePrice',1],['Buyer-paid shipping','shippingChargedToBuyer',1],['Discounts','discounts',-1],['Selling fees','sellingFees',-1],['Payment fees','paymentFees',-1],['Outbound shipping','actualOutboundShipping',-1],['Packaging','packaging',-1],['Refunds','refunds',-1],['Other costs','otherCosts',-1]].map(([label,key,sign])=>({label,amount:sign*nonNegative(form[key]),unrecorded:form[key]===''||form[key]==null})).concat({label:'Cost of goods sold',amount:-nonNegative(cogs),unrecorded:cogs===''||cogs==null});
+  return [['Sold for','grossSalePrice',1],['Shipping the buyer paid','shippingChargedToBuyer',1],['Discounts','discounts',-1],['Selling fees','sellingFees',-1],['Payment fees','paymentFees',-1],['Shipping you paid','actualOutboundShipping',-1],['Packaging','packaging',-1],['Refunds','refunds',-1],['Other costs','otherCosts',-1]].map(([label,key,sign])=>({label,amount:sign*nonNegative(form[key]),unrecorded:form[key]===''||form[key]==null})).concat({label:'What you paid',amount:-nonNegative(cogs),unrecorded:cogs===''||cogs==null});
 }

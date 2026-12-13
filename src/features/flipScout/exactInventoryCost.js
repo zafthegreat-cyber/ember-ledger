@@ -1,4 +1,5 @@
 import { nonNegative } from "./calculations.js";
+import { savedTotalCost } from "../../utils/businessInventoryTotals.mjs";
 import { hasValidManagedExactCost, soldQuantityForInventory } from "./inventory.js";
 import { exactSum, hasAppliedReturns, inventoryUnitLedger, nextReturnSaleAllocation } from "../manualLifecycles/returnLedger.js";
 import {
@@ -117,7 +118,8 @@ export function inventoryRecordCostMajorUnits(item = {}) {
   if (exact) return sum(exact) / 100;
   if (item.provenanceManaged === true) return null;
   const legacy = item.actualPurchasePrice ?? item.allocatedItemCost ?? item.totalPurchaseCost;
-  return nonNegative(legacy);
+  // An item from the Add sheet saves its cost per item, not one of the totals above.
+  return nonNegative(legacy ?? savedTotalCost(item));
 }
 
 export function availableInventoryCostMajorUnits(item = {}, sales = []) {

@@ -6,9 +6,10 @@ import { setCatalogKind } from '../utils/setCatalog.mjs';
 import { collectionCopyQuantity } from '../utils/collectionCopyGroups.mjs';
 import { cardVersionLabel } from '../utils/cardVersions.mjs';
 import { presentAmount } from '../utils/recordPresentation.mjs';
+import { savedTotalCost } from '../utils/businessInventoryTotals.mjs';
 import './graded-copies.css';
 const money=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
-const costOf=row=>row.allocatedItemCost??row.allocatedCost??row.totalPurchaseCost??row.purchasePrice??row.actualPurchasePrice;
+const costOf=savedTotalCost;
 export default function GradedCopiesPanel({product,records=[],catalogProduct=false,onOpenRecord,onEditRecord,canEditRecord=()=>true,onAddCopy,hiddenValues=false,getAcquisitionCost=costOf}) {
  const id=useId();
  if(setCatalogKind(product)!=='card')return null;

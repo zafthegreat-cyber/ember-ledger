@@ -179,13 +179,11 @@ async function main() {
       await go("/business/inventory"); await openInventoryItem();
       await expect(page.locator(".ops-record-detail")).toContainText("Quantity available");
       await go("/business/sales"); await page.getByRole("button", { name: "Record sale", exact: true }).click();
-      await page.getByLabel(/^Inventory item/).selectOption("return-stock");
-      await page.getByLabel("Quantity sold", { exact: true }).fill("2");
-      // Renamed "Sale price — transaction total" in f1a5d3f (still the grossSalePrice field).
-      await page.getByLabel(/^Sale price — transaction total/).fill("60");
-      await page.getByLabel("Sales channel", { exact: true }).fill("Synthetic booth");
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      // One page since Dec 13 2026 (seller review); "Sold for" is still the grossSalePrice field.
+      await page.getByLabel(/^What did you sell/).selectOption("return-stock");
+      await page.getByLabel("How many?", { exact: true }).fill("2");
+      await page.getByLabel("Sold for", { exact: true }).fill("60");
+      await page.getByLabel("Where it sold", { exact: true }).fill("Synthetic booth");
       await capture("resale-preview");
       await page.getByRole("button", { name: "Save sale", exact: true }).click();
       await expect(page.getByRole("button", { name: "Record sale", exact: true })).toBeVisible();

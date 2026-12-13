@@ -11,6 +11,8 @@ import useAlertPauses from './features/notifications/useAlertPauses.js';
 import ReadableTextPreference, {readTextSize,saveTextSize,applyTextSize} from './components/ReadableTextPreference.jsx';
 import { pausedAlertIds } from './utils/notificationBrowse.mjs';
 import {readLegacyStorageLocation,writeLegacyStorageLocation} from './utils/legacyStorageMetadata.mjs';
+import { notesWithItemPurpose, notesWithoutPurpose, readLegacyPurpose, savedItemPurpose, writeLegacyPurpose } from './utils/legacyPurposeMetadata.mjs';
+import { unitsLeftAfterSellSales } from './utils/sellStock.mjs';
 import {reviewedScreenshotReportFields} from './utils/screenshotReviewExtras.mjs';
 import { quantityBand, recentStoreReportNote } from './utils/restockNotices.mjs';
 import BarcodeScanner from "./components/BarcodeScanner.jsx";
@@ -5813,6 +5815,7 @@ export default function App() {
   const [collectionWorkspaceView, setCollectionWorkspaceView] = useState(initialRouteState.collectionWorkspaceView || "collection");
   const [businessWorkspaceView, setBusinessWorkspaceView] = useState(initialRouteState.businessWorkspaceView || "overview");
   const [businessMoneyView, setBusinessMoneyView] = useState(initialRouteState.businessMoneyView || "expenses");
+  const [businessFormRequest, setBusinessFormRequest] = useState(null);
   const [ownerCenterSection, setOwnerCenterSection] = useState(initialRouteState.ownerCenterSection || "overview");
   const [ownerCenterSubview, setOwnerCenterSubview] = useState(initialRouteState.ownerCenterSubview || "");
   const [accountOpsSection, setAccountOpsSection] = useState(initialRouteState.accountOpsSection || "overview");
@@ -7481,21 +7484,77 @@ export default function App() {
     setVaultToast("Create a free account to save this.");
     return true;
   };
-  function updateOwnedItemPurpose(item, nextPurpose, reason) {
-    if (blockGuestSave()) return;
+  // Dec 13 2026 (seller review): the choice is saved with the item. Before this it only changed on
+  // this screen, and an account item went back where it was on the next load. Resolves to true when saved.
+  async function updateOwnedItemPurpose(item, nextPurpose, reason) {
+    if (blockGuestSave()) return false;
     const itemId = item?.id;
     if (!itemId) {
       showAppMessage("This owned item needs a stable record ID before its purpose can change.");
-      return;
+      return false;
     }
-    setItems((current) => current.map((record) => {
+    const current = items.find((record) => String(record.id) === String(itemId)) || item;
+    const notes = writeLegacyPurpose(current.actionNotes || current.action_notes || "", nextPurpose);
+    if (!BETA_LOCAL_MODE && isSupabaseConfigured && user?.id) {
+      if (!ensureWorkspaceEditor(current.workspaceId || current.workspace_id || activeWorkspace?.id)) return false;
+      const { error } = await supabase.from("inventory_items").update({ action_notes: notes, updated_at: new Date().toISOString() }).eq("id", itemId).select("id").single();
+      if (error) {
+        console.error("Could not update what an item is for", error);
+        showAppMessage("Could not save this change. Try again.");
+        return false;
+      }
+    }
+    setItems((latest) => latest.map((record) => {
       if (String(record.id) !== String(itemId)) return record;
-      return changeOwnedItemPurpose(record, nextPurpose, {
+      return { ...changeOwnedItemPurpose(record, nextPurpose, {
         changedBy: user?.id || "owner",
         reason,
-      });
+      }), actionNotes: writeLegacyPurpose(record.actionNotes || record.action_notes || "", nextPurpose) };
     }));
-    setVaultToast(nextPurpose === OWNED_ITEM_PURPOSES.FOR_RESALE ? "Item moved to resale inventory. Cost history was preserved." : "Item moved to Collection. Acquisition costs were preserved.");
+    setVaultToast(nextPurpose === OWNED_ITEM_PURPOSES.FOR_RESALE ? "Moved to your items for sale. What you paid is kept." : "Moved to your collection. What you paid is kept.");
+    return true;
+  }
+  // The old edit forms sit far down a long page, so Edit brings the form into view once it has loaded.
+  function revealEditForm(selector) {
+    if (typeof window === "undefined") return;
+    let tries = 0;
+    const reveal = () => {
+      const form = document.querySelector(selector);
+      if (form) { form.scrollIntoView({ block: "start" }); return; }
+      if ((tries += 1) < 40) window.setTimeout(reveal, 100);
+    };
+    window.setTimeout(reveal, 100);
+  }
+  // Dec 13 2026 (seller review): Sell's short edit page. Only the fields that changed are saved.
+  async function saveSellItem(item, patch = {}) {
+    if (blockGuestSave()) return null;
+    const current = items.find((record) => String(record.id) === String(item?.id));
+    if (!current) { showAppMessage("This item is no longer available. Reopen it before editing."); return null; }
+    if (!ensureWorkspaceEditor(current.workspaceId || current.workspace_id || activeWorkspace?.id)) return null;
+    const local = {};
+    const server = {};
+    if (Object.hasOwn(patch, "quantity")) { local.quantity = patch.quantity; server.quantity = patch.quantity; }
+    if (Object.hasOwn(patch, "unitCost")) { local.unitCost = patch.unitCost; server.unit_cost = patch.unitCost; }
+    if (Object.hasOwn(patch, "salePrice")) { Object.assign(local, { salePrice: patch.salePrice, plannedSalePrice: patch.salePrice }); server.sale_price = patch.salePrice; }
+    if (Object.hasOwn(patch, "condition")) { Object.assign(local, { condition: patch.condition, conditionName: patch.condition }); server.condition_name = patch.condition; }
+    if (Object.hasOwn(patch, "status")) { local.status = patch.status; server.status = patch.status; }
+    if (Object.hasOwn(patch, "storageLocation")) {
+      local.storageLocation = patch.storageLocation;
+      local.actionNotes = writeLegacyStorageLocation(current.actionNotes || current.action_notes || "", patch.storageLocation);
+      server.action_notes = local.actionNotes;
+    }
+    if (!Object.keys(local).length) return current;
+    const updatedAt = new Date().toISOString();
+    if (!BETA_LOCAL_MODE && isSupabaseConfigured && user?.id) {
+      const { error } = await supabase.from("inventory_items").update({ ...server, updated_at: updatedAt }).eq("id", current.id).select("id").single();
+      if (error) {
+        console.error("Could not update inventory item", error);
+        return null;
+      }
+    }
+    setItems((latest) => latest.map((record) => (String(record.id) === String(current.id) ? { ...record, ...local, updatedAt } : record)));
+    setVaultToast("Changes saved.");
+    return { ...current, ...local, updatedAt };
   }
   // Nov 28 2026 (simpler app): the card page's one-tap condition, printing, grade and language
   // for a card saved from the Add sheet or the scanner. Only those fields change; the grade
@@ -8033,6 +8092,9 @@ export default function App() {
     if (route.accountOpsSection) setAccountOpsSection(route.accountOpsSection);
     if (route.ownerCenterSection) setOwnerCenterSection(route.ownerCenterSection);
     if (route.ownerCenterSubview !== undefined) setOwnerCenterSubview(route.ownerCenterSubview);
+    // Dec 13 2026 (seller review): Sell home links to Listings, which is a tab of this page.
+    if (route.exchangeSection) setExchangeSection(route.exchangeSection);
+    if (route.tideTradrSubTab) setTideTradrSubTab(route.tideTradrSubTab);
     setActiveTab(route.activeTab || "dashboard");
     if (route.activeTab === "flipScout") {
       window.dispatchEvent?.(new CustomEvent("private-business-hub:flip-scout-navigate", { detail: { screen: route.flipScoutView || "deals", subview: "" } }));
@@ -8051,6 +8113,20 @@ export default function App() {
       || getWorkspaceDefinition(currentProductWorkspaceId);
     if (!workspace) return;
     navigateProductPath(workspace.homePath);
+  }
+  const BUSINESS_MONEY_VIEWS = ["expenses", "mileage", "reports"];
+  // Expenses, mileage and reports are tabs of Money; a link to one by name used to open an empty page.
+  function openBusinessView(view) {
+    prepareRouteNavigation();
+    if (BUSINESS_MONEY_VIEWS.includes(view)) setBusinessMoneyView(view);
+    setBusinessWorkspaceView(BUSINESS_MONEY_VIEWS.includes(view) ? "money" : view);
+    setActiveTab("businessWorkspace");
+  }
+  // Dec 13 2026 (seller review): Record Sale, Add Expense and Add Mileage open their own form.
+  function openBusinessForm(type, seed = {}) {
+    if (!confirmLeaveVaultWork()) return;
+    setBusinessFormRequest({ id: `${type}-${Date.now()}`, type, seed });
+    openBusinessView({ sale: "sales", expense: "expenses", mileage: "mileage" }[type] || "overview");
   }
   // Nov 28 2026 (simpler app): the bottom bar opens an area on the page people come for, not an
   // in-between home page. Collect opens Collection; Find opens Restocks for collectors (Deals and
@@ -14367,7 +14443,7 @@ export default function App() {
     });
     if (!next.buyer && row.purchaser_name) next.buyer = row.purchaser_name;
     if (metadata.length) {
-      const hasStructuredNotes = Object.keys(readLegacyCatalogIdentity(next.action_notes)).length > 0 || Object.keys(readLegacyGradingMetadata(next.action_notes)).length > 0 || readLegacyStorageLocation(next.action_notes) !== undefined;
+      const hasStructuredNotes = Object.keys(readLegacyCatalogIdentity(next.action_notes)).length > 0 || Object.keys(readLegacyGradingMetadata(next.action_notes)).length > 0 || readLegacyStorageLocation(next.action_notes) !== undefined || Boolean(readLegacyPurpose(next.action_notes));
       next.action_notes = [next.action_notes, `Catalog/details: ${metadata.join("; ")}`].filter(Boolean).join(hasStructuredNotes ? "\n" : " | ");
     }
     return next;
@@ -14427,7 +14503,7 @@ export default function App() {
       listed_price: Number(record.listedPrice || 0),
       physical_location: record.physicalLocation || record.physical_location || "",
       physical_location_notes: record.physicalLocationNotes || record.physical_location_notes || "",
-      action_notes: withImportSavedDetails(record),
+      action_notes: notesWithItemPurpose(withImportSavedDetails(record), { purpose: record.ownedItemPurpose, status: record.status || "In Stock" }),
       condition_name: record.conditionName || record.condition || "Near Mint",
       language: record.language || (record.importSourceType ? "Unknown" : "English"),
       finish: record.finish || "",
@@ -23509,6 +23585,8 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
       plannedSalePriceReviewedAt: row.plannedSalePriceReviewedAt || row.planned_sale_price_reviewed_at || "",
       createdAt: row.createdAt || row.created_at,
       updatedAt: row.updatedAt || row.updated_at || row.createdAt || row.created_at,
+      // The account has no column for this, so it is read from the item's notes or its selling status.
+      ownedItemPurpose: row.ownedItemPurpose || savedItemPurpose({ status: row.status || "In Stock", notes: row.actionNotes || row.action_notes }),
       ...readLegacyCatalogIdentity(row.actionNotes || row.action_notes),
       ...readLegacyGradingMetadata(row.actionNotes || row.action_notes),
     };
@@ -31236,9 +31314,11 @@ function renderForgeBusinessLedgerPanel() {
   ].filter(Boolean)), [forgeReceiptRecords, forgeReceiptLineItems]);
   const forgeReceiptsNeedingReviewCount = forgeReceiptReviewIds.size;
   const forgeInventoryReviewCount = needsMarketCheckItems.length + needsPhotosItems.length + missingSalePriceItems.length;
+  // Dec 13 2026 (seller review): sales recorded under Sell are kept apart from the item, so take them off here.
+  // They can change on another page, so they are read again each time a page opens.
   const forgeTotalProductQuantity = useMemo(
-    () => forgeInventoryItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0),
-    [forgeInventoryItems]
+    () => unitsLeftAfterSellSales(forgeInventoryItems, activeTab),
+    [forgeInventoryItems, activeTab]
   );
   const workspaceTradeRecords = useMemo(() => {
     const workspaceId = activeForgeWorkspace?.id || activeWorkspace?.id || activeWorkspaceId || DEFAULT_PERSONAL_WORKSPACE_ID;
@@ -34827,6 +34907,7 @@ function renderForgeBusinessLedgerPanel() {
         appraise: "/find/deal-analysis",
         "buy-offer": "/find/buy-offer",
         sources: "/find/sources",
+        records: "/find/records",
       };
       return routeByView[flipScoutView] || "/find/deals";
     }
@@ -40935,7 +41016,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     return {
       ...BLANK_MARKETPLACE_FORM,
       title,
-      description: source.notes || source.actionNotes || "",
+      description: source.notes || notesWithoutPurpose(source.actionNotes || ""),
       category: source.category || "Pokemon",
       productType: source.productType || catalogProduct?.productType || "",
       setName: source.expansion || source.setName || catalogProduct?.setName || catalogProduct?.expansion || "",
@@ -43789,6 +43870,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         money,
         normalizeBarcodeValue,
         openFlipScoutView,
+        openBusinessForm,
         openProductAddFlow,
         openPurchaserManager,
         openQuickAddManualItemFlow,
@@ -51198,7 +51280,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         {!activeTabLocked && activeTab === "scout" && <SourceCoverage compact />}
         {!activeTabLocked && activeTab === "dashboard" && (
           <LazyToolBoundary label="Loading Home...">
-            <OperationsHomePage {...hearthPageProps} onOpenBusiness={(view) => { prepareRouteNavigation(); setBusinessWorkspaceView(view); setActiveTab("businessWorkspace"); }} />
+            <OperationsHomePage {...hearthPageProps} onOpenBusiness={openBusinessView} />
           </LazyToolBoundary>
         )}
         {!activeTabLocked && activeTab === "workspaceHome" && (
@@ -51213,6 +51295,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               onNavigate={navigateProductPath}
               onBotOpsSectionChange={(section) => navigateProductPath(section === "overview" ? "/bot" : `/bot/${encodeURIComponent(section)}`)}
               onAddCollection={() => openProductAddFlow({ source: "collect-workspace-home", seed: { ownedItemPurpose: OWNED_ITEM_PURPOSES.PERSONAL_COLLECTION }, destinations: { vault: true } })}
+              onRecordSale={() => openBusinessForm("sale")}
               onAddResale={() => openProductAddFlow({ source: "sell-workspace-home", seed: { ownedItemPurpose: OWNED_ITEM_PURPOSES.FOR_RESALE }, destinations: { forge: Boolean(activeForgeWorkspace), vault: !activeForgeWorkspace } })}
               onReturnHome={() => navigateProductWorkspace(workspacePreference.lastProductWorkspace)}
             />
@@ -51246,15 +51329,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 // under its dashboard, so this button looked like it did nothing) and bring the
                 // form into view once it has loaded.
                 setVaultSubTab("collection");
-                if (typeof window !== "undefined") {
-                  let tries = 0;
-                  const reveal = () => {
-                    const form = document.querySelector(".vault-edit-panel");
-                    if (form) { form.scrollIntoView({ block: "start" }); return; }
-                    if ((tries += 1) < 40) window.setTimeout(reveal, 100);
-                  };
-                  window.setTimeout(reveal, 100);
-                }
+                revealEditForm(".vault-edit-panel");
                 if (Object.keys(identityPatch).length) reviewedCatalogIdentityRef.current = { id: original.id, identity: identityPatch };
                 const approved = {};
                 for (const key of ["name", "catalogProductId", "language", "finish", "printing"]) if (identityPatch[key] != null) approved[key] = String(identityPatch[key]);
@@ -51268,6 +51343,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               onQuickEditLegacyItem={quickEditCollectionItem}
               onChangePurpose={(item, nextPurpose) => updateOwnedItemPurpose(item, nextPurpose, "Purpose assigned in Collection")}
               onSellItem={(item) => updateOwnedItemPurpose(item, OWNED_ITEM_PURPOSES.FOR_RESALE, "Sell This Item from Collection")}
+              onRecordSale={(item) => openBusinessForm("sale", { inventoryItemId: item.id })}
+              onOpenItemsForSale={() => navigateProductPath("/business/inventory")}
               onOpenLegacyCollection={() => { setVaultSubTab("collection"); setActiveTab("vault"); }}
               featureControls={ownerFeatureControls}
             />
@@ -51300,7 +51377,12 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               initialMoneyView={businessMoneyView}
               onViewChange={(view) => { prepareRouteNavigation(); setBusinessWorkspaceView(view); }}
               onMoneyViewChange={(view) => { prepareRouteNavigation(); setBusinessMoneyView(view); }}
-              onEditLegacyInventory={(item) => { const original = workspaceItems.find(record => String(record.id) === String(item.id)); if (!original || !ensureWorkspaceEditor(original.workspaceId || original.workspace_id || activeWorkspace?.id)) return false; prepareRouteNavigation(); startEditingItem(original); return true; }}
+              onSaveLegacyItem={saveSellItem}
+              onListItem={(item) => openMarketplaceCreate("forge", workspaceItems.find((record) => String(record.id) === String(item.id)) || item)}
+              onOpenSell={() => navigateProductPath("/sell/home")}
+              formRequest={businessFormRequest}
+              onFormRequestHandled={(id) => setBusinessFormRequest((current) => (current?.id === id ? null : current))}
+              onEditLegacyInventory={(item) => { const original = workspaceItems.find(record => String(record.id) === String(item.id)); if (!original || !ensureWorkspaceEditor(original.workspaceId || original.workspace_id || activeWorkspace?.id)) return false; prepareRouteNavigation(); startEditingItem(original); revealEditForm(".forge-edit-panel"); return true; }}
               onAddPurchase={() => openFlipScoutView("records", "purchases")}
               onAddInventory={() => openProductAddFlow({ source: "business-workspace", seed: { ownedItemPurpose: OWNED_ITEM_PURPOSES.FOR_RESALE }, destinations: { forge: Boolean(activeForgeWorkspace), vault: !activeForgeWorkspace } })}
               onAddSale={() => openFlipScoutView("records", "sales")}
@@ -52040,7 +52122,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 <div className="forge-toolbar">
                   <div>
                     <h2>Edit Business Item</h2>
-                    <p>Save changes here, then the Home totals update from localStorage.</p>
+                    <p>Change what you need, then save.</p>
                   </div>
                   <button type="button" className="secondary-button" onClick={() => { setEditingItemId(null); setItemForm(blankItem); }}>
                     Cancel Edit
