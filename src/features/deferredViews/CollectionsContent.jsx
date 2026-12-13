@@ -87,7 +87,7 @@ export default function CollectionsContent({ scope }) {
         return (
           <div className="collections-drawer-form">
             <strong>Choose where you are working</strong>
-            <p className="compact-subtitle">Switching changes the active Vault, Business, Market Watch, and workspace-scoped records. Archived workspaces stay hidden here.</p>
+            <p className="compact-subtitle">Switching changes the active Vault, Business, Product Research, and workspace-scoped records. Archived workspaces stay hidden here.</p>
             <div className="workspace-switch-list" role="list">
               {workspaceSelectorOptions.map((workspace) => {
                 const counts = workspaceRecordCountsFor(workspace.id);
@@ -99,7 +99,7 @@ export default function CollectionsContent({ scope }) {
                       <small>{workspaceTypeLabel(workspace.type)} - {workspaceRoleLabel(workspaceRoleForId(workspace.id))}</small>
                     </div>
                     <dl>
-                      <div><dt>Vault</dt><dd>{counts.vault || 0}</dd></div>
+                      <div><dt>Collection</dt><dd>{counts.vault || 0}</dd></div>
                       <div><dt>Business</dt><dd>{counts.forge || 0}</dd></div>
                       <div><dt>Records</dt><dd>{counts.total || 0}</dd></div>
                     </dl>

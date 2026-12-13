@@ -250,3 +250,57 @@ export function tallyBarcode(batch = [], { code, itemName = "", catalogItemId = 
   if (existing) return batch.map((row) => (row === existing ? { ...row, count: row.count + 1, ...(itemName ? { itemName } : {}), ...(catalogItemId ? { catalogItemId } : {}), ...(marketValue ? { marketValue } : {}) } : row));
   return [{ code: clean, itemName, catalogItemId, marketValue, count: 1 }, ...batch];
 }
+
+// #29 (Nov 29 2026): one barcode can belong to more than one product (a reprint, another
+// language, a store-exclusive bundle). The batch used to take the first match and save it.
+// Now a row with several matches waits for the person to pick one; it is not saved until then.
+export function uniqueBarcodeCandidates(products = []) {
+  const seen = new Set();
+  const out = [];
+  for (const product of products || []) {
+    if (!product) continue;
+    const key = String(product.id ?? "");
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(product);
+  }
+  return out;
+}
+
+/**
+ * Applies a barcode lookup to its batch row. `describe(product)` returns
+ * { itemName, marketValue, detail } for display. Rows a person already settled
+ * (status "found" with a product) are left alone.
+ */
+export function applyBarcodeLookup(row, candidates = [], describe = () => ({})) {
+  if (!row) return row;
+  const list = uniqueBarcodeCandidates(candidates);
+  if (!list.length) return { ...row, status: "missing", product: null, choices: [] };
+  if (list.length === 1) {
+    const product = list[0];
+    const info = describe(product) || {};
+    return { ...row, status: "found", product, catalogItemId: product.id, itemName: info.itemName || row.itemName || "", marketValue: info.marketValue || "", choices: [] };
+  }
+  return {
+    ...row,
+    status: "choose",
+    product: null,
+    catalogItemId: "",
+    itemName: "",
+    marketValue: "",
+    choices: list.map((product) => {
+      const info = describe(product) || {};
+      return { id: String(product.id), product, itemName: info.itemName || "", detail: info.detail || "", marketValue: info.marketValue || "" };
+    }),
+  };
+}
+
+/** The person picked one of a row's possible products. */
+export function chooseBarcodeProduct(batch = [], code, productId) {
+  return batch.map((row) => {
+    if (row.code !== code || row.status !== "choose") return row;
+    const choice = (row.choices || []).find((candidate) => candidate.id === String(productId));
+    if (!choice) return row;
+    return { ...row, status: "found", product: choice.product, catalogItemId: choice.product.id, itemName: choice.itemName, marketValue: choice.marketValue, chosenFrom: row.choices.length, choices: [] };
+  });
+}

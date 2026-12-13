@@ -18,11 +18,14 @@ import { buildRestockMapRows, describeLatestReport } from "./restockMapRows.js";
 import { busiestPoints, focusPoints, milesBetween, storeMapLabel, zoomForRadius } from "./slippyMap.mjs";
 import { resolveStoreCoordinates } from "../../utils/storeMapCoordinates.mjs";
 import { useNearbyPreference } from "../../utils/nearbyPreference.mjs";
+import NationwideLocationPicker from "../../components/NationwideLocationPicker.jsx";
 import "./restock-map-card.css";
 
 const LIST_START = 4;
 const LIST_MORE = 12;
-// Enough for any state's directory (North Carolina has about 2,600); only stores in view are drawn.
+// Enough for any one state's directory (Texas has about 4,700); only stores in view are drawn.
+// With no area chosen the map keeps to the Restocks state (stateCode), so earlier states
+// still loaded never push it past this; with an area, the nearest stores are kept.
 const MAP_STORE_LIMIT = 6000;
 // A pin placed by its city could be miles off: the map never opens closer than the town.
 const CITY_ONLY_ZOOM = 11;
@@ -34,13 +37,14 @@ function directionsUrl(pin) {
 }
 
 // storesLoading: the state's store directory is still on its way.
-export default function RestockMapCard({ stores = [], reports = [], isFollowed, onOpenStore, onReportAtStore, onFollowStore, onBrowseAll, storesLoading = false }) {
+// stateCode: the state picked in Restocks (two letters).
+export default function RestockMapCard({ stores = [], reports = [], isFollowed, onOpenStore, onReportAtStore, onFollowStore, onBrowseAll, storesLoading = false, stateCode = "" }) {
   // The nearby area chosen in Restocks (if any) decides which stores are on the map.
   const [location] = useNearbyPreference();
   const area = location.mode === "nearby" ? location.area : null;
   const radius = location.radius || 25;
   const areaLabel = area ? `within ${radius} miles of ${area.label || `${area.city}, ${area.state}`}` : "";
-  const rows = useMemo(() => buildRestockMapRows({ stores, reports, isFollowed, area, radius, maxPins: MAP_STORE_LIMIT }), [stores, reports, isFollowed, area, radius]);
+  const rows = useMemo(() => buildRestockMapRows({ stores, reports, isFollowed, area, radius, stateCode, maxPins: MAP_STORE_LIMIT }), [stores, reports, isFollowed, area, radius, stateCode]);
   const pins = useMemo(() => rows.map((row, index) => {
     const point = resolveStoreCoordinates(row, index);
     if (!point) return null;
@@ -56,6 +60,8 @@ export default function RestockMapCard({ stores = [], reports = [], isFollowed, 
   const [you, setYou] = useState(null);
   const [locating, setLocating] = useState(false);
   const [locateNote, setLocateNote] = useState("");
+  // #44 (Nov 29 2026): when location can't be used, pick a city or ZIP instead.
+  const [locateFailed, setLocateFailed] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const withReports = rows.filter((row) => row.report).length;
 
@@ -92,9 +98,10 @@ export default function RestockMapCard({ stores = [], reports = [], isFollowed, 
     setMoved({ areaKey, key: `store:${pin.id}:${moves + 1}`, center: { lat: pin.lat, lng: pin.lng }, zoom: Math.max(mapCenter?.zoom || 0, 13) });
   };
   const locate = () => {
-    if (!navigator.geolocation) { setLocateNote("This device can't share its location. Drag the map to your area instead."); return; }
+    if (!navigator.geolocation) { setLocateFailed(true); setLocateNote("This device can't share its location. Choose your city or ZIP below, or drag the map to your area."); return; }
     setLocating(true);
     setLocateNote("");
+    setLocateFailed(false);
     navigator.geolocation.getCurrentPosition(
       (position) => {
         const here = { lat: position.coords.latitude, lng: position.coords.longitude };
@@ -103,7 +110,7 @@ export default function RestockMapCard({ stores = [], reports = [], isFollowed, 
         setMoved({ areaKey, key: `you:${here.lat}:${here.lng}:${moves + 1}`, center: here, zoom: 12 });
         setLocating(false);
       },
-      () => { setLocating(false); setLocateNote("Couldn't get your location. Allow location for Code 3 TCG, or drag the map to your area."); },
+      () => { setLocating(false); setLocateFailed(true); setLocateNote("Couldn't get your location. Allow location for Code 3 TCG, choose your city or ZIP below, or drag the map to your area."); },
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
     );
   };
@@ -152,6 +159,7 @@ export default function RestockMapCard({ stores = [], reports = [], isFollowed, 
         {someByCity ? <li><i className="is-city" aria-hidden="true" />Dashed: placed by city only</li> : null}
       </ul>
       {locateNote ? <p className="restock-map-card__note" role="status">{locateNote}</p> : null}
+      {locateFailed ? <div className="restock-map-card__area" data-map-area-picker="true"><NationwideLocationPicker allowModes={false} allowRadius={false} label="Your city or ZIP" onAreaSelected={() => { setLocateFailed(false); setLocateNote(""); }} /></div> : null}
       {selected && !storesLoading ? (
         <div className={`restock-map-card__store is-${latest.tone}`} aria-live="polite">
           <div className="restock-map-card__store-copy">
@@ -163,7 +171,7 @@ export default function RestockMapCard({ stores = [], reports = [], isFollowed, 
           </div>
           <div className="restock-map-card__actions">
             {onFollowStore ? (following
-              ? <span className="restock-map-card__following" role="status">Following · you'll get alerts</span>
+              ? <span className="restock-map-card__following" role="status">Following · alerts follow your alert settings</span>
               : <PrimaryButton onClick={() => { onFollowStore(selected.store); setJustFollowed((current) => new Set(current).add(selected.id)); }}>Follow for free alerts</PrimaryButton>) : null}
             {onReportAtStore ? <SecondaryButton onClick={() => onReportAtStore(selected.store)}>Report here</SecondaryButton> : null}
             <a className="restock-map-card__link" href={directionsUrl(selectedPin)} target="_blank" rel="noreferrer">Directions</a>

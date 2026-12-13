@@ -114,14 +114,3 @@ export const RARITY_VARIANT_ALIASES = {
   "Black Star Promo": ["bsp", "black star"],
 };
 
-export const RETAILER_ALIASES = {
-  Target: ["target", "tarjay"],
-  Walmart: ["walmart", "wm"],
-  "Walmart Neighborhood Market": ["neighborhood market", "walmart neighborhood"],
-  "Best Buy": ["best buy", "bbuy"],
-  "Barnes & Noble": ["barnes", "bn", "b&n"],
-  GameStop: ["gamestop", "game stop"],
-  Costco: ["costco"],
-  "Sam's Club": ["sams", "sam's"],
-  "BJ's Wholesale Club": ["bjs", "bj's"],
-};

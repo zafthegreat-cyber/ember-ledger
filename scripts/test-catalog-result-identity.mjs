@@ -254,3 +254,22 @@ test("a scanned card picks the main printing among duplicates and reprints (Nov 
   assert.equal(pickScannedCard({ name: "Blastoise", number: "4/102" }, charizard).card, null, "a different name never matches");
   assert.equal(pickScannedCard({ name: "Charizard", number: "" }, charizard).card, null, "no number: review");
 });
+
+test("the clue lookup also asks for a name read without its apostrophe as a possessive (Dec 12 2026)", async () => {
+  // The bundled name list has "Lillies Pearl"; the catalog has "Lillie's Pearl".
+  const out = resolve("artifacts/qa/catalog-search-100");
+  await mkdir(out, { recursive: true });
+  const bundlePath = resolve(out, "catalog-clue-lookup-test.mjs");
+  await build({ entryPoints: [resolve("src/services/pokemonCatalogSearch.js")], bundle: true, outfile: bundlePath, format: "esm", platform: "node", define: { "import.meta.env": "{}" } });
+  const { fetchCardsForClues } = await import(pathToFileURL(bundlePath));
+  const clauses = [];
+  const query = {
+    select() { return this; }, eq() { return this; }, in() { return this; }, ilike() { return this; }, limit() { return this; }, abortSignal() { return this; },
+    or(value) { clauses.push(value); return this; },
+    then(done) { return Promise.resolve({ data: [], error: null }).then(done); },
+  };
+  await fetchCardsForClues({ supabase: { from: () => query }, names: ["Lillies Pearl", "Boss's Orders", "Okidogi"] });
+  const asked = clauses.join(",");
+  for (const clause of ['name.eq."Lillies Pearl"', 'name.eq."Lillie\'s Pearl"', 'name.ilike."Lillie\'s Pearl -%"', 'name.eq."Boss\'s Orders"', 'name.eq."Okidogi"', 'name.ilike."Okidogi [%"']) assert.ok(asked.includes(clause), clause);
+  assert.equal(asked.includes("Boss's's"), false, "a name that has its apostrophe is asked as it is");
+});

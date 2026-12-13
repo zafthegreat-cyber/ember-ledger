@@ -48,6 +48,8 @@ export function findCardNumbers(text = "") {
       // A "/" read as "7" is only accepted when the result still looks like a set total.
       if (match[0].includes("7") && !match[0].includes("/") && Number(rightDigits) < 20) continue;
       if (Number(rightDigits) === 0) continue;
+      // Dec 6 2026: no card is number 0 ("0/160" is a stray mark beside a total).
+      if (Number(leftDigits.replace(/[a-z]$/, "")) === 0) continue;
       // Nov 24 2026: attack damage and HP ("120 60", "1207 30") are not collector
       // numbers. A card's own number is at most about twice its set total (secret
       // rares such as 230/193 stay in range); a "7" standing in for "/" must be closer still.
@@ -56,9 +58,21 @@ export function findCardNumbers(text = "") {
       if (match[0].includes("7") && !match[0].includes("/") && leftNumber > Number(rightDigits) + 20) continue;
       add(`${left}/${right}`, "fraction");
     }
+    // Dec 12 2026: capital letters stuck to the front of a number ("KS49/236" read
+    // upside down, "EEX020/088", "A106/131"): the camera read the set mark or a
+    // smudge into the same word. Only a real "/" between real digits counts, the
+    // letter touching the digits must not look like a digit ("D198/189" is 0198,
+    // "T68/189" is 768 or 168), and known prefixes (TG, GG, SV, RC, H) are read above.
+    // These come last and lose to any number read cleanly (see voteCardNumbers).
+    for (const match of line.matchAll(/([A-Z]+)(\d{1,3})\s?\/\s?(\d{2,3})(?![A-Za-z0-9])/g)) {
+      if (/(?:TG|GG|SV|RC|H)$/.test(match[1]) || match[1].slice(-1) in DIGIT_LOOKALIKES) continue;
+      const leftNumber = Number(match[2]);
+      if (!leftNumber || !Number(match[3]) || leftNumber > Number(match[3]) * 2 + 10) continue;
+      add(`${match[2]}/${match[3]}`, "glued");
+    }
     for (const match of line.matchAll(/\b(SWSH|SVP|SM|XY|BW|DP|HGSS)\s?(?:EN\s?)?([0-9OoIl]{2,3})\b/g)) add(`${match[1]}${toDigits(match[2])}`, "promo");
   }
-  return out;
+  return [...out.filter((number) => number.kind !== "glued"), ...out.filter((number) => number.kind === "glued")];
 }
 
 const NOT_A_NAME = /^(?:basic|stage\s*[12i]|stage|trainer|item|supporter|stadium|tool|pok[eé]mon(?:\s+tool)?|energy|special energy|evolves from\b.*|put\b.*|ability\b.*|weakness\b.*|resistance\b.*|retreat\b.*|illus\.?\b.*|leader|character|event|stage|don!*|counter\b.*|trigger\b.*|creature\b.*|instant|sorcery|enchantment|artifact|land|legendary\b.*|song|action|ink\b.*|lore\b.*|tera|mega|ancient|future|rule\b.*|ace spec|prism star|radiant)$/i;
@@ -318,7 +332,33 @@ function closeWord(a = "", b = "") {
   return edits + (x.length - i) + (y.length - j) <= 1;
 }
 
-export function parseCardPhotoText({ nameText = "", numberText = "", fullText = "", extraNameTexts = [], nameIndex = null } = {}) {
+/**
+ * Dec 6 2026 (owner's scans drawn as phone photos): the bottom of the card is read several ways
+ * (the two corners, the strip as a block, the strip as scattered words). A misread number usually
+ * comes from one read only, so the number most reads agree on wins; a tie goes to the read listed
+ * first. Each read counts a number once. Returns the numbers, best first.
+ */
+export function voteCardNumbers(reads = []) {
+  const tally = new Map();
+  reads.forEach((text, order) => {
+    const seen = new Set();
+    for (const number of findCardNumbers(text)) {
+      const key = number.value.toUpperCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const entry = tally.get(key) || { number, votes: 0, order, place: tally.size, clean: false };
+      entry.votes += 1;
+      if (number.kind !== "glued" && !entry.clean) Object.assign(entry, { number, clean: true });
+      tally.set(key, entry);
+    }
+  });
+  return [...tally.values()].sort((a, b) => b.clean - a.clean || b.votes - a.votes || a.order - b.order || a.place - b.place).map((entry) => entry.number);
+}
+
+export function parseCardPhotoText({ nameText = "", numberText = "", numberReads = [], fullText = "", extraNameTexts = [], nameIndex = null } = {}) {
+  // numberReads: the separate reads of the card's bottom, best first; they vote (voteCardNumbers).
+  const reads = numberReads.filter((text) => String(text || "").trim());
+  if (reads.length && !numberText) numberText = reads.join("\n");
   // Nov 24 2026: with the catalog's card names loaded, each read name is corrected to
   // the real name it is closest to ("Charizarb" -> "Charizard"), so separate reads
   // agree and a real name is put first.
@@ -332,7 +372,7 @@ export function parseCardPhotoText({ nameText = "", numberText = "", fullText = 
     const known = names.findIndex((name) => isKnownCardName(name, nameIndex));
     if (known > 0) names = [names[known], ...names.slice(0, known), ...names.slice(known + 1)];
   }
-  const numbers = [...findCardNumbers(numberText), ...findCardNumbers(fullText)];
+  const numbers = [...(reads.length ? voteCardNumbers(reads) : findCardNumbers(numberText)), ...findCardNumbers(fullText)];
   const seen = new Set();
   const suggestions = [];
   const add = (type, value, label) => {

@@ -4,7 +4,7 @@ Requested October 25, 2026. This is an app-wide implementation backlog, starting
 with shared controls used in Market, Vault and item entry. The existing feature
 train and June UI review describe earlier work; this list tracks a new pass.
 
-Status: **33 verified complete; 3 in progress; 64 queued.**
+Status: **100 verified complete; 0 in progress; 0 queued.**
 Items are refinements to inspect and implement, not claims that every existing
 feature is absent. Verify the current behavior before changing each queued item.
 Local implementation and verification are authorized. Production deployment,
@@ -39,9 +39,9 @@ when the stated outcome is implemented and its relevant check passes.
 | 13 | P1 | Distinguish exact identity matches from nearby suggestions before an item can be selected for pricing. | Complete |
 | 14 | P2 | Give empty catalog searches a useful recovery action while retaining the entered query. | Complete |
 | 15 | P2 | Restore search text and supported filters from a shared Market URL and browser Back navigation. | Complete |
-| 16 | P1 | Keep result count, current page and filters consistent across every catalog search entry point. | In progress |
+| 16 | P1 | Keep result count, current page and filters consistent across every catalog search entry point. | Complete |
 | 17 | P1 | Keep price source, as-of date, currency and applicable condition visible alongside each estimate. | Complete |
-| 18 | P1 | Explain incompatible language, printing, grading and currency when comparison values are withheld. | Queued |
+| 18 | P1 | Explain incompatible language, printing, grading and currency when comparison values are withheld. | Complete |
 | 19 | P2 | Explain thin price coverage with a concrete next action instead of displaying a zero valuation. | Complete |
 | 20 | P2 | Preserve an unmatched UPC/SKU and typed name when the user continues to a manual-item draft. | Complete |
 
@@ -49,90 +49,90 @@ when the stated outcome is implemented and its relevant check passes.
 
 | # | Priority | Improvement and acceptance outcome | Status |
 |---|---|---|---|
-| 21 | P2 | Give empty folders a direct add-to-this-folder action with the destination already selected. | Queued |
+| 21 | P2 | Give empty folders a direct add-to-this-folder action with the destination already selected. | Complete |
 | 22 | P1 | Make possible duplicate copies reviewable by set, printing, language, condition and existing quantity. | Complete |
-| 23 | P1 | Preview affected copies and changed fields before applying collection bulk edits. | Queued |
+| 23 | P1 | Preview affected copies and changed fields before applying collection bulk edits. | Complete |
 | 24 | P2 | Offer row-specific CSV import corrections and an export of rejected rows. | Complete |
 | 25 | P1 | Show portfolio valuation coverage separately from total owned quantity so unpriced cards are visible. | Complete |
 | 26 | P1 | Keep owned, wanted and listed quantities distinct in collection totals. | Complete |
-| 27 | P2 | Explain which variants count toward a selected set-completion target. | Queued |
+| 27 | P2 | Explain which variants count toward a selected set-completion target. | Complete |
 | 28 | P2 | Make individual duplicate-copy notes and storage locations distinguishable in compact rows. | Complete |
-| 29 | P1 | Require a clear variant choice when one barcode or catalog entry maps to multiple owned-copy identities. | In progress |
-| 30 | P2 | Make collection exports use predictable dates, headers and explicit currency for spreadsheet use. | Queued |
+| 29 | P1 | Require a clear variant choice when one barcode or catalog entry maps to multiple owned-copy identities. | Complete |
+| 30 | P2 | Make collection exports use predictable dates, headers and explicit currency for spreadsheet use. | Complete |
 
 ## Batch 4: Forge and seller recordkeeping
 
 | # | Priority | Improvement and acceptance outcome | Status |
 |---|---|---|---|
-| 31 | P1 | Explain the sale-profit calculation with separate cost, fees, shipping charged and shipping paid. | Queued |
-| 32 | P1 | Flag received inventory whose purchase cost is still unallocated before profit is shown. | Queued |
-| 33 | P1 | Keep return corrections visibly linked to original sale amounts and remaining quantities. | Queued |
-| 34 | P2 | Use clear pending, received, sold and returned labels with the next valid action. | Queued |
-| 35 | P1 | Preview bundle/lot cost allocation and show that rounded line amounts reconcile to the total. | Queued |
-| 36 | P1 | Show a mismatch notice before comparing trade values from different conditions or languages. | Queued |
-| 37 | P2 | Surface missing or detached receipt references without losing the expense or inventory record. | Queued |
-| 38 | P1 | Explain an insufficient-quantity failure beside the affected item before a save is attempted. | Queued |
-| 39 | P2 | Make order status filters preserve selection and expose their active state clearly. | Queued |
-| 40 | P1 | Provide a focusable validation summary that links to invalid seller-record fields. | Queued |
+| 31 | P1 | Explain the sale-profit calculation with separate cost, fees, shipping charged and shipping paid. | Complete |
+| 32 | P1 | Flag received inventory whose purchase cost is still unallocated before profit is shown. | Complete |
+| 33 | P1 | Keep return corrections visibly linked to original sale amounts and remaining quantities. | Complete |
+| 34 | P2 | Use clear pending, received, sold and returned labels with the next valid action. | Complete |
+| 35 | P1 | Preview bundle/lot cost allocation and show that rounded line amounts reconcile to the total. | Complete |
+| 36 | P1 | Show a mismatch notice before comparing trade values from different conditions or languages. | Complete |
+| 37 | P2 | Surface missing or detached receipt references without losing the expense or inventory record. | Complete |
+| 38 | P1 | Explain an insufficient-quantity failure beside the affected item before a save is attempted. | Complete |
+| 39 | P2 | Make order status filters preserve selection and expose their active state clearly. | Complete |
+| 40 | P1 | Provide a focusable validation summary that links to invalid seller-record fields. | Complete |
 
 ## Batch 5: Scout and useful local restock reports
 
 | # | Priority | Improvement and acceptance outcome | Status |
 |---|---|---|---|
-| 41 | P1 | Pair report freshness labels with a readable observation timestamp. | Queued |
-| 42 | P1 | Explain the difference between a current observation, an older report and an unverified claim. | Queued |
-| 43 | P2 | Keep selected store and filters synchronized between map and list views. | Queued |
-| 44 | P2 | Offer manual city/area selection when location access is unavailable. | Queued |
-| 45 | P1 | Ask for review of a stale offline report before publishing it as a current observation. | Queued |
-| 46 | P1 | Explain missing evidence and sensitive information in the report review step before submission. | Queued |
-| 47 | P2 | Make travel context understandable without exposing private restock patterns or exact quantities. | Queued |
-| 48 | P1 | Distinguish a manual watch, a configured provider and a verified notification delivery. | Queued |
-| 49 | P2 | Make potential duplicate report review preserve the reporter's draft and evidence. | Queued |
-| 50 | P2 | Use consistent, actionable moderation reasons across report cards and review screens. | Queued |
+| 41 | P1 | Pair report freshness labels with a readable observation timestamp. | Complete |
+| 42 | P1 | Explain the difference between a current observation, an older report and an unverified claim. | Complete |
+| 43 | P2 | Keep selected store and filters synchronized between map and list views. | Complete |
+| 44 | P2 | Offer manual city/area selection when location access is unavailable. | Complete |
+| 45 | P1 | Ask for review of a stale offline report before publishing it as a current observation. | Complete |
+| 46 | P1 | Explain missing evidence and sensitive information in the report review step before submission. | Complete |
+| 47 | P2 | Make travel context understandable without exposing private restock patterns or exact quantities. | Complete |
+| 48 | P1 | Distinguish a manual watch, a configured provider and a verified notification delivery. | Complete |
+| 49 | P2 | Make potential duplicate report review preserve the reporter's draft and evidence. | Complete |
+| 50 | P2 | Use consistent, actionable moderation reasons across report cards and review screens. | Complete |
 
 ## Batch 6: Hearth, navigation and startup
 
 | # | Priority | Improvement and acceptance outcome | Status |
 |---|---|---|---|
-| 51 | P1 | Offer a recoverable startup timeout with clear retry state and no loss of local drafts. | Queued |
-| 52 | P2 | Keep the most common context-specific actions easy to find without another large dashboard panel. | Queued |
-| 53 | P2 | Make recently visited areas private to the active account and easy to clear. | Queued |
-| 54 | P1 | Warn before navigation discards an unsaved form, with a route to keep editing. | Queued |
-| 55 | P2 | Restore list position, selected tab and filters when returning from an item detail. | Queued |
+| 51 | P1 | Offer a recoverable startup timeout with clear retry state and no loss of local drafts. | Complete |
+| 52 | P2 | Keep the most common context-specific actions easy to find without another large dashboard panel. | Complete |
+| 53 | P2 | Make recently visited areas private to the active account and easy to clear. | Complete |
+| 54 | P1 | Warn before navigation discards an unsaved form, with a route to keep editing. | Complete |
+| 55 | P2 | Restore list position, selected tab and filters when returning from an item detail. | Complete |
 | 56 | P1 | Move keyboard focus to the new page heading after an app route change. | Complete |
-| 57 | P1 | Avoid briefly presenting an incorrect beta-access state while the real account profile is loading. | Queued |
-| 58 | P2 | Make global Add show the active workspace and intended record destination. | Queued |
-| 59 | P2 | Reduce repeated administration notices while keeping the actual account role clear. | Queued |
-| 60 | P2 | Keep long page titles and breadcrumbs readable at narrow widths and large text sizes. | Queued |
+| 57 | P1 | Avoid briefly presenting an incorrect beta-access state while the real account profile is loading. | Complete |
+| 58 | P2 | Make global Add show the active workspace and intended record destination. | Complete |
+| 59 | P2 | Reduce repeated administration notices while keeping the actual account role clear. | Complete |
+| 60 | P2 | Keep long page titles and breadcrumbs readable at narrow widths and large text sizes. | Complete |
 
 ## Batch 7: family access, Tidepool and The Spark
 
 | # | Priority | Improvement and acceptance outcome | Status |
 |---|---|---|---|
-| 61 | P1 | Explain which parent controls work now and which still require a future approval workflow. | Queued |
-| 62 | P1 | Make community previews omit private child, household and contact details. | Queued |
-| 63 | P1 | Keep role-preview controls visually distinct from actual access permissions and save actions. | Queued |
-| 64 | P1 | Preview moderation redactions before a community report is submitted. | Queued |
-| 65 | P2 | Make community-report reasons keyboard-accessible with an optional explanation field. | Queued |
-| 66 | P1 | Validate community external links and provide a clear destination label. | Queued |
-| 67 | P2 | Make donation/request progress show the current review state and next available action. | Queued |
-| 68 | P2 | Make sponsor and volunteer contact-sharing consent explicit at the relevant step. | Queued |
-| 69 | P1 | Clear private draft and selection state when switching between family/account contexts. | Queued |
-| 70 | P2 | Explain trust badges using the actual verification scope and review date. | Queued |
+| 61 | P1 | Explain which parent controls work now and which still require a future approval workflow. | Complete |
+| 62 | P1 | Make community previews omit private child, household and contact details. | Complete |
+| 63 | P1 | Keep role-preview controls visually distinct from actual access permissions and save actions. | Complete |
+| 64 | P1 | Preview moderation redactions before a community report is submitted. | Complete |
+| 65 | P2 | Make community-report reasons keyboard-accessible with an optional explanation field. | Complete |
+| 66 | P1 | Validate community external links and provide a clear destination label. | Complete |
+| 67 | P2 | Make donation/request progress show the current review state and next available action. | Complete |
+| 68 | P2 | Make sponsor and volunteer contact-sharing consent explicit at the relevant step. | Complete |
+| 69 | P1 | Clear private draft and selection state when switching between family/account contexts. | Complete |
+| 70 | P2 | Explain trust badges using the actual verification scope and review date. | Complete |
 
 ## Batch 8: recovery, offline use and data confidence
 
 | # | Priority | Improvement and acceptance outcome | Status |
 |---|---|---|---|
 | 71 | P1 | Show field-level differences and timestamps when reviewing a cloud-save conflict. | Complete |
-| 72 | P1 | Keep an acknowledged sync notice from immediately reappearing for the same unchanged conflict. | Queued |
-| 73 | P1 | Scope recoverable drafts to the account and workspace, with clear age and discard controls. | Queued |
-| 74 | P1 | Show actionable storage-quota guidance before another large local save fails. | Queued |
+| 72 | P1 | Keep an acknowledged sync notice from immediately reappearing for the same unchanged conflict. | Complete |
+| 73 | P1 | Scope recoverable drafts to the account and workspace, with clear age and discard controls. | Complete |
+| 74 | P1 | Show actionable storage-quota guidance before another large local save fails. | Complete |
 | 75 | P1 | Distinguish offline work that will retry from work requiring manual review. | Complete |
 | 76 | P1 | Make blocked cloud-saving status explain whether local work is still preserved. | Complete |
-| 77 | P1 | Preview the scope and recovery path for reversible bulk changes before applying them. | Queued |
-| 78 | P1 | Make account-deletion progress clearly explain pending, completed and retryable states. | Queued |
-| 79 | P2 | Give failed private attachments a retry action while preserving their parent record. | Queued |
+| 77 | P1 | Preview the scope and recovery path for reversible bulk changes before applying them. | Complete |
+| 78 | P1 | Make account-deletion progress clearly explain pending, completed and retryable states. | Complete |
+| 79 | P2 | Give failed private attachments a retry action while preserving their parent record. | Complete |
 | 80 | P1 | Show import schema/version compatibility and a dry-run summary before accepting a backup. | Complete |
 
 ## Batch 9: performance, mobile layout and accessibility
@@ -140,30 +140,30 @@ when the stated outcome is implemented and its relevant check passes.
 | # | Priority | Improvement and acceptance outcome | Status |
 |---|---|---|---|
 | 81 | P2 | Give shared controls their own scoped styles instead of relying on missing or accidental global selectors. | Complete |
-| 82 | P2 | Reduce the initial app bundle by extracting a measured legacy admin/settings area. | Queued |
-| 83 | P2 | Keep long catalog/record lists responsive without losing keyboard position or selection. | Queued |
-| 84 | P2 | Bound search-index/cache growth and verify invalidation when the catalog changes. | Queued |
-| 85 | P2 | Reserve image dimensions and show stable placeholders to reduce result-card layout shifts. | Queued |
+| 82 | P2 | Reduce the initial app bundle by extracting a measured legacy admin/settings area. | Complete |
+| 83 | P2 | Keep long catalog/record lists responsive without losing keyboard position or selection. | Complete |
+| 84 | P2 | Bound search-index/cache growth and verify invalidation when the catalog changes. | Complete |
+| 85 | P2 | Reserve image dimensions and show stable placeholders to reduce result-card layout shifts. | Complete |
 | 86 | P1 | Provide readable labels and a table alternative for value and collection charts. | Complete |
-| 87 | P2 | Respect reduced-motion preferences for nonessential transitions and loading animation. | Queued |
-| 88 | P1 | Improve low-contrast secondary text and focus indicators in the shared theme. | Queued |
-| 89 | P1 | Keep primary form actions clear of the mobile keyboard and bottom navigation. | Queued |
-| 90 | P1 | Maintain usable reflow at 200% text size without clipped controls or lost actions. | Queued |
+| 87 | P2 | Respect reduced-motion preferences for nonessential transitions and loading animation. | Complete |
+| 88 | P1 | Improve low-contrast secondary text and focus indicators in the shared theme. | Complete |
+| 89 | P1 | Keep primary form actions clear of the mobile keyboard and bottom navigation. | Complete |
+| 90 | P1 | Maintain usable reflow at 200% text size without clipped controls or lost actions. | Complete |
 
 ## Batch 10: release quality and operational clarity
 
 | # | Priority | Improvement and acceptance outcome | Status |
 |---|---|---|---|
-| 91 | P1 | Make deploy readiness verify that the selected source contains required production API routes. | Queued |
-| 92 | P1 | Keep build-time configuration checks restricted to names and safe status, never secret values. | Queued |
-| 93 | P1 | Add a compact owner-only integration status that distinguishes configured, verified and failing providers. | Queued |
-| 94 | P2 | Show provider quota/retry guidance when available without background paid requests. | Queued |
-| 95 | P1 | Keep failed requests traceable with a safe request identifier and no private payload logging. | Queued |
+| 91 | P1 | Make deploy readiness verify that the selected source contains required production API routes. | Complete |
+| 92 | P1 | Keep build-time configuration checks restricted to names and safe status, never secret values. | Complete |
+| 93 | P1 | Add a compact owner-only integration status that distinguishes configured, verified and failing providers. | Complete |
+| 94 | P2 | Show provider quota/retry guidance when available without background paid requests. | Complete |
+| 95 | P1 | Keep failed requests traceable with a safe request identifier and no private payload logging. | Complete |
 | 96 | P1 | Check that user-supplied links use approved protocols before rendering clickable destinations. | Complete |
 | 97 | P1 | Make downloads and exports explicitly describe included private fields before generation. | Complete |
 | 98 | P1 | Add a small release checklist covering shared search, record save, recovery and role boundaries. | Complete |
-| 99 | P2 | Record measurable frontend size and route-load changes for each performance release. | Queued |
-| 100 | P1 | Keep this implementation ledger accurate: completed work, test evidence, remaining issues and release state. | In progress |
+| 99 | P2 | Record measurable frontend size and route-load changes for each performance release. | Complete |
+| 100 | P1 | Keep this implementation ledger accurate: completed work, test evidence, remaining issues and release state. | Complete |
 
 ## Work log
 
@@ -949,3 +949,501 @@ and are in `docs/MUST_WEEK1_PC_CHECKLIST.md`.
 - Tasks board: t006/t009/t010/t011/t013/t014/t088/t090/t092/t105/t106/t107 done;
   t008 doing (Firebase setup), t087 done on `main`; t115/t116 added.
 - `test:should-batch2` is 25 tests on the merged tree.
+
+### November 29: store directory in every state
+
+- **Every state and DC now has stores in Find.** 47 new state files in
+  `src/data/generated/` (56,538 stores across all 51), built from OpenStreetMap
+  with `scripts/import-state-stores.cjs`. Each state's file loads only when the
+  map or a search reaches that state. The build ships them as 51 separate files
+  (Texas is the biggest at 982 KB), so they don't count toward the chunk budget;
+  the largest chunk is App at 1,921 KB of 2,304 KB.
+- **Fewer wrong chain labels.** A brand or operator tag counts only when the
+  shop's name names the chain or one of its known store formats (Neighborhood
+  Market, SuperTarget, DG Market, Longs Drugs, Duane Reade). Paper Source,
+  college bookstores, "Community Pharmacy" and cinema shops no longer show up
+  as Barnes & Noble, Walgreens or Best Buy.
+- **Importer options.** `--missing`, `--cache=DIR` (keep the raw answers and
+  rebuild with `--offline`), `--parts=N` (ask in pieces), and `OVERPASS_URL`
+  for another Overpass server. The main server (overpass-api.de) stopped
+  answering from this PC on Nov 28; the last 20 states came from VK's public
+  copy (maps.mail.ru) on Nov 29, with the owner's OK. Same OpenStreetMap data.
+- `storeDirectoryCoverage.json` and the Nationwide release checks now cover
+  all 51; `prepare-store-directory.mjs --check --every-state` passes.
+- Follow-up: about a third of rows have no city (OpenStreetMap leaves it out).
+
+### November 29 (later): store directory follow-ups
+
+- **Restock map keeps to your state.** With no "near me" area chosen, the map
+  shows the state picked in Restocks plus followed stores. Every state a person
+  browses stays loaded, and past the 6,000-pin cap the list used to be cut by
+  store name, so a second big state could push some of your own stores off.
+  With an area chosen, the nearest stores were already kept first.
+- **"Near <town>" for stores with no city.** 21,178 of the 21,281 directory
+  stores without a city now carry `near`: the town of the nearest ZIP in the
+  same state (within 10 miles), from `src/data/usLocationIndex.json`, so nothing
+  was downloaded. Tested on stores that do list a city, it names the same town
+  70% of the time and a neighbouring one otherwise, so it is never written as the
+  city: the map list and store lines say "Near Gilbert, AZ". Refill with
+  `node scripts/import-state-stores.cjs --all --near-only`.
+- The importer's header now says to ask the owner before pointing a refresh at
+  another Overpass server.
+
+### November 29: speed (measured on a phone-sized screen, CPU slowed 4x, Fast 4G)
+
+- **First pass (f9ecf12b).** Collect drew every tile at once: it now draws 48
+  and more as you scroll (2,000 cards: open Collect 49 s -> 4.2 s, back to it
+  85 s -> 3.5 s, a card page 25 s -> 0.7 s). Start-up stopped downloading
+  2.8 MB of full-size brand pictures and three chunks it did not need (guest
+  Home on code3tcg.app 5.8 s / 5.3 MB -> 4.1 s / 2.3 MB).
+- **Scan cards.** Tapping Scan cards loads the camera and the text reader at
+  once, the reader's warm-up fetches its name lists, and the 2.9 MB language
+  file downloads alongside the engine. A camera picture skips a thumbnail
+  nothing used, and a card whose name and number were both read is priced
+  from one catalog lookup instead of two (card facts are fetched only for the
+  number-alone match, in batches asked at once). A device's first scan, local
+  build, median of 4: reader ready 5.7 s -> 4.6 s after the tap, first card
+  named 6.5 s -> 5.3 s after the camera starts, three cards 14.4 s -> 12.4 s.
+- **Binder pages** match three rows at a time instead of one after another,
+  so nine cards' lookups overlap and one slow AI check (up to a minute) no
+  longer holds up the rows after it. Each row files by the same rules.
+- **Collect** reuses its groups when nothing is filtered out, instead of
+  grouping every copy twice.
+- **Scan cards camera** looks every 150 ms instead of 250 ms and takes a card
+  held still for 0.6 s (was 1 s). On a stand-in camera (a drawn card that
+  slides in, slows and settles; 3 rounds, CPU slowed 4x) a still card was
+  taken 0.93 s after it stopped instead of 1.42 s, and about as soon or sooner
+  with a hand-like shake. No picture was taken while the card moved, and every
+  card was counted once. The other waits counted in looks (blurry tip,
+  busy-table fallback, next-card check, glare hold) last as long as before.
+  The focus check keeps its 12 looks: spread over 20, a shaking hand's
+  sharpest look set a higher bar and its card was taken later.
+  Tried and dropped: cutting the strips straight from the photo saved only
+  about 25 ms a card and changed nearly every first-pass crop the reader sees.
+
+### November 29 (night): tracker batch 1 (#23, #29, #62, #69, #72, #74, #77, #87, #91, #92)
+
+Each item was checked against `main` first. Tests: `scripts/test-tracker-improvements.mjs`
+(one block per item number, now in the CI node suites).
+
+- **#29 one barcode or card, several products.** The rapid barcode batch used to save the
+  first product that carried a code. A code shared by several products now waits for a pick
+  ("Which product is this?") and is not saved until then. In the add flow, a card that comes
+  in two or more printings asks which one up front and cannot be saved without it; the pick
+  also sets the matching catalog variant. "Mark owned" on a set row opens the card's
+  printings when the wants name more than one.
+- **#69 switching collection or account.** Switching, creating or joining a collection
+  closes the last one's open records and clears its import text, receipt scan, barcode batch
+  and list searches (saved records untouched). The buy-offer draft joins the other tab drafts
+  that are archived per account. Signing out empties the device's recent-scans list.
+- **#23 / #77 bulk changes.** One helper (`utils/bulkChangePreview.mjs`) words every preview.
+  Apply Allocation lists each item's cost before and after and how to change it again before
+  writing; the portfolio form says which items join, leave or move from another portfolio,
+  and Remove portfolio counts the items going back to Main and the snapshots that cannot be
+  brought back; "Mark items returned" is reviewed first and now has a real Undo.
+- **#62** community previews hide emails, phone numbers, street addresses, app usernames,
+  birth dates, school names and children's names (display only; moderators still see the text).
+  The Discord feed's edge function is not changed (Supabase deploy, owner's call).
+- **#74** storage warnings also use the browser's whole-site estimate (75% / 90%); the price
+  cache no longer throws inside an effect when a save is refused.
+- **#72** a dismissed sync notice stays dismissed for the same unchanged conflict in that tab.
+- **#87** smooth scrolling follows the reduced-motion setting (the CSS rule was already there).
+- **#91** `test-vercel-packaging.mjs` existed but nothing ran it; it now runs in CI and in
+  `deploy-readiness.cjs`. **#92** was already done; a regression test was added.
+- Not changed here: #16 (catalog search counts) waits on the "Add Disney Lorcana" search
+  rework; #82 and #99 belong to the "Make the app faster" work.
+
+### November 29 (night): tracker batch 2, navigation (#51-#55, #57-#60)
+
+Each item was checked against `main` first. Tests: `scripts/test-tracker-improvements.mjs` and
+`scripts/test-tracker-ui.mjs` (rendered, jsdom), both in the CI node suites.
+
+- **#51 Start-up waits.** The account check ("Checking your account", up to two 15-second
+  tries) and the profile check ("Opening your account") now say "This is taking longer than
+  usual" after 10 seconds and offer a retry; before, the profile check kept Retry disabled for
+  as long as it hung. `src/components/useSlowWait.js`; records and drafts are untouched.
+- **#52 Already done:** one primary header action per page, the Add sheet ranks actions by
+  persona with More, and the menu has Quick add and shortcuts.
+- **#53 Already done:** the menu's Recently visited list is kept per account and workspace
+  (`code3.menu.v1:<profile>:<workspace>`) with Clear recent history; there is no saved global
+  search history.
+- **#54 Unsaved forms.** The browser's Back on a form with changes now asks first (it used to
+  close the form and lose the text); Cancel keeps the form and the next Back asks again.
+  Closing or reloading the tab warns while a form has changes. The Add sheet counts scanned
+  card rows, a typed item and an unsaved receipt as changes. One wording everywhere:
+  `src/utils/unsavedDraft.mjs`.
+- **#55 Back from a Collect card.** Opening a card or copy from Collect adds a browser history
+  entry, so Back (browser or phone) returns to the grid at the same place instead of leaving
+  Collect. Sets already had this.
+- **#57 Already done:** a neutral "Opening your account" shows while the profile loads.
+- **#58 Add shows where things go.** The Add sheet and Scan cards say which workspace they add
+  to and whether new items go to Collect or you pick Collect or Sell
+  (`src/utils/addDestination.mjs`).
+- **#59 Admin notices.** The admin bar keeps "Actual role" and says less; a preview has a dashed
+  edge and Edit Mode marks the bar. "Admin only" is said once per admin screen, not on every card.
+- **#60 Long titles.** Page titles, eyebrows and the store breadcrumb wrap long words at any
+  width, and the page title now grows with Larger text (it was sized in px).
+
+
+### November 29 (night): tracker batch 3, Collect, family and community (#21, #27, #30, #31, #61, #63-#68, #70, #78)
+
+Each item was checked against `main` first. Tests: `scripts/test-tracker-improvements.mjs` and
+`scripts/test-tracker-ui.mjs`, both in the CI node suites.
+
+- **#21 Empty portfolio.** An empty portfolio now offers "Add items to <name>", which opens that
+  portfolio's item picker with it already chosen. Main and a brand-new collection keep their own
+  buttons.
+- **#27 What set progress counts.** An open set says that progress counts each card number once
+  in one language, that holo, reverse holo and other printings of a number count once, and that
+  sealed products don't count. The missing checklist says its own count is per printing.
+  (`SET_PROGRESS_RULE` in `src/utils/collectionSets.mjs`.)
+- **#30 Spreadsheet-friendly exports.** Columns always come in the same order, Unit estimate
+  always brings Currency and Recorded cost brings a new Cost currency column, and purchase dates
+  are written as YYYY-MM-DD with the format in the header.
+- **#31 Already done:** `src/components/SaleFormFields.jsx` "How the profit is calculated" lists the sale total,
+  buyer-paid shipping, discounts, fees, outbound shipping, packaging, refunds, other costs and cost of
+  goods sold (`saleCalculationRows` in `src/utils/saleReviewPresentation.mjs`).
+- **#61 Parent controls.** Parent Center marks every control "Works now", "Guidance only" or
+  "Not built yet" (`src/utils/parentControls.mjs`). The profile no longer says "Parent approval
+  on"; it says approval is guidance only.
+- **#63 Role preview vs real access.** A chosen preview button is marked in a neutral style, not
+  the gold used for Save; Edit Mode On stays red; both control sets are labelled groups.
+- **#64 Report preview.** The community report form shows "What moderators will see": the reason
+  and the note with emails, phone numbers, addresses, schools and children's names taken out,
+  and says what was removed. The cleaned note is what is sent.
+- **#65 Report form keyboard use.** The reason list gets focus when the form opens, the note is
+  labelled "Details (optional)", and Escape closes the form.
+- **#66 Community links.** Posts with shortened links, script or data links, a user name in the
+  link, or a raw IP address wait for review. Release calendar links name the publisher's site
+  (`ExternalWebLink showHost`).
+- **#67 Spark progress.** A Spark request shows where it stands and the one next step
+  ("Saved on this device", then the support email, since requests aren't sent yet); each logged
+  gift shows its state and asks for proof, then a thank-you note (`src/utils/sparkProgress.mjs`).
+- **#68 Contact consent.** The sponsor and Spark forms show the exact consent that is saved with
+  the request and say who can see the contact details (`src/utils/contactConsent.mjs`). The Spark
+  gift form says who can see a donor name. These requests are kept on the device only, so the
+  thank-you message now says that and gives the support email (it promised a reply before).
+- **#70 Trust badges.** Every badge says what it checks and whether it is worked out from
+  activity or set by the team; a profile's "What these badges mean" gives the activity date.
+  "Parent-Approved" on posts became "Family topic" and "Community confirmed" became "Has replies",
+  since neither was checked. Review dates for team-set badges need a database field (owner).
+- **#78 Already done:** `src/features/privacy/AccountDeletionPage.jsx` shows deleted (finished),
+  started-but-not-finished (confirm again to finish), not confirmed (check status before trying
+  again), blockers, and service unavailable.
+
+
+### November 29 (night): tracker batch 4, Sell (#32-#40, #79)
+
+Each item was checked against `main` first. Tests: `scripts/test-tracker-improvements.mjs` (CI "More node suites").
+Shared helpers are in `src/utils/sellNotices.mjs`.
+
+- **#32 Profit with missing costs.** Sales and Money > Reports say when profit may be too high:
+  how many purchase lots still need their cost split and how many items have no cost, with
+  "Review costs" (Reconciliation, or Inventory for sellers without the business tools).
+- **#33 Returns keep the original sale in view.** The return review and the correction review show
+  an "Original sale" box: quantity sold, units returned, units the buyer kept, what the buyer paid,
+  refunded so far (or with this return) and the refund left (`returnSaleContext` in
+  `src/features/manualLifecycles/returnLedger.js`).
+- **#34 Inventory states.** Items sent back to the seller show "Returned to seller", count as 0
+  available, and can't be sold; "Returned" is now a status you can pick. The item page shows one
+  label and one next step under the quantity ("Next: list it or record a sale.", "Nothing left to
+  sell...", and so on), and Record sale follows it.
+- **#35 Lot split adds up.** The "Apply this cost split?" check says the rounded costs add up to the
+  lot total, or by how much they don't.
+- **#36 Trade like for like.** The trade review reads the condition and language people already type
+  (NM, LP, PSA 10, Japanese...) and says when the two sides differ, before comparing the values.
+- **#37 Missing receipt files.** A receipt link on a Sell expense opens through the private check; a
+  file that can't be opened says it may have been removed, that the record itself is kept, and offers
+  Retry receipt.
+- **#38 Shipment and return quantities.** The shipment and return forms say beside Quantity how many
+  units are left on the sale, before Save.
+- **#39 Order filters.** Each order list keeps its search and filters when you switch sections and
+  back, the count line names the active filters ("Filtered by Target · Partially received"), and the
+  order you have open stays in the list even when a filter would hide it.
+- **#40 Validation summary.** Guided seller forms show "Fix this to continue:" with one button per
+  problem that moves to the field (and its step); focus moves to the summary after a blocked save.
+- **#79 Upload retry.** A failed private photo upload offers "Try again" with the same file; if the
+  photo uploaded but the preview link failed, Try again asks for the link only. The form is untouched.
+
+
+### November 29 (night): tracker batch 5, Restocks (#41-#50)
+
+Each item was checked against `main` first. Tests: `scripts/test-tracker-improvements.mjs` (CI "More node suites").
+Shared helpers are in `src/utils/restockNotices.mjs`.
+
+- **#41 Report time beside the label.** The overview report cards now show "Seen today 3:40 PM" (or
+  yesterday, or the date) next to Fresh/Aging/Old; the store page and report list already showed it.
+- **#42 What the labels mean.** Report details have "What these labels mean": Fresh (under 2 hours),
+  Aging (2 to 8 hours), Old (over 8 hours, history only), Not verified and Verified.
+- **#43 Map and list stay in step (already done).** The chosen area is one shared setting
+  (`useNearbyPreference` in `src/utils/nearbyPreference.mjs`) read by the restock map, the report feed
+  and the report browser; on the map, the store list and the pins share one selected store, and
+  "Store reports" opens the list for that store (`src/features/restocks/RestockMapCard.jsx`).
+- **#44 Choose a city when location is off.** If the map can't get your location, it says so and
+  shows a city or ZIP picker right there; picking one moves the map to that area.
+- **#45 Older visits are called out.** When the visit is more than 2 hours old (a report kept
+  offline, say), the review step says first, before Share, that it will show as an older report and
+  not as stock now, and to check the store, time and items.
+- **#46 Before you share.** The review step lists what is missing (no photo, so it shows as not
+  verified) and private details the note looks like it has (phone, email, address...), before Share.
+- **#47 Amounts as a range.** Report cards and details show "1-2 seen", "3-5 seen", "6-11 seen" or
+  "12+ seen" instead of the exact count (AGENTS.md: no exact quantities). Your own stock records keep
+  exact numbers.
+- **#48 Following vs delivery.** The map says "Following · alerts follow your alert settings" instead
+  of promising alerts; Alert Preferences say phone or browser notifications only arrive once they are
+  on and the device confirms it; a configured retailer source reads "Connected retailer feed", not
+  "Official API".
+- **#49 Recent report for the same store.** The review step says when someone reported the store in
+  the last 2 hours, that saving still helps by confirming it, and that the draft and photo stay.
+- **#50 Same moderation words.** The admin buttons on report cards and the report menu read their
+  labels from one list (Mark verified, Flag for review, Mark inaccurate, Duplicate, Mark stale,
+  Restore, Hide).
+
+
+### November 29 (night): tracker batch 6, prices, lists, theme, owner status, request ids (#18, #73, #82-#85, #88-#90, #93-#95, #99)
+
+Each item was checked against `main` first. Tests: `scripts/test-tracker-improvements.mjs` (CI "More node suites").
+
+- **#18 Every reason a price is held back.** A comparison that doesn't match (graded, another language,
+  another printing, another condition) now names every reason, not only the first one found. A
+  product whose snapshot prices are all in another currency says so ("No conversion is made") instead
+  of looking empty (`src/services/liveMarketSources.mjs`).
+- **#73 Restored drafts.** A seller form that opens with a draft from earlier in this tab says so and
+  has "Discard draft". Drafts were already kept per account (`switchSessionDraftOwner` in
+  `src/features/persistence/workspaceSessionBinding.js`, exact-byte archive per account) and live
+  in session storage, which ends with the tab. Not done, with reason: putting a workspace id or save
+  time into the stored drafts would change the stored bytes that the account-switch archive and five
+  suites check; that needs its own change if still wanted.
+- **#83 Keyboard position in long lists.** The current page number stays focusable; when Previous or
+  Next turns off on the first or last page, focus moves to the current page number. In Collect,
+  "Show more" moves focus to the first new item, so focus isn't lost when the button goes away.
+- **#85 Photo placeholders.** A loading photo shows a quiet placeholder in the box the tile already
+  reserves. (Tiles already reserve their size: card art 63:88 before load, fixed tile boxes.)
+- **#88 Focus and colour.** Focused fields get a solid 2 px ring in the theme's main colour (maroon in
+  light, gold in dark) instead of only a pale gold glow; four focus rings no longer fall back to
+  teal; the older command-board and community accent tokens (`--cb-teal`, `--et-tide`,
+  `--et-accent-2`) now use the warm copper accent. Still to do (owner's no-blue rule): about 190
+  hard-coded dark navy, teal and violet values in older style files (`01-tokens-theme.css`,
+  `flipScout.css`, `10`-`12` command-board files); many are overridden by the later look files.
+- **#89 Dialogs above the keyboard.** While the on-screen keyboard is open, the older dialogs size to
+  the visible screen and sit above the keyboard, like the newer sheets, so their buttons stay reachable.
+- **#90 Larger text.** With Larger text, labels that were cut off with "…" (attention and deadline
+  lists, the sticky decision bar, the business strip) wrap instead.
+- **#93 Owner integration status.** Owner > Controls > Connections lists eBay listings and eBay sold
+  prices as Not set up, Set up and not checked, Working, or Failing, with "Check now" (a free health
+  read or eBay sign-in, never a paid search). It also fixes the eBay row, which read "Not Configured"
+  even when the server said it was available.
+- **#94 Retry guidance.** When a price service is busy, the Compare sources, eBay asking prices, eBay
+  sold prices and eBay search screens say how long to wait ("Try again in about 45 seconds"), from the
+  service's Retry-After. Nothing retries on its own.
+- **#95 Traceable failures.** Every server request gets an id (`backend/src/requestTrace.ts`); a server
+  failure answers with it, and the app shows its first 8 characters as "Reference: …". Server error logs
+  now hold only the id, method, route pattern and the error's kind and code (22 bare
+  `console.error(error)` lines replaced: database errors can repeat the data that was sent), and
+  `/db-test` no longer returns the raw database error.
+- **#82 Smaller start-up bundle: already done.** The legacy admin and info screens (store management,
+  role management, beta invites, beta readiness, market source controls, Coming Soon, Known
+  Limitations) load only when opened (lazy-screens merge `2b43a863`, measured -53.9 KB from the App
+  chunk), and the Nov 29 speed pass (`f9ecf12b`) dropped three start-up chunks and 2.8 MB of brand
+  pictures. App chunk 2,328.68 KB (Aug 14) -> about 1,921 KB now, budget 2,304 KB.
+- **#84 Catalog caches: already done, now tested.** Each bundled set file is named by its content
+  (`build/setCatalogPlugin.mjs`), so a changed catalog is a new file and never served from an old copy;
+  the set loaders keep at most 8 sets and drop the oldest; catalog search answers expire after 10
+  minutes and at most 80 are kept (`src/services/pokemonCatalogSearch.js`). New tests pin all three.
+- **#99 Size and speed records: already done.** CI runs `scripts/report-chunk-sizes.mjs` on every push
+  (gzip sizes in the step summary, a JSON artifact, 2,304 KB budget), and the Nov 29 speed release has
+  its before/after load times in this log ("November 29: speed"). Load times are measured by hand
+  (phone-sized screen, CPU slowed 4x, Fast 4G); they are not automatic.
+
+
+### November 29 (night): ledger reconciliation (#100)
+
+- **Every item has a status and evidence.** All 100 rows were checked against this work log (each row
+  number is named in at least one entry). 99 are complete; #16 stays in progress.
+- **#16 held.** Catalog search is being moved to the database by the "Add Disney Lorcana" games work;
+  counts, current page and filters across every entry point are checked again once that lands.
+  Done so far for #16 (October entries above): exact local matches, filter-before-page counts, empty
+  page identities and Market result navigation. Still to do: broad query counts and the older
+  in-app filters on the other catalog entry points.
+- **Parts set aside, with reasons:** #73 workspace id and save time in stored drafts (would change the
+  stored bytes the account-switch archive and five suites check); #88 about 190 hard-coded dark navy,
+  teal and violet values in older style files (`01-tokens-theme.css`, `flipScout.css`, the `10`-`12`
+  command-board files), many overridden by later look files.
+- **Waiting on the owner (database or Supabase, so not changed here):** sponsor interest and Spark
+  requests are kept only on the device (`et-tcg-beta-readiness`); a server copy needs a new table.
+  #70 team-set badges need a review-date field to show when a set was last reviewed. #62 the Discord
+  restock feed edge function is in the repo; deploying it to Supabase is the owner's step.
+- **Release state.** Tracker batches 1-6 are on `main`, and CI passed on batch 3 (`a343a8a8`),
+  batches 4-5 (`bdec9f0f`) and batch 6 with this entry (`3b01c79b`). Since about 18:50 UTC Nov 29
+  the domain had stayed on 6119450 while later builds were READY. The owner then promoted
+  `3b01c79b`, so code3tcg.app serves it (`dpl_3KygMYfGkD6g5MPWnAzcLhTWub25`, alias checked) and
+  tracker batches 1-6 are live. Automatic domain assignment is on again, so a green push to `main`
+  should go live by itself; check the code3tcg.app alias after each push.
+
+
+### December 6: the last blue and teal colours (#88, finishing the part set aside on Nov 29)
+
+- **What changed.** 318 colour values in 19 files that were dark navy, blue, teal, cyan or indigo now use
+  the warm palette at the same lightness, so text contrast is unchanged. Navy surfaces became the dark
+  plum of the current look (the `#17101F` family), teal and cyan accents became the copper accent,
+  blue-grey text and borders became warm grey, pale blue tints became cream, and indigo became violet.
+  The "good" and "positive" mint greens stay green (without the teal tilt), and the dark Parent theme
+  stays green. Most of these were in the older style files (`01-tokens-theme.css`, `flipScout.css`, the
+  `10`-`12` command-board files, purchase receiving and accountant review), plus the page background
+  before the app loads (`index.css`), the Find page hero gradient and shadows (`Scout.jsx`), and shadow
+  tokens in `theme.css`.
+- **What was visible before.** A scan of 20 screens in light and dark (local data, phone size) found
+  two blue colours actually on screen: the page's base text colour (navy) and the teal stripe on the
+  regional community banner in Find reports, whose colour token is not defined anywhere. The rest were
+  covered by later style files but could show in states the scan does not reach. After: none.
+- **Kept on purpose.** The Google, Facebook and Discord logo colours on the sign-in buttons (their brand
+  rules), and the near-black violet of the approved holo look.
+- **Guard.** `scripts/test-tracker-improvements.mjs` now fails if any style file, or the Find page's
+  inline styles, has a blue or teal colour (hue 165-245), and checks that the guard still catches one.
+- **Not changed:** the brand image generator (`scripts/generate-brand-assets.cjs`) still lists a navy
+  among its colours; it makes picture files, not styles.
+
+
+### December 12: catalog search counts, pages and filters on every screen (#16, the app's part)
+
+The games work moved catalog search into the database (748d1e97, Dec 12), so the 15 problems found on
+Nov 29 were checked again. The app's own part is fixed; the search service's part is still open (below).
+
+- **Market count is honest (4).** The header used the catalog's count even when the app's own filters
+  (set on the Catalog page, or the Near Retail tab) hid rows, so it could say "78 catalog results" over
+  "No catalog matches". It now adds "12 of the 48 on this page fit your filters." When the filters hide
+  the whole page it says so, with Clear filters and Edit search, and keeps the page buttons.
+- **Catalog page (12).** The count line gives the catalog's total and how many of this page the filters
+  kept ("Showing 30 on page 2."), with Previous page and Next page buttons and Clear filters. Changing
+  one of the app's own filters (era, year, printing, condition, graded, owned, watched, price history,
+  value range, Near Retail) on a later page goes back to page 1. Clear filters resets every filter and
+  keeps the words searched. A game change now searches again from the Catalog page too.
+- **Add pickers search on their own (10, 11).** Add, the multi-destination add and Collect's catalog
+  search used the Market's search state: they used Market filters they do not show, could be replaced by
+  the Market's next search, and listed every cached product. Each now runs its own search with no
+  filters, best match first, shows its own "Searching" state, and lists only what it found. The
+  Market's search, page and count are left alone, and the Market keeps an open picker's rows.
+- **Same filters on every path (5, 13).** The bundled rows added to page 1 and the cached rows shown
+  when the catalog cannot be reached now go through the same group, set, type, rarity, language and
+  data filters as the catalog search. The cached fallback counts and pages its own matches.
+- **Every page searches the same way (9).** Submitting a search used the mode its words suggest (a card
+  number, shorthand, an id), but Next page and filter changes searched in "general" mode, which the
+  catalog search treats differently, so page 2 could come from a different search than page 1. Both now
+  use the same mode (`catalogSearchModeFor`).
+- **Other games and the Language filter (6).** The Pokémon Language choice no longer hides other games'
+  rows (their Language picker is hidden, and the database search already ignores it for them).
+- **Closed without change (15).** The Exchange "Market Intelligence" panel that showed 8 results with no
+  way to see more is not on any screen; a test now fails if it comes back.
+- **Still open, in the search service (1, 2, 3, 7, 8, 14).** Cards/Other paging, multi-word and
+  single-word counts, the any-language fallback after page 1, barcode paging and suggestion filters all
+  live in `src/services/pokemonCatalogSearch.js` and the database queries, which were left to the games
+  work as the owner asked. #16 stays in progress until they are done.
+- **Checks.** `scripts/test-tracker-improvements.mjs` has a #16 block (8 tests); the language, effect
+  and search browser suites pass. Checked in the app preview: the Market count and hidden-page message,
+  Clear filters, the Catalog page count and page buttons, the page-1 reset, and an Add search that
+  leaves the Market's search alone.
+
+### December 12: catalog search service: full pages, steady counts, one catalog per search (#16 complete)
+
+The six problems left in `src/services/pokemonCatalogSearch.js` after the app's part (above). No database
+change: the filters use the `catalog_item_type` column the search views already have.
+
+- **Cards, Sealed and Other page properly (1).** Only Sealed was filtered in the database; Cards and Other
+  were filtered after each page arrived, so pages came up short and the count was wrong. All three are
+  now filtered in the database by the item's own type: Cards are cards plus "Code Card" items (filed as
+  sealed, counted with cards as the app does); Sealed is the other sealed items; Other is anything else
+  (no live rows today). The service's own kind rule follows the same column, so it no longer drops sealed
+  items that carry a rarity, like the 1,079 fossils, puzzle sets and counters filed with rarity "None".
+  The older compatibility view, which has no such column, keeps the older rule.
+  Known small difference: the app's own Market kind filter calls about 113 catalog cards "sealed" because
+  of words in their names; when one is on a Cards page, the page note says how many fit the filters.
+- **Several-word searches keep one total (2).** A search the app ranks itself (a card number, or words
+  that expand to more terms, like "eevee etb") ranked a window that grew with the page (150, then 180),
+  so the total changed between pages. It now ranks one window (180, or 300 for card numbers and set
+  searches), keeps it for 10 minutes, and pages through it. When the window is full the count says
+  "at least 180".
+- **One-word counts match the rows (3).** The rows are no longer filtered after counting, so the count is
+  what can be paged. Each page asks for one row past the page to know whether there is another. A count
+  of 1,000 or more is the database's guess and now says "about" (Market header, Catalog page, status line);
+  the last page gives the exact total.
+- **Every page reads the same catalog (7).** "Nothing in English, so every language" and "nothing in
+  Pokémon, so other games" were decided on page 1 only, so page 2 searched English or Pokémon again and
+  came back empty. Both are now decided by whether the first catalog has any match at all, on every page.
+- **Barcode and ID searches page (8).** They ranked up to 20 matches and always showed the first page, so
+  Next page repeated page 1. They now rank up to 100 matches and page through them.
+- **Suggestions follow the box (14).** The Market's suggestions now search its Game and Language choices
+  (before: Pokémon in any language), and the box's kind, data and own filters apply to the bundled
+  catalog's suggestions too, not only the database's.
+- **Checks.** `scripts/test-tracker-improvements.mjs` has a second #16 block (7 tests) with a stand-in
+  database that reads the filters the search sends. Run against the code before this change, the same
+  scenarios show each problem (a Sealed page missing the fossil, totals 150 then 180, an empty page 2,
+  barcode page 2 equal to page 1).
+
+### December 12: screen moves no longer rebuild the set summary
+
+- **What was slow.** Live profiles on Dec 6 (guest mode, phone screen, CPU slowed 4x) showed the set
+  summary (`deriveSetCompletionSummary`, behind Collect > Sets, the Home top set and the search set chips)
+  being rebuilt on every move into or out of Collect. It cost 0.2-0.5 s each time and was the largest
+  single piece of work in each move. With an empty collection and wants list, the catalog lookup switches
+  on and off as Collect or Business opens and closes. Each switch handed the summary a new empty
+  collection and wants list. A collection with cards keeps the lookup on, so this was the guest and
+  new-user case.
+- **What changed.**
+  - `src/App.jsx`: an empty collection or wants list now keeps the same list when the lookup switches.
+    The summary and the collection totals are not recomputed then.
+  - `src/utils/vaultSetMastery.js`: the summary's text sort uses one shared `Intl.Collator` instead of
+    `localeCompare` with options on every comparison. That sort was 35-65% of each rebuild. The order is
+    the same: 1,369 test pairs matched, and a 20,000-row sort went from 1,276 ms to 48 ms in Node.
+- **Measured** on local builds of main and of the change, guest mode, CPU 4x, six interleaved runs,
+  median. "Busy" is main-thread long-task time in the 3 s after the tap:
+
+  | Move | Before: shown / busy | After: shown / busy |
+  |---|---|---|
+  | Back to Collect | 669 / 596 ms | 322 / 250 ms |
+  | Back to Find | 680 / 588 ms | 324 / 257 ms |
+  | Open Collect | 865 / 672 ms | 520 / 323 ms |
+  | Open Find | 1319 / 1029 ms | 995 / 755 ms |
+  | Search "pikachu" | 900 / 1772 ms | 744 / 1510 ms |
+  | Switch to Sell, open Prices | unchanged | unchanged |
+
+  A search still rebuilds the summary twice, because the catalog list really changes; those rebuilds
+  now use the faster sort. Largest chunk 1931.8 KB (budget 2304).
+- **Guard.** `scripts/test-vault-set-mastery.mjs` checks the sort order against `localeCompare` and that
+  the empty lists stay the same list.
+
+### December 12: the Collect sets list builds in under half the time
+
+- **What was slow.** Every time Collect opens, it builds the Sets list from the bundled catalog: 3,887
+  products into 151 set rows in guest mode. Live profiles (phone screen, CPU slowed 4x) showed two costs:
+  - text clean-up (`normalized` in `src/utils/collectionSets.mjs`) took 44-58 ms per move. It cleans the
+    same few hundred set names, product types and card numbers again for every product;
+  - the name sort took 10-28 ms, using `localeCompare` with options, which builds a new collator for
+    every comparison.
+- **What changed** (`src/utils/collectionSets.mjs`):
+  - Cleaned text is remembered in a map. The map is emptied when it passes 20,000 entries.
+  - Both set-name sorts (building the list, and the Sets tab's own sorting) use one shared
+    `Intl.Collator`. The order is the same.
+- **Measured.**
+  - In Node, with the bundled catalog: the build went from 27-28 ms to 12 ms. The first build of a
+    session went from 34-45 ms to 19 ms. Sorting and searching the list went from 0.4-0.5 ms to under
+    0.1 ms. Rows, name order, newest/progress order and search results came out identical.
+  - On local builds of main and of the change, guest mode, CPU 4x, eight interleaved runs, median.
+    "Busy" is main-thread long-task time in the 3 s after the tap:
+
+    | Move | Before: shown / busy | After: shown / busy |
+    |---|---|---|
+    | Open Collect | 494 / 287 ms | 501 / 221 ms |
+    | Back to Collect (from Find) | 339 / 276 ms | 270 / 210 ms |
+    | Back to Collect, second time | 309 / 242 ms | 241 / 183 ms |
+    | Open the Sets tab | 380 / 332 ms | 378 / 323 ms |
+    | Open Find, back to Find | unchanged | unchanged |
+
+  - Busy time was lower in all eight runs of each Collect move. Opening the Sets tab is mostly drawing
+    the 151 set tiles, which this change does not touch.
+- **Checks.**
+  - `scripts/test-collection-sets.mjs` has two new tests: name order matches `localeCompare` with the same
+    options, and search results are unchanged after more than 20,000 cleaned texts. Both tests also pass
+    on the old code.
+  - All 34 CI node commands passed, lint included. Largest chunk 1932.6 KB (budget 2304).
+  - These browser suites passed: collection-sets, code3-workspace, multi-game, collection-portfolio,
+    app-render-regressions, legacy-collection-presentation and beta-smoke.

@@ -110,8 +110,6 @@ html:root body .app.app-command-shell[data-theme] :is(.ops-eyebrow, .persona-che
 }
 html:root body .app.app-command-shell[data-theme] .ops-mobile-nav button span { font-size: 12px !important; letter-spacing: .04em !important; }
 @media (max-width: 340px) { html:root body .app.app-command-shell[data-theme] .ops-mobile-nav button span { letter-spacing: 0 !important; } }
-html:root body .app.app-command-shell[data-theme] .home-glance__stats strong { font: 600 30px/1 var(--c3-font-heading); letter-spacing: 0; font-variant-numeric: tabular-nums; }
-html:root body .app.app-command-shell[data-theme="dark"] .home-glance__stats strong { color: #F3D987 !important; text-shadow: 0 0 14px rgb(243 217 135 / 35%); }
 
 /* ---------- Panels: dark glass with a lit edge ---------- */
 html:root body .app.app-command-shell[data-theme] :is(
@@ -126,15 +124,6 @@ html:root body .app.app-signed-out[data-theme] :is(.panel, .auth-panel, .signed-
   background: var(--holo-panel), var(--c3-surface) !important;
   box-shadow: var(--binder-card-shadow) !important;
   backdrop-filter: blur(10px);
-}
-html:root body .app.app-command-shell[data-theme] .home-glance :is(.home-glance__search, .home-glance__stat) {
-  border-radius: 12px !important;
-  border-color: var(--holo-edge) !important;
-  background: var(--holo-panel), var(--c3-surface) !important;
-}
-html:root body .app.app-command-shell[data-theme] .home-glance .home-glance__stat { position: relative; overflow: hidden; }
-html:root body .app.app-command-shell[data-theme] .home-glance .home-glance__stat::before {
-  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: linear-gradient(180deg, #FF4FA3, #F3D987);
 }
 html:root body .app.app-command-shell[data-theme] .persona-checklist__steps button {
   border-radius: 12px !important;
@@ -271,9 +260,6 @@ html:root:has(.app:is(.app-command-shell, .app-signed-out)[data-theme="dark"]),
 html:root body:has(.app:is(.app-command-shell, .app-signed-out)[data-theme="dark"]) { --app-background: #0E0C10; background: #0E0C10; }
 
 html:root body .app.app-command-shell[data-theme] .ops-page-header h1::after { height: 2px; box-shadow: none; }
-html:root body .app.app-command-shell[data-theme="dark"] .home-glance__stats strong { color: var(--text-primary) !important; text-shadow: none; }
-html:root body .app.app-command-shell[data-theme] .home-glance .home-glance__stat::before { width: 2px; background: #C9A85A; }
-html:root body .app.app-command-shell[data-theme="light"] .home-glance .home-glance__stat::before { background: #7A0F1E; }
 
 /* Featured card: flat dark panel, fine gold top line, clipped corner; no scan lines or colour wash. */
 html:root body .app.app-command-shell[data-theme] .home-layout.home-layout--lounge .home-restock-hero {

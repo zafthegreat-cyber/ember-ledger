@@ -27,8 +27,11 @@ import { createPrivateFilesRouter } from "./routes/privateFiles.routes";
 import { createOwnerSessionsRouter } from "./routes/ownerSessions.routes";
 import { createAccountDeletionRouter } from "./routes/accountDeletion.routes";
 import { createConfiguredBillingRouter } from "./billing/runtime";
+import { assignRequestId, logRequestError } from "./requestTrace";
 
 const app = express();
+// #95 (Nov 29 2026): every request gets an id; server failures answer with it.
+app.use(assignRequestId);
 const PORT = process.env.PORT || 4000;
 
 const protectedCors = createProtectedCors();
@@ -680,11 +683,10 @@ app.get("/db-test", async (_req: Request, res: Response) => {
     const dbTime = await testDbConnection();
     res.json({ ok: true, dbTime });
   } catch (error) {
-    console.error(error);
+    logRequestError(_req, error);
     res.status(500).json({
       ok: false,
       error: "Database connection failed",
-      details: error instanceof Error ? error.message : String(error),
     });
   }
 });
@@ -733,7 +735,7 @@ app.get("/pokemon-products", async (req: Request, res: Response) => {
 
     res.json(result.rows.map(mapPokemonProductRow));
   } catch (error) {
-    console.error(error);
+    logRequestError(req, error);
     res.status(500).json({ error: "Failed to fetch Pokemon products" });
   }
 });
@@ -761,7 +763,7 @@ app.get("/pokemon-products/search", async (req: Request, res: Response) => {
 
     res.json(result.rows.map(mapPokemonProductRow));
   } catch (error) {
-    console.error(error);
+    logRequestError(req, error);
     res.status(500).json({ error: "Failed to search Pokemon products" });
   }
 });
@@ -781,7 +783,7 @@ app.get("/pokemon-products/:id", async (req: Request, res: Response) => {
     if (result.rows.length === 0) return res.status(404).json({ error: "Product not found" });
     res.json(mapPokemonProductRow(result.rows[0]));
   } catch (error) {
-    console.error(error);
+    logRequestError(req, error);
     res.status(500).json({ error: "Failed to fetch Pokemon product" });
   }
 });
@@ -814,7 +816,7 @@ app.post("/user-inventory", async (req: Request, res: Response) => {
 
     res.status(201).json(result.rows[0]);
   } catch (error) {
-    console.error(error);
+    logRequestError(req, error);
     res.status(500).json({ error: "Failed to add inventory item from catalog" });
   }
 });
@@ -878,7 +880,7 @@ app.get("/stores", async (req: Request, res: Response) => {
 
     res.json(storesWithPredictions);
   } catch (error) {
-    console.error(error);
+    logRequestError(req, error);
     res.status(500).json({ error: "Failed to fetch stores" });
   }
 });
@@ -960,7 +962,7 @@ app.post("/stores", async (req: Request, res: Response) => {
 
     res.status(201).json(mapStoreRow(result.rows[0]));
   } catch (error) {
-    console.error(error);
+    logRequestError(req, error);
     res.status(500).json({ error: "Failed to create store" });
   }
 });
@@ -1000,7 +1002,7 @@ app.get("/stores/:id", async (req: Request, res: Response) => {
       ...prediction,
     });
   } catch (error) {
-    console.error(error);
+    logRequestError(req, error);
     res.status(500).json({ error: "Failed to fetch store" });
   }
 });
@@ -1077,7 +1079,7 @@ app.patch("/stores/:id", async (req: Request, res: Response) => {
 
     res.json(mapStoreRow(result.rows[0]));
   } catch (error) {
-    console.error(error);
+    logRequestError(req, error);
     res.status(500).json({ error: "Failed to update store" });
   }
 });
@@ -1099,7 +1101,7 @@ app.delete("/stores/:id", async (req: Request, res: Response) => {
 
     res.json(mapStoreRow(result.rows[0]));
   } catch (error) {
-    console.error(error);
+    logRequestError(req, error);
     res.status(500).json({ error: "Failed to delete store" });
   }
 });
@@ -1119,7 +1121,7 @@ app.get("/stores/:id/items", async (req: Request, res: Response) => {
 
     res.json(result.rows.map(mapTrackedItemRow));
   } catch (error) {
-    console.error(error);
+    logRequestError(req, error);
     res.status(500).json({ error: "Failed to fetch tracked items" });
   }
 });
@@ -1178,7 +1180,7 @@ app.post("/stores/:id/items", async (req: Request, res: Response) => {
 
     res.status(201).json(mapTrackedItemRow(result.rows[0]));
   } catch (error) {
-    console.error(error);
+    logRequestError(req, error);
     res.status(500).json({ error: "Failed to create tracked item" });
   }
 });
@@ -1237,7 +1239,7 @@ app.patch("/stores/:id/items/:itemId", async (req: Request, res: Response) => {
 
     res.json(mapTrackedItemRow(result.rows[0]));
   } catch (error) {
-    console.error(error);
+    logRequestError(req, error);
     res.status(500).json({ error: "Failed to update tracked item" });
   }
 });
@@ -1268,7 +1270,7 @@ app.delete("/stores/:id/items/:itemId", async (req: Request, res: Response) => {
 
     res.json(mapTrackedItemRow(result.rows[0]));
   } catch (error) {
-    console.error(error);
+    logRequestError(req, error);
     res.status(500).json({ error: "Failed to delete tracked item" });
   }
 });
@@ -1288,7 +1290,7 @@ app.get("/stores/:id/reports", async (req: Request, res: Response) => {
 
     res.json(result.rows);
   } catch (error) {
-    console.error(error);
+    logRequestError(req, error);
     res.status(500).json({ error: "Failed to fetch reports" });
   }
 });
@@ -1352,7 +1354,7 @@ app.post("/stores/:id/reports", async (req: Request, res: Response) => {
 
     res.status(201).json(result.rows[0]);
   } catch (error) {
-    console.error(error);
+    logRequestError(req, error);
     res.status(500).json({ error: "Failed to create report" });
   }
 });
@@ -1409,7 +1411,7 @@ app.patch("/stores/:id/reports/:reportId", async (req: Request, res: Response) =
 
     res.json(result.rows[0]);
   } catch (error) {
-    console.error(error);
+    logRequestError(req, error);
     res.status(500).json({ error: "Failed to update report" });
   }
 });
@@ -1440,7 +1442,7 @@ app.delete("/stores/:id/reports/:reportId", async (req: Request, res: Response) 
 
     res.json(result.rows[0]);
   } catch (error) {
-    console.error(error);
+    logRequestError(req, error);
     res.status(500).json({ error: "Failed to delete report" });
   }
 });
@@ -1505,7 +1507,7 @@ app.get("/predictions/week", async (_req: Request, res: Response) => {
 
     res.json(projected);
   } catch (error) {
-    console.error(error);
+    logRequestError(_req, error);
     res.status(500).json({ error: "Failed to fetch predictions" });
   }
 });
@@ -1528,7 +1530,7 @@ app.post("/sync/run", async (_req: Request, res: Response) => {
     sendNotification("in_app", "Sync completed", "Store sync finished successfully.");
     res.json({ ok: true, syncedAt: syncTime });
   } catch (error) {
-    console.error(error);
+    logRequestError(_req, error);
     res.status(500).json({ error: "Failed to run sync" });
   }
 });
@@ -1630,7 +1632,7 @@ app.post("/seed-757", async (_req: Request, res: Response) => {
       skipped,
     });
   } catch (error) {
-    console.error(error);
+    logRequestError(_req, error);
     res.status(500).json({ error: "Failed to seed 757 stores" });
   }
 });
@@ -1707,7 +1709,7 @@ app.post("/seed", async (_req: Request, res: Response) => {
 
     res.json(mapStoreRow(result.rows[0]));
   } catch (error) {
-    console.error(error);
+    logRequestError(_req, error);
     res.status(500).json({ error: "Failed to seed store" });
   }
 });

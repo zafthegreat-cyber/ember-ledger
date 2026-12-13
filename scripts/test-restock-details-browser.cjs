@@ -108,7 +108,8 @@ async function focusTrap(page, dialog, result) {
         await page.getByRole("button", { name: "Open global Add menu", exact: true }).filter({ visible: true }).first().click();
         await expect.poll(async () => {
           const data = await snapshot(page);
-          return Boolean(data.catalog.find(row => row.id === "retained-reference" && row.marketValue === 37.25) && data.catalog.find(row => row.id === "sealed-pokemon-booster-box-assorted"));
+          // Built-in catalog rows are never saved (Nov 29 2026); the app shell says when they are loaded.
+          return Boolean(data.catalog.find(row => row.id === "retained-reference" && row.marketValue === 37.25) && await page.locator('[data-catalog-seed="ready"]').count());
         }, { timeout: 30000 }).toBe(true);
         await page.keyboard.press("Escape");
         await settleFocus(page);

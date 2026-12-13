@@ -12,9 +12,10 @@ export async function storeDirectoryManifest(root = process.cwd()) {
     const bytes = await readFile(resolve(root, "src/data/generated", state.file));
     const rows = JSON.parse(bytes.toString("utf8"));
     if (!Array.isArray(rows) || !rows.length || rows.some(row => !row || typeof row !== "object" || Array.isArray(row))) throw new Error(`${state.code}: the cached store directory is invalid. Existing files were not changed.`);
-    // Git checks out CRLF on Windows and LF on Linux. Hash canonical UTF-8/LF
-    // text so the same directory passes release checks on either platform.
-    const canonicalText = bytes.toString("utf8").replace(/\r\n/g, "\n");
+    // Hash the rows, not the file's spacing: Git checks out CRLF on Windows and
+    // LF on Linux, and the daily price job rewrites virginiaStores.json with its
+    // own indentation. The same stores pass the release checks either way.
+    const canonicalText = JSON.stringify(rows);
     directories[state.code] = { file: state.file, count: rows.length, sha256: createHash("sha256").update(canonicalText).digest("hex") };
   }
   return { version: 1, directories };
@@ -31,7 +32,15 @@ export async function prepareStoreDirectory({ root = process.cwd(), check = fals
   return manifest;
 }
 
+// --every-state fails when any of the 50 states or DC has no store directory.
 if (process.argv[1] && resolve(fileURLToPath(import.meta.url)) === resolve(process.argv[1])) {
   const manifest = await prepareStoreDirectory({ check: process.argv.includes("--check") });
-  console.log(`Store coverage checked: ${Object.keys(manifest.directories).length} cached state directories. No prices or owner records changed.`);
+  const missing = STORE_DIRECTORY_STATES.filter((state) => !manifest.directories[state.code]).map((state) => state.code);
+  const stores = Object.values(manifest.directories).reduce((sum, entry) => sum + entry.count, 0);
+  console.log(`Store coverage checked: ${Object.keys(manifest.directories).length} of ${STORE_DIRECTORY_STATES.length} states and DC have a store directory (${stores.toLocaleString("en-US")} stores). No prices or owner records changed.`);
+  if (missing.length) console.log(`No store directory yet: ${missing.join(", ")}.`);
+  if (process.argv.includes("--every-state") && missing.length) {
+    console.error("Every state and DC needs a store directory. Run node scripts/import-state-stores.cjs --missing.");
+    process.exit(1);
+  }
 }

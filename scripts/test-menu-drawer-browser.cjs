@@ -165,6 +165,11 @@ async function verifyGuestReportingIsHidden(browser) {
       await expect(page.getByRole("heading", { name: /^Welcome( back| to Code 3 TCG).$/ })).toBeVisible({ timeout: 30000 });
       const existingWorkspaceLabels = await page.getByTestId("workspace-switcher").locator(".code3-workspace-switcher__menu button strong").allTextContents();
       const snapshot = () => page.evaluate(() => { const data = JSON.parse(localStorage.getItem("et-tcg-beta-data")); return JSON.stringify([data.items, data.sales, data.expenses]); });
+      // The app's first save lands 400 ms after loading settles, and it files the seeded card
+      // under its workspace (workspaceId, workspaceName, ...). Copy the records only once that
+      // save is in: copied before it, the workspace fields later looked like a change to the
+      // records (Nov 29 2026, CI on e707ff29 and once on a slow PC).
+      await expect.poll(snapshot, { message: "The app's first save files the seeded card under its workspace", timeout: 15000 }).toContain('"workspaceId"');
       const before = await snapshot();
       const opener = page.getByRole("button", { name: "Open profile and menu", exact: true });
       // Desktop uses the existing sidebar, so open the real mobile entry point

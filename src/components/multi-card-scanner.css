@@ -32,3 +32,21 @@ html:root body .app.app-command-shell[data-theme] .multi-card-scanner__last butt
 .multi-card-scanner__price { font-weight: 800; color: var(--c3-gold-ink, var(--text-primary)); }
 /* Nov 27 2026: "Is this your card?" asked under the camera. Yes stands out by its border; "Scan this card" stays the one filled button. */
 html:root body .app.app-command-shell[data-theme] .multi-card-scanner__last button.multi-card-scanner__yes { border: 2px solid var(--brand-primary, #E8C86B); font-weight: 800; }
+
+/* Nov 29 2026: the pop-up naming each card as it is scanned, over the top of the camera picture
+   (in the band above the card guide, which fills the middle 74%). Dark glass so it reads on any
+   picture; the gold check matches the camera's own "got it" mark. No blue or teal. */
+.multi-card-scanner__camera { position: relative; }
+.multi-card-scanner__toast { position: absolute; top: 6px; left: 8px; right: 8px; z-index: 4; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: center; padding: 4px 10px 4px 4px; border: 1px solid rgb(243 217 135 / 55%); border-radius: 14px; background: rgb(18 10 16 / 86%); box-shadow: 0 6px 20px rgb(0 0 0 / 45%); color: #fff; pointer-events: none; animation: multi-card-scanner-toast 180ms ease-out; }
+.multi-card-scanner__toast-mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #F3D987; color: #1a0f12; font: 800 17px/1 var(--font-ui, sans-serif); }
+.multi-card-scanner__toast-text { display: grid; gap: 1px; min-width: 0; }
+.multi-card-scanner__toast-text strong { font-size: 14px; line-height: 1.25; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.multi-card-scanner__toast-text span { font-size: 12.5px; line-height: 1.3; color: #EDE6EA; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.multi-card-scanner__toast .multi-card-scanner__price { color: #F3D987; }
+.multi-card-scanner__toast--check { border-color: rgb(224 164 88 / 70%); }
+.multi-card-scanner__toast--check .multi-card-scanner__toast-mark, .multi-card-scanner__toast--warn .multi-card-scanner__toast-mark { background: #E0A458; }
+.multi-card-scanner__toast--warn { border-color: rgb(224 164 88 / 70%); }
+.multi-card-scanner__toast--info { border-color: rgb(207 200 204 / 45%); }
+.multi-card-scanner__toast--info .multi-card-scanner__toast-mark { background: #CFC8CC; font-size: 16px; }
+@keyframes multi-card-scanner-toast { from { transform: translateY(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .multi-card-scanner__toast { animation: none; } }

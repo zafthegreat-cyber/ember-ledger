@@ -32,7 +32,17 @@ import { assessCardView, CAMERA_ASSIST, captureRect, cardThumb, coachTip, create
 const AUTO_KEY = "code3.scanner.autoCapture.v1";
 const SAMPLE = 32;
 const ASSIST_WIDTH = 160;
-const FALLBACK_HOLD = 10; // still for ~2.5 s with no card edges found (busy table): use the frame
+// Nov 29 2026 (speeds): the camera looks every 150 ms instead of every 250 ms, and a card that
+// holds still for 4 looks (0.6 s, was 1 s) is taken. On a stand-in camera at a slow phone's speed
+// a card held still was taken 0.93 s after it stopped instead of 1.42 s. Every other wait that is
+// counted in looks (CAMERA_ASSIST's counts were set for a look every 250 ms) lasts as long as
+// before: the blurry tip, the busy-table fallback, the next-card check and the glare or
+// soft-focus hold. The focus check still compares with the sharpest of the last 12 looks (now
+// about 2 s): over 20 looks a shaking hand set a higher bar and its card was taken later.
+const LOOK_MS = 150;
+const asLooks = (count) => Math.round((count * 250) / LOOK_MS); // a count set for 250 ms looks, at LOOK_MS
+const HOLD_LOOKS = 4;
+const FALLBACK_HOLD = asLooks(10); // still for ~2.5 s with no card edges found (busy table): use the frame
 
 function readAutoPreference() {
   try { return globalThis.localStorage?.getItem(AUTO_KEY) !== "off"; } catch { return true; }
@@ -217,27 +227,27 @@ export default function CardCameraFrame({ onCapture, onCancel, slab = false, con
 
   // Look at the frame plus a margin a few times a second: find the card, check
   // glare and focus, and show a tip. With auto-scan on, take the picture once a
-  // ready card has held still for about a second. After a picture, the view has
+  // ready card has held still for about 0.6 s. After a picture, the view has
   // to change (a new card) before it fires again.
   const captureRef = useRef(null);
   useEffect(() => { captureRef.current = capture; });
   useEffect(() => {
     if (!ready) return undefined;
-    const tracker = createSteadyTracker({ holdFrames: 4, threshold: CAMERA_ASSIST.handShake });
+    const tracker = createSteadyTracker({ holdFrames: HOLD_LOOKS, threshold: CAMERA_ASSIST.handShake });
     const sharpness = createSharpnessGate();
-    const coach = createFocusCoach();
+    const coach = createFocusCoach({ looks: asLooks(CAMERA_ASSIST.blurryLooks) });
     const small = document.createElement("canvas");
     small.width = SAMPLE; small.height = SAMPLE;
     const smallContext = small.getContext("2d", { willReadFrequently: true });
     const look = document.createElement("canvas");
     const lookContext = look.getContext("2d", { willReadFrequently: true });
-    const nextCard = createNextCardWatcher();
+    const nextCard = createNextCardWatcher({ holdLooks: asLooks(3), differentLooks: asLooks(2), missingLooks: asLooks(3) });
     let guardNext = false; // the next picture follows only a small change: it may be the same card
     let waitingForChange = false;
     let stillWithoutCard = 0;
     let previousCard = null;
     let usableStill = 0;
-    const usableHold = CAMERA_ASSIST.steadyLooks - 4; // looks after the tracker's own 4-look hold
+    const usableHold = asLooks(CAMERA_ASSIST.steadyLooks) - HOLD_LOOKS; // looks after the tracker's own hold
     let seenRetry = retryRef.current;
     const timer = setInterval(() => {
       if (retryRef.current !== seenRetry) {
@@ -284,10 +294,10 @@ export default function CardCameraFrame({ onCapture, onCancel, slab = false, con
       usableStill = view.usable && !view.ready && stableCard && still ? usableStill + 1 : 0;
       const readyToShoot = view.ready && stableCard && still;
       const heldLongEnough = usableStill >= usableHold;
-      const fallback = !view.card && stillWithoutCard >= FALLBACK_HOLD - 4;
+      const fallback = !view.card && stillWithoutCard >= FALLBACK_HOLD - HOLD_LOOKS;
       setSteady(view.ready ? tracker.progress
         : view.usable ? Math.min(1, usableStill / usableHold) * 0.9
-          : view.card ? 0 : Math.min(1, stillWithoutCard / (FALLBACK_HOLD - 4)) * 0.9);
+          : view.card ? 0 : Math.min(1, stillWithoutCard / (FALLBACK_HOLD - HOLD_LOOKS)) * 0.9);
       if (readyToShoot || heldLongEnough || fallback) {
         nextCard.start(sample, (readyToShoot || heldLongEnough) && view.card ? cardThumb(gray, width, height, view.card) : null);
         waitingForChange = true;
@@ -300,7 +310,7 @@ export default function CardCameraFrame({ onCapture, onCancel, slab = false, con
         void captureRef.current?.({ useCard: readyToShoot || heldLongEnough, sameCardGuard: guardNext });
         guardNext = false;
       }
-    }, 250);
+    }, LOOK_MS);
     return () => { clearInterval(timer); small.width = 0; look.width = 0; setSteady(0); setTip(""); setSuggest(""); setFound(null); setWaiting(false); viewRef.current = null; };
   }, [ready, slab]);
 

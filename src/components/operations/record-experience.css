@@ -165,3 +165,9 @@ html body .app[data-theme] .ops-form-steps .is-complete button > span { border-c
 }
 
 .sale-currency-note{font-size:.88rem;color:var(--text-muted,#c4bbc1);line-height:1.5}.sale-duplicate-review,.sale-saved-receipt{padding:18px;border:1px solid var(--accent,#d6b74b);border-radius:14px;display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-block:12px}.sale-duplicate-review>strong,.sale-duplicate-review>p,.sale-saved-receipt>strong,.sale-saved-receipt>p{flex-basis:100%;margin:0}.sale-calculation{border-top:1px solid var(--border-color,#62535b);padding-block:16px}.sale-calculation>summary{cursor:pointer;min-height:44px;font-weight:600}
+/* #40 (Nov 29 2026): validation summary; each line moves to its field. */
+.ops-guided-form .ops-form-problems { margin: 14px 0 0; padding: 12px; border: 1px solid var(--status-danger); border-radius: 12px; }
+.ops-guided-form .ops-form-problems:focus-visible { outline: 3px solid var(--status-danger); outline-offset: 2px; }
+.ops-guided-form .ops-form-problems strong { display: block; color: var(--status-danger); font-size: 0.875rem; }
+.ops-guided-form .ops-form-problems ul { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.ops-guided-form .ops-form-problem-link { min-height: 44px; padding: 8px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }

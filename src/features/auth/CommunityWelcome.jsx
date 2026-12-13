@@ -1,5 +1,7 @@
 import { PRIVACY_PUBLISHER } from "../../config/privacyPolicy.js";
+import { useState } from "react";
 import ShareCode3 from "./ShareCode3.jsx";
+import { useSlowWait } from "../../components/useSlowWait.js";
 import "./community-welcome.css";
 
 export const COMMUNITY_LINKS = Object.freeze({
@@ -24,14 +26,18 @@ export default function CommunityWelcome({ onFeedback, compact = false }) {
   </section>;
 }
 
-export function MemberAccessNotice({ checking, restricted, onRetry, onSignOut }) {
+export function MemberAccessNotice({ checking, restricted, onRetry, onSignOut, slowAfterMs }) {
+  // #51 (Nov 29 2026): if the profile check hangs, say so and let the person retry.
+  const [attempt, setAttempt] = useState(0);
+  const slow = useSlowWait(checking, { after: slowAfterMs, attempt });
+  const retry = () => { setAttempt((value) => value + 1); onRetry?.(); };
   return <main className="social-callback-screen"><section className="social-callback-card" aria-labelledby="member-access-title">
     <h1 id="member-access-title">{checking ? "Opening your account" : restricted ? "Account access is restricted" : "We couldn’t open your account"}</h1>
-    <p role="status">{checking ? "Checking your confirmed sign-in and saved profile…" : restricted
+    <p role="status">{checking ? (slow ? "This is taking longer than usual. Your records on this device are safe. Check your connection, then retry." : "Checking your confirmed sign-in and saved profile…") : restricted
       ? "Contact support if you believe this account restriction is a mistake."
       : "Your account needs a confirmed sign-in and a saved profile. Confirm your email if needed, then retry."}</p>
     <div className="community-welcome-actions">
-      <button type="button" className="secondary-button" disabled={checking} onClick={onRetry}>Retry account check</button>
+      <button type="button" className="secondary-button" disabled={checking && !slow} onClick={retry}>Retry account check</button>
       <button type="button" className="secondary-button" onClick={onSignOut}>Sign out</button>
       <a href={`mailto:${PRIVACY_PUBLISHER.supportEmail}`}>Contact support</a>
     </div>

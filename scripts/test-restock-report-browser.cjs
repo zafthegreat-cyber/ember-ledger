@@ -184,7 +184,8 @@ async function checkPresentation(page, modal, name, result) {
         await expect.poll(() => page.evaluate(() => {
           const catalog = JSON.parse(localStorage.getItem("et-tcg-beta-data")).catalogProducts || [];
           return {
-            warm: catalog.some(row => row.id === "restock-fixture-warm-catalog"),
+            // Built-in catalog rows are never saved (Nov 29 2026); the app shell says when they are loaded.
+            warm: Boolean(document.querySelector('[data-catalog-seed="ready"]')),
             bundlePrice: catalog.find(row => row.id === "restock-fixture-catalog")?.marketValue,
             tinPrice: catalog.find(row => row.id === "restock-fixture-catalog-other")?.marketValue,
           };

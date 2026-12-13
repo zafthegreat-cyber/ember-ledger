@@ -204,7 +204,7 @@ export default function BetaUsersContent({ scope }) {
         <div className="compact-card-header">
           <div>
             <h3>Beta Users</h3>
-            <p>Admin-only view from request to approval, invite, joined user, and testing activity. Official Code 3 TCG admins and existing admin roles only.</p>
+            <p>From request to approval, invite, joined user and testing activity.</p>
           </div>
           <button type="button" className="secondary-button" onClick={() => void refreshAdminBetaUsersDashboardData()}>Refresh activity</button>
         </div>

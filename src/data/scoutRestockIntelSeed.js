@@ -13,8 +13,6 @@ export const SCOUT_SOURCE_TYPES = [
 
 export const SCOUT_CONFIDENCE_LEVELS = ["confirmed", "likely", "possible", "rumor", "guess"];
 
-export const SCOUT_VISIBILITY_LEVELS = ["private", "shared_with_team", "public_cleaned"];
-
 export const SCOUT_VISIBILITY_COPY = {
   private: {
     label: "Private from other users",

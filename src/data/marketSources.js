@@ -68,13 +68,3 @@ export const MARKET_SOURCES = [
   },
 ];
 
-export const PRICE_TYPES = [
-  "market",
-  "low",
-  "mid",
-  "high",
-  "directLow",
-  "buylist",
-  "manual",
-  "mock",
-];

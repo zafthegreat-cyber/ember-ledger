@@ -3,6 +3,7 @@ import ExternalWebLink from "../../../components/ExternalWebLink.jsx";
 import { useMemo, useState } from "react";
 import EbayConnectionPanel from "../components/EbayConnectionPanel.jsx";
 import EbaySoldPriceComparison from "../../../components/EbaySoldPriceComparison.jsx";
+import { retryGuidance } from "../../../utils/retryGuidance.mjs";
 import { CheckField, EmptyState, FormActions, MoneyInput, NumberInput, SectionHeading, SelectInput, StatusPill, TextInput } from "../components/Fields.jsx";
 import { searchEbayListings } from "../ebayClient.js";
 import { ebaySearchFromRule, isEbaySearchRule } from "../ebayDiscovery.js";
@@ -156,8 +157,7 @@ export default function EbayDiscoveryScreen({ state, initialRuleId = "", onMerge
         : "";
       setMessage(`Checked ${result.listings.length} normalized listing${result.listings.length === 1 ? "" : "s"}: ${merge.added} new, ${merge.updated} updated, ${merge.unchanged} unchanged.${deferred}`);
     } catch (searchError) {
-      const retry = searchError.retryAfterSeconds ? ` Retry after about ${searchError.retryAfterSeconds} seconds.` : "";
-      setError(`${searchError.message}${retry}`);
+      setError(`${searchError.message}${retryGuidance(searchError)}`);
     } finally {
       setLoading(false);
     }

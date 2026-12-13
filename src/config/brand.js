@@ -14,6 +14,11 @@ export const BRAND_CONFIG = Object.freeze({
   wordmarkReference: "/assets/brand-system/artwork/code3-wordmark.png",
   wordmarkOnDarkReference: "/assets/brand-system/artwork/code3-wordmark-on-dark.png",
   bannerReference: "/assets/brand-system/artwork/code3-banner.png",
+  // Scaled copies of the artwork above for the app's own screens (scripts/export-code3-display-artwork.mjs).
+  // They show at 40-48 px and about 240 px, so the full-size files only slowed every start.
+  logoDisplayReference: "/assets/brand-system/display/v1/code3-emblem-256.png",
+  wordmarkDisplayReference: "/assets/brand-system/display/v1/code3-wordmark-760.png",
+  wordmarkOnDarkDisplayReference: "/assets/brand-system/display/v1/code3-wordmark-on-dark-760.png",
   faviconReference: "/assets/brand-system/icons/v1/favicon-32.png",
   appleTouchIconReference: "/assets/brand-system/icons/v1/apple-touch-icon.png",
   // Versioned install exports let browsers discover the new home-screen artwork.

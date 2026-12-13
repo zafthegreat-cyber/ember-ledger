@@ -143,11 +143,13 @@ assert.match(addFlowSource, /Tap a result to choose destination and save\./);
 assert.doesNotMatch(addFlowSource, /TCGPLAYER_PRODUCT_ID/);
 assert.match(appSource, /quickAddDestinationSeed\(sellerDestinationDefault\)/);
 assert.match(addFlowSource, /suppressSuggestions\s+emptyMessage="No matches yet\. Try fewer words, UPC, SKU, or set name\."/);
-assert.match(addFlowSource, /Scan Card/);
-assert.match(addFlowSource, /Scan Binder/);
-assert.match(addFlowSource, /Scan Slab/);
-assert.match(addFlowSource, /Scan Receipt/);
-assert.match(addFlowSource, /add-anything-option--locked/);
+// Nov 17 2026 (1a2b628c): card, slab, listing and receipt scanning are live buttons that open the
+// scanner in that mode, not locked "coming later" tiles.
+assert.match(addFlowSource, /key: "card", title: "Scan a card"/);
+assert.match(addFlowSource, /key: "slab", title: "Graded slab"/);
+assert.match(addFlowSource, /key: "listing", title: "Listing screenshot"/);
+assert.match(addFlowSource, /key: "receipt", title: "Scan a receipt"/);
+assert.doesNotMatch(addFlowSource, /add-anything-option--locked/);
 assert.match(addFlowSource, /Restocks screenshot\/photo review/);
 assert.match(appSource, /quickAddScoutScanValidation/);
 assert.match(appSource, /scoutScanSourceText/);
@@ -188,7 +190,8 @@ assert.match(addFlowSource, /cardScanRows/);
 assert.match(addFlowSource, /Add a card by hand/);
 assert.match(addFlowSource, /Pick the card/);
 assert.match(appSource, /destination: "vault"/);
-assert.match(addFlowSource, /Automatic card detection is coming later/);
+// Multi-card scanning is live (29cf1220); its rows are still checked before anything is saved.
+assert.match(addFlowSource, /Rows read by the camera or from a binder page are checked before saving./);
 for (const [sourceName, source] of [["App", appSource], ["AddAnythingContent", addFlowSource]]) {
   assert.doesNotMatch(source, /OCR is live|automatic OCR is live|AI extraction is live|auto-save OCR/i, `${sourceName} must not claim automated OCR is live.`);
   assert.doesNotMatch(source, /Receipt OCR is coming later/, `${sourceName} must not use the retired receipt OCR copy.`);

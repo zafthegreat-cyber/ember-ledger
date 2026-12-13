@@ -132,7 +132,7 @@ assert.match(scanner, /warmCardReader/,"The reader is loaded while the first car
 assert.doesNotMatch(scanner, /blank row was added/, "A card that could not be read adds nothing");
 const camera = readFileSync(new URL("../src/components/CardCameraFrame.jsx", import.meta.url), "utf8");
 assert.match(camera, /Got it\. Show the next card\./);
-assert.match(camera, /createNextCardWatcher\(\)/, "A similar-looking next card re-arms auto-scan");
+assert.match(camera, /createNextCardWatcher\(/, "A similar-looking next card re-arms auto-scan");
 assert.match(camera, /sameCardGuard: guardNext/);
 assert.match(scanner, /job\.sameCardGuard && key === lastKeyRef\.current/, "A drifted card is not counted twice");
 const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
@@ -265,11 +265,56 @@ assert.match(app, /quantity: copies, ownedQuantity: copies/, "Save all saves eac
   const lookup = readFileSync(new URL("../src/components/ProductPhotoLookup.jsx", import.meta.url), "utf8").replace(/\s+/g, " ");
   const has = (source, piece, why) => assert.ok(source.includes(piece), `${why}: missing "${piece}"`);
   has(scanner, "...(read.gradedSlab ? { graded: true, gradingCompany: read.gradedSlab.gradingCompany", "the label's grading goes on the row");
-  has(scanner, 'if (sameSlabListed(rowsRef.current, row)) { setStatus("That slab is already in the list."); continue; }', "a listed slab is not added again");
+  has(scanner, 'if (sameSlabListed(rowsRef.current, row)) { setStatus("That slab is already in the list."); showToast({ kind: "info", label: "Already listed", title: "That slab is already in the list" }); continue; }', "a listed slab is not added again");
   has(scanner, ": isCardScanGraded(lastRow) ? null : <button", "a slab has no One more");
   has(reader, "findSlabInCardText(topKeys.map((key) => byKey[key]).join(\"\\n\"), { nameIndex })", "the reader looks for a label at the top of the picture");
   has(reader, "gradedSlab: graded,", "the reader hands the grading over");
   has(lookup, "else if(kind==='card'&&result.gradedSlab)", "the one-card scanner ticks its slab box");
+}
+
+// Nov 29 2026 (speeds): Scan cards gets a head start. The camera code and the text reader start
+// loading as the button is tapped (not one screen after another), the reader's warm-up fetches the
+// name lists the first read uses, and the reader asks for its 2.9 MB language file alongside the engine.
+{
+  const flat = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\s+/g, " ");
+  const has = (source, piece, why) => assert.ok(source.includes(piece), `${why}: missing "${piece}"`);
+  const flatApp = flat("../src/App.jsx");
+  has(flatApp, 'if (action === "scanCards") { prefetchCardScanner(); return openQuickAddPathFlow("cardPageReview"', "the tap starts the camera and reader loading");
+  has(flatApp, 'import("./components/CardCameraFrame.jsx").catch(() => {});', "the camera code is fetched on the tap");
+  has(flatApp, 'import("./utils/cardPhotoReader.mjs").then((module) => module.warmCardReader?.()).catch(() => {});', "the reader warms up on the tap");
+  const reader = flat("../src/utils/cardPhotoReader.mjs");
+  has(reader, "void loadCardNameIndex(); void loadDexNames();", "the warm-up fetches the name lists");
+  const pool = flat("../src/workers/cardPhotoOcrPool.worker.js");
+  has(pool, "const base = new URL(\"./tesseract-7.0.0/\", self.location.href); prefetchLanguage(base, gzip); importScripts(", "the language file is asked for before the engine loads");
+  has(pool, "fetch(new URL(`lang/eng.traineddata${gzip !== false ? \".gz\" : \"\"}`, base).href)", "the same address the text model asks for");
+}
+
+// Nov 29 2026 (speeds): the camera looks every 150 ms instead of every 250 ms and takes a card
+// held still sooner. The other waits counted in looks were set for 250 ms looks; they are
+// counted in time, so focus, the busy-table fallback, the next-card check and the glare hold
+// last as long as before.
+{
+  const flatCamera = camera.replace(/\s+/g, " ");
+  const has = (piece, why) => assert.ok(flatCamera.includes(piece), `${why}: missing "${piece}"`);
+  has("}, LOOK_MS); return () => { clearInterval(timer);", "the camera looks at its own pace");
+  assert.doesNotMatch(camera, /\}, 250\);/, "no look left at the old pace");
+  has("createSteadyTracker({ holdFrames: HOLD_LOOKS, threshold: CAMERA_ASSIST.handShake })", "the still hold");
+  // The focus check keeps its 12 looks: the sharpest of 20 shaky looks was a higher bar.
+  has("const sharpness = createSharpnessGate();", "focus is judged against the sharpest of the last 12 looks");
+  has("createFocusCoach({ looks: asLooks(CAMERA_ASSIST.blurryLooks) })", "the blurry tip comes after as long as before");
+  has("createNextCardWatcher({ holdLooks: asLooks(3), differentLooks: asLooks(2), missingLooks: asLooks(3) })", "the next-card check waits as long as before");
+  has("const usableHold = asLooks(CAMERA_ASSIST.steadyLooks) - HOLD_LOOKS;", "a card with glare is still taken after about 2 s");
+  has("const FALLBACK_HOLD = asLooks(10);", "a busy table is still used after about 2.5 s");
+  has("stillWithoutCard >= FALLBACK_HOLD - HOLD_LOOKS", "the fallback counts after the still hold");
+  const lookMs = Number(camera.match(/const LOOK_MS = (\d+);/)[1]);
+  const holdLooks = Number(camera.match(/const HOLD_LOOKS = (\d+);/)[1]);
+  const asLooks = (count) => Math.round((count * 250) / lookMs);
+  assert.ok(lookMs < 250 && holdLooks * lookMs < 1000, "a card held still is taken sooner than the old 1 s");
+  assert.ok(holdLooks >= 3, "still means still for at least three looks in a row");
+  for (const [count, why] of [[12, "blurry tip"], [8, "glare hold"], [10, "busy-table fallback"], [3, "card taken away"], [2, "a different card"]]) {
+    const before = count * 250, now = asLooks(count) * lookMs;
+    assert.ok(Math.abs(now - before) <= 100, `${why}: ${now} ms now, ${before} ms before`);
+  }
 }
 
 console.log("Card scan rows checks passed.");

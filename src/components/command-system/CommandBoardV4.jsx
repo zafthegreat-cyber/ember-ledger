@@ -100,7 +100,7 @@ export function CommandBoardV4({
       <div className="command-board-v4-frame">
         <aside className="command-board-v4-rail" aria-label="Primary command navigation">
           <a className="command-board-v4-brand" href={hearthHref} aria-label={`Open ${BRAND_CONFIG.applicationDisplayName} Home`}>
-            <img src={BRAND_CONFIG.logoReference} alt="" />
+            <img src={BRAND_CONFIG.logoDisplayReference} alt="" />
             <strong>{BRAND_CONFIG.applicationDisplayName}<small>{label || "WORKSPACE"}</small></strong>
           </a>
           <nav aria-label="Main tabs">
@@ -128,7 +128,7 @@ export function CommandBoardV4({
         <div className="command-board-v4-stage">
           <div className="command-board-v4-mobile-bar">
             <a className="command-board-v4-mobile-brand" href={hearthHref} aria-label={`Open ${BRAND_CONFIG.applicationDisplayName} Home`}>
-              <img src={BRAND_CONFIG.logoReference} alt="" />
+              <img src={BRAND_CONFIG.logoDisplayReference} alt="" />
               <strong>{BRAND_CONFIG.applicationDisplayName}<small>{label || "WORKSPACE"}</small></strong>
             </a>
             <nav className="command-board-v4-mobile-tools" aria-label={`${title} quick tools`}>

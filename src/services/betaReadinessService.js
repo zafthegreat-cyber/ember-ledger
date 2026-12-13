@@ -93,17 +93,6 @@ export const SIGNUP_BETA_ACK_TEXT = "I understand Code 3 TCG is in development a
 export const BETA_ACCESS_MODES = ["open_beta", "invite_only", "waitlist"];
 export const BETA_ACCESS_STATUSES = ["pending", "approved", "paused", "denied"];
 export const DATA_REQUEST_TYPES = ["data_export", "account_deletion", "profile_correction", "privacy_question", "other"];
-export const DATA_REQUEST_STATUSES = ["new", "reviewing", "completed", "rejected", "archived"];
-export const ERROR_LOG_SEVERITIES = ["low", "normal", "high", "blocking"];
-
-export const KIDS_PROGRAM_STATUSES = [
-  "not_applied",
-  "pending_review",
-  "approved",
-  "waitlisted",
-  "denied",
-  "suspended",
-];
 
 export const KIDS_PROGRAM_ACCESS_OPTIONS = [
   "giveaways",
@@ -186,16 +175,6 @@ export const TRUST_PAGE_CONTENT = [
   },
 ];
 
-export const FOR_PARENTS_COPY = [
-  "Code 3 TCG's Kids Program is parent/guardian managed.",
-  "We collect minimal child information.",
-  "We do not require child birthdates.",
-  "We do not create public child profiles.",
-  "Kids Program opportunities are available only when inventory allows.",
-  "Kids Program items are intended for children and families, not resale.",
-  "Applications may be reviewed to help prevent resale abuse and keep access fair.",
-];
-
 export const KNOWN_LIMITATIONS = [
   "Reading text from photos is still being built, so type details in when a scan misses.",
   "Photo lookup can miss a match; search by name or number instead.",
@@ -244,54 +223,6 @@ export const PRODUCTION_CONFIG_AUDIT = [
   "Guest preview must not expose private data.",
   "Admin tools must stay hidden from Regular Mode and guests.",
 ];
-
-export const BETA_EMPTY_STATES = {
-  vault: {
-    title: "Your Vault is empty",
-    body: "Add your first card or sealed product to start tracking your collection. Manual entry stays available when catalog search misses something.",
-  },
-  forge: {
-    title: "Your Business inventory is empty",
-    body: "Add business inventory, receipt purchases, sales, mileage, and items you plan to sell.",
-  },
-  wishlist: {
-    title: "No wishlist items yet",
-    body: "Save cards or sealed products you're hunting for and get alerts when they show up.",
-  },
-  scout: {
-    title: "No local reports yet",
-    body: "Submit confirmed store reports to help build restock forecasts. Community guesses stay separate.",
-  },
-  market: {
-    title: "No Market Watch checks yet",
-    body: "Search a product, compare known value, save watched products, or add details from Vault or Business. No live checkout is connected.",
-  },
-  kids: {
-    title: "Kids Program opportunities will appear here",
-    body: "When inventory allows, Code 3 TCG will post kid-focused packs, giveaways, and near-retail opportunities for families.",
-  },
-  admin: {
-    title: "No pending reviews",
-    body: "New reports, applications, and catalog corrections will appear here.",
-  },
-};
-
-export const BETA_TOOLTIPS = {
-  Vault: "Your personal collection.",
-  Forge: "Your business inventory and selling tools.",
-  "Vault vs Forge": "Vault is for collection. Business is for sellable/business inventory, receipts, mileage, sales, and year-end records.",
-  "Quick Add": "Choose Vault, Business, Restocks, Expense, or Mileage before saving so records go to the right place.",
-  Scout: "Store Signals with confirmed reports, community guesses, and confidence labels kept separate.",
-  Guess: "A personal prediction or pattern note, not confirmed stock.",
-  Report: "A real stock sighting or store update.",
-  "Drop Radar": "Predictions are estimates from confirmed history, not guarantees.",
-  "Tide Score": "Report and store confidence language. It should never make weak data sound certain.",
-  "Market Watch": "Price lookup, watchlist, and fair value labels. It is not checkout or a live marketplace.",
-  "Fair Price Badges": "Near Retail, Fair Price, High Price, Market Estimate, Source Unknown, and Needs Price Data labels.",
-  "Grade Assist": "Future pre-grading support. Grade Assist is an estimate, not a guaranteed grade.",
-  Alerts: "In-app alerts are grouped and labeled so confirmed reports do not look like guesses.",
-  "Expense only": "Tracks the receipt expense without adding the item to inventory.",
-};
 
 export const DEFAULT_NOTIFICATION_SETTINGS = {
   confirmed_restocks: true,
@@ -502,22 +433,3 @@ export function isTrialActive(profile = {}) {
   return Boolean(profile.trialTier || profile.trial_tier) && expires && new Date(expires).getTime() > Date.now();
 }
 
-export function canAccessBetaFeature(featureKey, profile = {}, actualRole = "user") {
-  if (actualRole === "admin") return true;
-  const plan = getEffectivePlan(profile);
-  const premiumOnly = new Set(["advanced_scout_alerts", "marketplace_exports", "business_reports"]);
-  if (!premiumOnly.has(featureKey)) return true;
-  return ["mid", "premium", "plus", "pro", "founder"].includes(plan);
-}
-
-export function getFeatureLimit(featureKey, profile = {}) {
-  const plan = getEffectivePlan(profile);
-  const premium = ["premium", "pro", "founder"].includes(plan);
-  const mid = ["mid", "plus"].includes(plan);
-  const limits = {
-    scans_per_month: premium ? Infinity : mid ? 250 : 30,
-    watched_stores: premium ? 100 : mid ? 25 : 5,
-    kids_applications: 1,
-  };
-  return limits[featureKey] ?? Infinity;
-}

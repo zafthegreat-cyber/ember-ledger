@@ -12,22 +12,25 @@ import ReadableTextPreference, {readTextSize,saveTextSize,applyTextSize} from '.
 import { pausedAlertIds } from './utils/notificationBrowse.mjs';
 import {readLegacyStorageLocation,writeLegacyStorageLocation} from './utils/legacyStorageMetadata.mjs';
 import {reviewedScreenshotReportFields} from './utils/screenshotReviewExtras.mjs';
+import { quantityBand, recentStoreReportNote } from './utils/restockNotices.mjs';
 import BarcodeScanner from "./components/BarcodeScanner.jsx";
 import { DealCheck, RapidBarcodeBatch, RecentScans, ScannerModeToggles, ScanPriceCheck } from "./features/scanner/ScannerExtras.jsx";
 import { identifyWithAi } from "./services/aiScanService.js";
 import { matchCardPicture, readCardPictures, rememberCardPicture, writeCardPictures } from "./utils/cardPictureMemory.mjs";
 import { combineScanSignals, describeAgreement, shouldAskAi, usableAiAnswers } from "./utils/scanSignals.mjs";
-import { addRecentScan, findSetRowByName, listingVerdict, readRecentScans, scanSetProgress, tallyBarcode, tradeSideSummary, writeRecentScans } from "./utils/scannerExtras.mjs";
+import { catalogPrintingChoice, catalogVariantIdForPrinting } from "./utils/cardPrintings.mjs";
+import { addRecentScan, applyBarcodeLookup, chooseBarcodeProduct, findSetRowByName, listingVerdict, readRecentScans, scanSetProgress, tallyBarcode, tradeSideSummary, uniqueBarcodeCandidates, writeRecentScans } from "./utils/scannerExtras.mjs";
 const TradeSideScanner = lazy(() => import("./features/scanner/TradeSideScanner.jsx"));
 import ItemPhoto from "./components/ItemPhoto.jsx";
 import DeferredModalBoundary from "./features/deferredViews/DeferredModalBoundary";
 import NationwideLocationPicker from './components/NationwideLocationPicker.jsx';
 import { NATIVE_BUILD, isHiddenInNativeApp } from "./config/nativeLaunchScope.js";
-import {nearbyCoordinatesForText} from './utils/nearbyPreference.mjs';
+import {nearbyCoordinatesForText, useNearbyPreference} from './utils/nearbyPreference.mjs';
 import { compactSavedStores } from "./utils/storeDirectoryPersistence.js";
 import { isBlockedAuthor, useBlockedUsers } from "./utils/blockedUsers.js";
 import { cardNameForChoice, catalogCardQueryMatchesRow, getCatalogCollectorQuery, getCatalogPageProducts, pickScannedCard, settleScanMatch } from "./utils/catalogResultIdentity.mjs";
 import { mergeScannedCardRows, scannedRowTwin, undoScannedCardRow } from "./utils/cardScanRows.mjs";
+import { UNSAVED_FORM_PROMPT, quickAddHasDraft, warnBeforeUnload } from "./utils/unsavedDraft.mjs";
 import SocialSignInButtons, { ConnectedSignIns } from "./features/auth/SocialSignIn.jsx";
 import EmailConfirmationHelp, { SignupFieldPrivacy } from "./features/auth/EmailConfirmationHelp.jsx";
 import MemberStartGuide from "./features/auth/MemberStartGuide.jsx";
@@ -69,7 +72,6 @@ import { PrivateReceiptImage, PrivateReceiptLink, PrivateStorageImage } from "./
 import { createPrivateStorageReference, normalizePrivateStorageReference } from "./services/privateStorageReferences.js";
 import LockedFeatureNotice from "./components/LockedFeatureNotice";
 import "./components/ScoutTileMap";
-import "./components/code3-ui";
 import { BRAND_ASSETS } from "./brand/code3TcgBrand";
 import { BRAND_CONFIG, applyBrandDocumentMetadata } from "./config/brand";
 import {
@@ -141,8 +143,9 @@ import {
 import { POKEMON_SETS } from "./data/pokemonSetCatalog";
 import { COLLECTIBLE_GAMES, getRecordGame } from "./utils/collectibleGames.mjs";
 import { CATALOG_GAME_AUTO, CATALOG_GAME_OTHERS, catalogGameName, catalogGameOptions, validCatalogGameChoice } from "./utils/catalogGames.mjs";
+import { CATALOG_CLIENT_FILTER_DEFAULTS, catalogClientFiltersActive, catalogCountWords, catalogPickerQueryKey, catalogRowFitsLanguageChoice, catalogRowIsOtherGame, catalogSearchModeFor } from "./utils/catalogSearchConsistency.mjs";
 import "./data/storeGroups";
-import { DEFAULT_STORE_STATE_CODE, STORE_DIRECTORY_STATES, STORE_DIRECTORY_STATE_CODES, detectStoreStateFromText, getStoreDirectoryState, normalizeStoreStateCode, storeStateShortName } from "./data/storeStates";
+import { DEFAULT_STORE_STATE_CODE, STORE_DIRECTORY_STATES, detectStoreStateFromText, getStoreDirectoryState, normalizeStoreStateCode, storeStateShortName, storeStatesNear } from "./data/storeStates";
 import { MARKET_SOURCES, MARKET_STATUS, MARKET_STATUS_LABELS } from "./data/marketSources";
 import { CATALOG_IMPORT_SOURCES, flagCatalogDuplicates, validateCatalogImport } from "./utils/catalogImportUtils";
 import { CATALOG_SORT_OPTIONS, compareCatalogProducts, getCardSortMeta } from "./utils/catalogSortUtils";
@@ -176,7 +179,7 @@ import {
 } from "./utils/dropRadarUtils.mjs";
 import { announceNewNotifications, deviceNotificationSupport, requestDeviceNotifications } from "./utils/deviceNotifications.js";
 import { isKidSafeProfile, KID_SAFE_COPY } from "./utils/kidSafeView.js";
-import { storageQuotaStatus } from "./utils/storageQuota.js";
+import { deviceStorageStatus, estimateDeviceStorage, storageQuotaStatus, worseStorageStatus } from "./utils/storageQuota.js";
 import {
   cleanupBrowserBetaStorage,
   emptyTidepoolData,
@@ -310,6 +313,7 @@ import {
 } from "./utils/publicIdentity";
 import {
   buildPublicCommunityProfile,
+  trustBadgeReviewNote,
 } from "./utils/communityProfile";
 import {
   TIDEPOOL_FAMILY_SAFE_RULES,
@@ -373,6 +377,7 @@ import {
   TRADE_RECEIVED_ITEM_TYPES,
   buildTradeComparison,
   buildTradeHistoryRecord,
+  tradeMismatchNotice,
   estimateTradeItemValue,
   normalizeTradeDraft,
   validateTradeDraft,
@@ -554,6 +559,9 @@ import { ExperiencePresentationContext } from "./utils/experiencePresentationCon
 import { AdminPlanPreviewControls, ExperiencePreferences } from "./components/ExperienceControls.jsx";
 import { APP_SETUP_PAGE_GROUPS, appSetupOptionAllowed, applyAppSetupRecommendation, buildAppSetupRecommendations, buildRecommendedAppPreferences, dismissAppSetupRecommendation, normalizeAppPersonalizationPreferences, sanitizeAppSetupVisibleKeys } from "./utils/appPersonalizationUtils";
 import { PURCHASER_NAME_MAX_LENGTH, CATEGORIES, VAULT_STATUS_OPTIONS, VAULT_CONDITIONS, FORGE_PHYSICAL_LOCATION_OPTIONS, ITEM_COMPARE_TYPES, normalizeItemCompareType, normalizeVaultStatus, vaultStatusLabel, isWishlistLikeVaultItem, hasValue, money, normalizeSearchText, catalogClassificationText, isCatalogCodeCardLike, catalogSourceSuggestsSealed, catalogNameSuggestsSealedProduct, isInventorySealedProduct, isInventoryCardProduct, detectCollectorItemVisualType, collectorVisualTypeLabel, vaultItemDisplayImage, MASTER_CARD_VARIANT_LABELS, inferMasterCardVariantType, vaultItemTypeLabel, vaultItemSetLabel, vaultCardNumberLabel, vaultVariantLabel, vaultItemLocationLabel, firstKnownVaultNumber, vaultItemLastUpdatedLabel, catalogHasStrongCardIndicators, classifyCatalogItem, getCatalogDisplayKind, toNumber, getCatalogImage, getImageSourceLabel, shortDate, forgePhysicalLocationLabel, PERSON_TYPE_OPTIONS, INFO_TOOLTIP_COPY, friendlyInventoryLabel, itemPurchaserName, itemPurchaserKey, summarizeBreakdownRows, inventoryGroupEntries, inventoryEntryLabel, statusClass, sealedProductFrameMeta, collectorShowcaseInitials, isCatalogCardProduct, GRADE_ASSIST_LOCAL_STORAGE_KEY } from "./features/vault/vaultItemHelpers.jsx";
+import { editCatalogRow, markLocalCatalogSeedRows, replaceUneditedSeedCopies, shouldPersistLocalCatalogProduct } from "./utils/catalogSeedRows.mjs";
+import { describeRedactions, moderatorReportPreview } from "./utils/privateDetailRedaction.mjs";
+import { DONOR_NAME_NOTE, SPARK_CONTACT_CONSENT, SPONSOR_CONTACT_CONSENT } from "./utils/contactConsent.mjs";
 import { MarketPriceHistoryPanel, PremiumCardImage, MasterVariantRail, MasterCardFamilyNote, InfoTooltip, Field, PurchaserSelect, DetailItem, CollectorShowcaseCard, CollectorFlipDetailCard, LazyToolBoundary, ForgeItemDetail, VaultSetCardRow, VaultGroupedCardDetail, VaultItemDetail, CompactInventoryCard, VaultEditForm, InventoryForm, ListPanel, ReportList, ActionReport } from "./features/vault/VaultPanels.jsx";
 
 const HEARTH_FOUNDATION_TRUST_MESSAGE = "We help families collect fairly without exposing harmful restock patterns.";
@@ -608,7 +616,6 @@ const WorkspaceHomePage = lazy(() => import("./features/workspaces/WorkspaceHome
 const CollectionWorkspace = lazy(() => import("./pages/EverydayWorkspaces").then((module) => ({ default: module.CollectionWorkspace })));
 const BusinessWorkspace = lazy(() => import("./pages/EverydayWorkspaces").then((module) => ({ default: module.BusinessWorkspace })));
 
-const LOCAL_CATALOG_SEED_SOURCE = "local_catalog_seed";
 const EMPTY_CATALOG_IMPORT_STATUS = {
   source: "supabase",
   totalCards: 0,
@@ -732,6 +739,19 @@ async function fetchCardsForCluesOnDemand(options = {}) {
   return catalogSearchModule.fetchCardsForClues(options);
 }
 
+async function fetchCardFactsOnDemand(options = {}) {
+  const catalogSearchModule = await loadPokemonCatalogSearchModule();
+  return catalogSearchModule.fetchCardFacts(options);
+}
+
+// Nov 29 2026 (speeds): Scan cards starts loading the camera and the text reader as it is
+// tapped. Before, each waited for the screen before it to load (three round trips before
+// the camera, a fourth before the reader started on its 4 MB of model files).
+function prefetchCardScanner() {
+  import("./components/CardCameraFrame.jsx").catch(() => {});
+  import("./utils/cardPhotoReader.mjs").then((module) => module.warmCardReader?.()).catch(() => {});
+}
+
 async function analyzeCatalogSearchOnDemand(query = "") {
   if (!catalogAliasModulePromise) {
     catalogAliasModulePromise = import("./data/catalogSearchAliases.mjs");
@@ -802,14 +822,10 @@ async function loadScoutRestockIntelOnDemand() {
   return scoutRestockIntelBundlePromise;
 }
 
+// Built-in rows are tagged here (localCatalogSeed: true) and never saved to a
+// person's local data; see src/utils/catalogSeedRows.mjs.
 function normalizeLocalCatalogSeedProducts(products = []) {
-  return Array.isArray(products)
-    ? products.map((product) => ({
-      ...product,
-      sourceType: product.sourceType || LOCAL_CATALOG_SEED_SOURCE,
-      source: product.source || LOCAL_CATALOG_SEED_SOURCE,
-    }))
-    : [];
+  return markLocalCatalogSeedRows(products);
 }
 
 function catalogProductMergeKey(product = {}) {
@@ -1774,6 +1790,11 @@ const BLANK_MULTI_DESTINATION_FORM = {
   variant: "",
   catalogProductId: "",
   catalogVariantId: "",
+  // #29: set when the chosen catalog card comes in two or more printings; the add
+  // cannot be saved until the person picks which printing their copy is.
+  printingChoiceNeeded: false,
+  printingChoices: [],
+  printingVariantIds: {},
   upcSku: "",
   msrpPrice: "",
   marketPrice: "",
@@ -3918,14 +3939,6 @@ function normalizeTidepoolCircleEntry(entry = {}) {
   };
 }
 
-function shouldPersistLocalCatalogProduct(product = {}) {
-  const sourceType = String(product.sourceType || product.source_type || product.source || "").toLowerCase();
-  if (!sourceType) return false;
-  if (sourceType === "supabase" || sourceType === LOCAL_CATALOG_SEED_SOURCE || sourceType === "local_catalog_seed") return false;
-  if (/tcgcsv|generated|recovery|official_release|pokemon_tcg_api/.test(sourceType)) return false;
-  return /manual|user|admin|custom|suggest|approved|phase2|smoke/.test(sourceType);
-}
-
 function getDefaultImageSource(item = {}) {
   if (item.catalogType === "card") {
     if (item.images?.small || item.images?.large || item.imageSmall || item.imageLarge) return "pokemon_tcg_api";
@@ -4658,16 +4671,28 @@ function PaginationControls({
   const start = safeTotal ? (safePage - 1) * pageSize + 1 : 0;
   const end = safeTotal ? Math.min(safePage * pageSize, safeTotal) : 0;
   const visiblePages = pageNumberItems(safePage, safePageCount, compact ? 5 : 7);
+  // #83 (Nov 29 2026): the current page stays focusable, and when Previous or Next turns off at the
+  // first or last page, focus moves to the current page number instead of being lost.
+  const navRef = useRef(null);
+  const goToPage = (target) => {
+    if (target === safePage) return;
+    onPageChange?.(target);
+    requestAnimationFrame(() => {
+      const nav = navRef.current;
+      const active = document.activeElement;
+      if (nav && (!active || active === document.body || active.disabled)) nav.querySelector('[aria-current="page"]')?.focus({ preventScroll: true });
+    });
+  };
 
   if (safeTotal <= pageSize && !pageSizeOptions) return null;
 
   return (
-    <nav className={`pagination-controls ${compact ? "pagination-controls--compact" : ""}`.trim()} aria-label={`${label} pagination`}>
+    <nav ref={navRef} className={`pagination-controls ${compact ? "pagination-controls--compact" : ""}`.trim()} aria-label={`${label} pagination`}>
       <div className="pagination-count">
         {safeTotal ? `Showing ${start}-${end} of ${safeTotal} ${label.toLowerCase()}` : `No ${label.toLowerCase()}`}
       </div>
       <div className="pagination-actions">
-        <button type="button" className="secondary-button" disabled={disabled || safePage <= 1} onClick={() => onPageChange?.(safePage - 1)}>
+        <button type="button" className="secondary-button" disabled={disabled || safePage <= 1} onClick={() => goToPage(safePage - 1)}>
           Previous
         </button>
         <div className="pagination-page-list" aria-label="Page numbers">
@@ -4678,8 +4703,8 @@ function PaginationControls({
                 key={item}
                 className={item === safePage ? "active" : ""}
                 aria-current={item === safePage ? "page" : undefined}
-                disabled={disabled || item === safePage}
-                onClick={() => onPageChange?.(item)}
+                disabled={disabled}
+                onClick={() => goToPage(item)}
               >
                 {item}
               </button>
@@ -4689,7 +4714,7 @@ function PaginationControls({
           )}
         </div>
         <span className="pagination-mobile-current">Page {safePage} of {safePageCount}</span>
-        <button type="button" className="secondary-button" disabled={disabled || safePage >= safePageCount} onClick={() => onPageChange?.(safePage + 1)}>
+        <button type="button" className="secondary-button" disabled={disabled || safePage >= safePageCount} onClick={() => goToPage(safePage + 1)}>
           Next
         </button>
       </div>
@@ -5588,7 +5613,6 @@ export default function App() {
   const appTourOfferedRef = useRef(false);
   const [showTopbarActions, setShowTopbarActions] = useState(true);
   const [showFullTopbar, setShowFullTopbar] = useState(true);
-  const [, setShowMobileQuickAddFab] = useState(true);
   const [searchExpanded, setSearchExpanded] = useState(false);
   const searchContainerRef = useRef(null);
   const searchInputRef = useRef(null);
@@ -5699,7 +5723,6 @@ export default function App() {
     notificationCloseRef.current?.focus();
   }, [notificationCenterOpen]);
   const [userSearchAliases, setUserSearchAliases] = useState([]);
-  const [, setTidepoolOpen] = useState(false);
   const [tidepoolPostId, setTidepoolPostId] = useState(initialRouteState.tidepoolPostId || "");
   const [tidepoolFilter, setTidepoolFilter] = useState("Feed");
   const [tidepoolPage, setTidepoolPage] = useState(1);
@@ -5717,11 +5740,8 @@ export default function App() {
   const [tidepoolFlagReason, setTidepoolFlagReason] = useState(TIDEPOOL_FLAG_REASONS[0]);
   const [tidepoolFlagDetails, setTidepoolFlagDetails] = useState("");
   const [scoutView, setScoutView] = useState(initialRouteState.scoutView || "overview");
-  const [, setScoutReviewMockSubmitted] = useState(false);
-  const [, setWhatDidISeeSeedProduct] = useState(null);
   const [scoutReportFilter, setScoutReportFilter] = useState(initialRouteState.scoutReportFilter || "Latest");
   const [scoutReportSort] = useState(initialRouteState.scoutReportSort || "Newest first");
-  const [, setScoutStoresMode] = useState("list");
   const [watchCalendarView] = useState("today");
   const [watchCalendarMonthDate, setWatchCalendarMonthDate] = useState(() => new Date());
   const [watchCalendarArea] = useState("hampton_roads");
@@ -5747,7 +5767,6 @@ export default function App() {
     myReports: false,
     needsReview: false,
   });
-  const [, setScoutReportsPage] = useState(1);
   const [scoutScoreModalOpen, setScoutScoreModalOpen] = useState(false);
   const [selectedScoutReport, setSelectedScoutReport] = useState(null);
   const [scoutReportDetailFocus, setScoutReportDetailFocus] = useState("");
@@ -6277,6 +6296,12 @@ export default function App() {
   const [catalogMaxValue, setCatalogMaxValue] = useState("");
   const supabaseCatalogRequestId = useRef(0);
   const supabaseCatalogAbortRef = useRef(null);
+  // #16 (Dec 12 2026): an add picker's own catalog search (Add Anything, add to several places, Collect's
+  // catalog search): its words, its rows and its loading state, kept apart from the Market's search.
+  const [catalogPickerSearch, setCatalogPickerSearch] = useState({ query: "", ids: [], loading: false });
+  const catalogPickerRequestId = useRef(0);
+  const catalogPickerAbortRef = useRef(null);
+  const catalogPickerIdsRef = useRef(new Set());
   const catalogResultsRef = useRef(null);
   const [bulkImportText, setBulkImportText] = useState("");
   const [bulkImportPreview, setBulkImportPreview] = useState([]);
@@ -6354,12 +6379,6 @@ export default function App() {
     area: "",
   });
   const [selectedStoreMapStore, setSelectedStoreMapStore] = useState(null);
-  const [, setWatchStorePickerState] = useState({
-    open: false,
-    replaceStoreId: "",
-    query: "",
-  });
-  const [, setStoreSuggestionOpen] = useState(false);
   const [adminStoreDraft, setAdminStoreDraft] = useState(ADMIN_STORE_DRAFT_DEFAULTS);
   const [adminStoreEditingId, setAdminStoreEditingId] = useState("");
   const adminStoreEditingSourceRef = useRef(null);
@@ -6668,8 +6687,6 @@ export default function App() {
   const [multiDestinationMessage, setMultiDestinationMessage] = useState("");
   const [multiDestinationSuccess, setMultiDestinationSuccess] = useState(null);
   const [multiDestinationValidationAttempted, setMultiDestinationValidationAttempted] = useState(false);
-  const [, setMarketAddChooserProductId] = useState("");
-  const [, setMarketAddConfirmation] = useState(null);
   const [commandCenterTab, setCommandCenterTab] = useState("all");
   const [quickScoutReportForm, setQuickScoutReportForm] = useState(() => createQuickScoutReportDraft());
   const [quickScoutReportStep, setQuickScoutReportStep] = useState("product");
@@ -7432,8 +7449,8 @@ export default function App() {
       previousFocus?.focus?.();
     };
   }, [confirmationState, closeConfirmation]);
-  const showAppMessage = (message) => {
-    setVaultToast(String(message || "Something went wrong."));
+  const showAppMessage = (message, details) => {
+    setVaultToast(String(message || "Something went wrong."), details);
     return false;
   };
   const compactInventorySaveFailure = (failures = []) => {
@@ -8324,7 +8341,6 @@ export default function App() {
       }
       else if (storesActionRequested) {
         setScoutView("stores");
-        setScoutStoresMode("map");
       }
       else if (action === "Alerts" || action === "Ember Watch") setScoutView("alerts");
       else setScoutView("overview");
@@ -9170,7 +9186,6 @@ export default function App() {
     if (destinationKey === "scoutStores") {
       setActiveTab("scout");
       setScoutView("stores");
-      setScoutStoresMode("map");
       if (query) updateStoreMapFilter("query", query);
       setSearchExpanded(false);
       return;
@@ -9179,7 +9194,6 @@ export default function App() {
       setActiveTab("scout");
       setScoutView("reports");
       setScoutReportFilter("Latest");
-      setScoutReportsPage(1);
       setSearchExpanded(false);
       return;
     }
@@ -9216,7 +9230,6 @@ export default function App() {
   }
 
   function openTidepoolCommunity(filter = "Latest") {
-    setTidepoolOpen(true);
     setTidepoolFilter(filter === "Latest" || filter === "Nearby" ? "Feed" : filter);
     setActiveTab("tidepool");
     setMenuOpen(false);
@@ -9234,13 +9247,11 @@ export default function App() {
       return;
     }
     setActiveTab("tidepool");
-    setTidepoolOpen(true);
     openFlowModal("tidepoolCreatePost", { size: "medium", source: "tidepool" });
   }
 
   function openTidepoolTrustedCircleFlow() {
     setActiveTab("tidepool");
-    setTidepoolOpen(true);
     setTidepoolCircleMessage("");
     openFlowModal("tidepoolTrustedCircle", { size: "medium", source: "tidepool" });
   }
@@ -9289,7 +9300,6 @@ export default function App() {
     } else if (result.category === "Stores") {
       setActiveTab("scout");
       setScoutView("stores");
-      setScoutStoresMode("map");
       setFeatureSectionsOpen((current) => ({ ...current, scout_stores: true }));
       updateStoreMapFilter("query", result.title || appSearchQuery || "");
       setScoutSubTabTarget({ tab: "stores", id: Date.now() });
@@ -9297,7 +9307,6 @@ export default function App() {
       setActiveTab("scout");
       setScoutView("reports");
       setScoutReportFilter("Latest");
-      setScoutReportsPage(1);
     } else if (result.category === "Pages" || result.category === "Help") {
       const target = result.source?.target || "dashboard";
       if (target === "help" || target === "settings" || target === "membership") {
@@ -9342,7 +9351,7 @@ export default function App() {
               seed: { wishlist: { ...BLANK_MULTI_DESTINATION_FORM.wishlist, addToMarketWatch: true } },
             });
             setSearchExpanded(false);
-          }}>Wishlist</button>
+          }}>Wants</button>
           <button type="button" className="secondary-button" onClick={() => viewSearchResult(result)}>More</button>
         </>
       );
@@ -9511,7 +9520,7 @@ export default function App() {
   }
 
   function closeFeedbackDialog(force = false) {
-    if (!force && feedbackSubmitState.status !== "success" && feedbackFormHasDraft() && !window.confirm("Discard changes?")) {
+    if (!force && feedbackSubmitState.status !== "success" && feedbackFormHasDraft() && !window.confirm(UNSAVED_FORM_PROMPT)) {
       return false;
     }
     setFeedbackDialog(null);
@@ -10191,13 +10200,20 @@ export default function App() {
         {badges.length ? (
           <div className="community-profile-badge-row">
             {badges.map((badge) => (
-              <span className={`community-trust-badge community-trust-badge--${badge.tone}`} key={badge.key}>{badge.label}</span>
+              <span className={`community-trust-badge community-trust-badge--${badge.tone}`} key={badge.key} title={badge.scope || undefined}>{badge.label}</span>
             ))}
           </div>
         ) : null}
         {!compact ? (
           <>
             {profile.publicBio ? <p className="compact-subtitle">{profile.publicBio}</p> : null}
+            {badges.length ? (
+              <details className="community-badge-meaning" data-badge-meaning="true">
+                <summary>What these badges mean</summary>
+                <ul>{badges.map((badge) => <li key={badge.key}><strong>{badge.label}:</strong> {badge.scope}</li>)}</ul>
+                <p className="compact-subtitle">{trustBadgeReviewNote(profile)}</p>
+              </details>
+            ) : null}
             <p className="compact-subtitle">{profile.contributionLine}</p>
             <p className="compact-subtitle">
               {profile.canSubmitCommunityGuesses
@@ -11025,7 +11041,7 @@ export default function App() {
       reason: String(kidsProgramForm.reason || "").trim(),
       requestedAccess: kidsProgramForm.requestedAccess,
       agreesNoResale: true,
-      consentText: "I agree Code 3 TCG may contact me about Kids Program opportunities.",
+      consentText: SPARK_CONTACT_CONSENT,
       status: "interest_submitted",
       createdAt: now,
       updatedAt: now,
@@ -11049,7 +11065,7 @@ export default function App() {
       message: "Your family request is private and marked Interest Submitted.",
       actionUrl: "/kids-program",
     });
-    setVaultToast("The Spark request submitted privately.");
+    setVaultToast("Saved privately on this device. It isn't sent to Code 3 TCG yet, so email support@code3tcg.com to reach the team.");
     setKidsProgramRequestStep(5);
   }
 
@@ -11113,7 +11129,7 @@ export default function App() {
       city: String(sponsorForm.city || "").trim(),
       partnershipTypes: sponsorForm.partnershipTypes,
       message: String(sponsorForm.message || "").trim(),
-      consentText: "I agree Code 3 TCG may contact me about partnership opportunities.",
+      consentText: SPONSOR_CONTACT_CONSENT,
       status: "new",
       createdAt: new Date().toISOString(),
     };
@@ -11132,7 +11148,8 @@ export default function App() {
       message: "",
       consent: false,
     });
-    setVaultToast("Thank you - we'll reach out soon.");
+    // #68: this request is saved on this device only; nothing sends it to Code 3 TCG yet.
+    setVaultToast("Saved on this device. It isn't sent to Code 3 TCG yet, so email support@code3tcg.com to reach the team.");
   }
 
   function updateSponsorStatus(recordId, status) {
@@ -11768,7 +11785,7 @@ export default function App() {
       supabase.from("stores").select("id", { count: "exact", head: true }).in("state", ["Virginia", "VA"])
     );
     nextStatus.directoryStateStores = await countQuery(
-      "VA, MD, DC and NC stores",
+      "Directory stores in every state",
       supabase.from("stores").select("id", { count: "exact", head: true }).in("state", STORE_DIRECTORY_STATES.flatMap((state) => [state.name, state.code]))
     );
     const missingImageNulls = await countQuery(
@@ -11864,29 +11881,62 @@ export default function App() {
   }
 
   async function loadImportedPokemonCatalog(searchTerm = catalogSearch, options = {}) {
+    // #16 (Dec 12 2026): an add picker's search (options.scope "picker") uses its own words and none of the
+    // Market's filters, which the picker does not show, and keeps its rows, loading state and request apart
+    // from the Market's search, so neither one replaces the other's results.
+    const pickerScope = options.scope === "picker";
     const pageSize = clampPageSize(options.pageSize || catalogPageSize || supabaseCatalogStatus.pageSize, SUPABASE_CATALOG_PAGE_SIZE);
-    const effectiveProductType = options.productType ?? catalogTypeFilter;
-    const effectiveSetName = options.setName ?? catalogSetFilter;
-    const effectiveDataFilter = options.dataFilter ?? catalogDataFilter;
-    const effectiveRarity = options.rarity ?? catalogRarityFilter;
-    const effectiveLanguage = catalogSearchLanguageChoice(options.language ?? catalogLanguageFilter);
-    const requestId = supabaseCatalogRequestId.current + 1;
-    supabaseCatalogRequestId.current = requestId;
-    supabaseCatalogAbortRef.current?.abort?.();
+    const effectiveProductType = options.productType ?? (pickerScope ? "All" : catalogTypeFilter);
+    const effectiveSetName = options.setName ?? (pickerScope ? "All" : catalogSetFilter);
+    const effectiveDataFilter = options.dataFilter ?? (pickerScope ? "All" : catalogDataFilter);
+    const effectiveRarity = options.rarity ?? (pickerScope ? "All" : catalogRarityFilter);
+    const effectiveLanguage = catalogSearchLanguageChoice(options.language ?? (pickerScope ? CATALOG_SEARCH_LANGUAGE_AUTO : catalogLanguageFilter));
+    const requestRef = pickerScope ? catalogPickerRequestId : supabaseCatalogRequestId;
+    const abortRef = pickerScope ? catalogPickerAbortRef : supabaseCatalogAbortRef;
+    const requestId = requestRef.current + 1;
+    requestRef.current = requestId;
+    abortRef.current?.abort?.();
     const searchController = typeof AbortController !== "undefined" ? new AbortController() : null;
-    supabaseCatalogAbortRef.current = searchController;
-    const page = Math.max(1, Number(options.page || supabaseCatalogStatus.page || 1));
+    abortRef.current = searchController;
+    const page = Math.max(1, Number(options.page || (pickerScope ? 1 : supabaseCatalogStatus.page) || 1));
     const mode = options.mode || "general";
     const force = Boolean(options.forceSearch);
-    const barcode = options.barcode ?? catalogBarcodeSearch;
+    const barcode = options.barcode ?? (pickerScope ? "" : catalogBarcodeSearch);
     // A search that found nothing in Pokémon and showed other games keeps reading them on its later pages.
-    const gameChoice = options.game ?? (page > 1 && catalogSearchedGameRef.current === CATALOG_GAME_OTHERS ? CATALOG_GAME_OTHERS : catalogGame);
-    const productGroup = options.productGroup || (
+    const gameChoice = options.game ?? (pickerScope ? CATALOG_GAME_AUTO : page > 1 && catalogSearchedGameRef.current === CATALOG_GAME_OTHERS ? CATALOG_GAME_OTHERS : catalogGame);
+    const productGroup = options.productGroup || (pickerScope ? "All" :
       catalogKindFilter === "card" ? "Cards" :
       catalogKindFilter === "sealed" ? "Sealed" :
       catalogKindFilter === "other" ? "Other" :
       "All"
     );
+    const pickerQuery = String(searchTerm || "").trim();
+    // A picker's finished search: its rows stay in the shared product list for the picker to read.
+    const finishPickerSearch = (rows) => {
+      const ids = rows.map((product) => String(product.id));
+      catalogPickerIdsRef.current = new Set(ids);
+      setCatalogProducts((current) => mergeCatalogProductLists(rows, current, localCatalogSeedProducts));
+      setCatalogPickerSearch({ query: pickerQuery, ids, loading: false });
+    };
+    // One filter rule for every list this loader builds on the device (the bundled catalog, the bundled rows
+    // joined to a first page, and the cached rows used when the search cannot finish).
+    const fitsLoaderFilters = (product) => {
+      if (productGroup === "Cards" && !isCatalogCardProduct(product)) return false;
+      if (productGroup === "Sealed" && !isCatalogSealedProduct(product)) return false;
+      if (productGroup === "Other" && (isCatalogCardProduct(product) || isCatalogSealedProduct(product))) return false;
+      if (effectiveSetName !== "All" && product.setName !== effectiveSetName && product.expansion !== effectiveSetName) return false;
+      if (effectiveProductType !== "All" && product.productType !== effectiveProductType) return false;
+      if (effectiveRarity !== "All" && product.rarity !== effectiveRarity) return false;
+      // The Language choice is for Pokémon cards; another game's rows are filed in English.
+      if (!catalogRowIsOtherGame(product)) {
+        if (!catalogRowFitsSearchLanguage(product, effectiveLanguage)) return false;
+      }
+      const hasPrice = Number(product.marketPrice || product.marketValue || 0) > 0;
+      if (effectiveDataFilter === "Has market price" && !hasPrice) return false;
+      if (effectiveDataFilter === "Missing price" && hasPrice) return false;
+      if (effectiveDataFilter === "Has image" && !catalogImage(product)) return false;
+      return true;
+    };
     const hasCriteria = hasCatalogSearchCriteria({
       query: searchTerm,
       barcode,
@@ -11898,6 +11948,11 @@ export default function App() {
     });
 
     if (!force && !hasCriteria) {
+      if (pickerScope) {
+        catalogPickerIdsRef.current = new Set();
+        setCatalogPickerSearch({ query: pickerQuery, ids: [], loading: false });
+        return;
+      }
       setCatalogSearchHasRun(false);
       setCatalogPagedResultIds([]);
       setCatalogProducts((current) => current.filter((product) => product.sourceType !== "supabase"));
@@ -11926,30 +11981,21 @@ export default function App() {
       .catch(() => localCatalogSeedProductsRef.current || []);
 
     if (BETA_LOCAL_MODE || !isSupabaseConfigured || !supabase) {
-      setSupabaseCatalogStatus((current) => ({ ...current, loading: true, error: "", page, pageSize }));
+      if (pickerScope) setCatalogPickerSearch((current) => ({ ...current, query: pickerQuery, loading: true }));
+      else setSupabaseCatalogStatus((current) => ({ ...current, loading: true, error: "", page, pageSize }));
       const seedProductsForSearch = await localSeedPromise;
-      if (requestId !== supabaseCatalogRequestId.current) return;
+      if (requestId !== requestRef.current) return;
       const searchValue = cleanedSearch || barcode || (effectiveSetName !== "All" ? effectiveSetName : "") || (effectiveProductType !== "All" ? effectiveProductType : "");
       const localMatches = searchValue
         ? getLocalCatalogSeedCandidates(searchValue, seedProductsForSearch.length, seedProductsForSearch, true)
         : seedProductsForSearch || [];
-      const matchingLocalProducts = localMatches
-        .filter((product) => {
-          if (productGroup === "Cards" && !isCatalogCardProduct(product)) return false;
-          if (productGroup === "Sealed" && !isCatalogSealedProduct(product)) return false;
-          if (productGroup === "Other" && (isCatalogCardProduct(product) || isCatalogSealedProduct(product))) return false;
-          if (effectiveSetName !== "All" && product.setName !== effectiveSetName && product.expansion !== effectiveSetName) return false;
-          if (effectiveProductType !== "All" && product.productType !== effectiveProductType) return false;
-          if (effectiveRarity !== "All" && product.rarity !== effectiveRarity) return false;
-          if (!catalogRowFitsSearchLanguage(product, effectiveLanguage)) return false;
-          const hasPrice = Number(product.marketPrice || product.marketValue || 0) > 0;
-          if (effectiveDataFilter === "Has market price" && !hasPrice) return false;
-          if (effectiveDataFilter === "Missing price" && hasPrice) return false;
-          if (effectiveDataFilter === "Has image" && !catalogImage(product)) return false;
-          return true;
-        });
+      const matchingLocalProducts = localMatches.filter(fitsLoaderFilters);
       // Count/filter normalized seed metadata, then enrich only the visible page.
       const filteredLocalMatches = matchingLocalProducts.slice((page - 1) * pageSize, page * pageSize).map(mapCatalog);
+      if (pickerScope) {
+        finishPickerSearch(filteredLocalMatches);
+        return;
+      }
       setCatalogSearchHasRun(true);
       setCatalogPagedResultIds(filteredLocalMatches.map((product) => String(product.id)));
       setCatalogProducts((current) => mergeCatalogProductLists(filteredLocalMatches, current.filter((product) => product.sourceType !== "supabase"), localCatalogSeedProducts));
@@ -11974,7 +12020,8 @@ export default function App() {
       return;
     }
 
-    setSupabaseCatalogStatus({
+    if (pickerScope) setCatalogPickerSearch((current) => ({ ...current, query: pickerQuery, loading: true }));
+    else setSupabaseCatalogStatus({
       loading: true,
       loadedCount: 0,
       page,
@@ -12005,7 +12052,7 @@ export default function App() {
         setName: effectiveSetName,
         dataFilter: effectiveDataFilter,
         rarity: effectiveRarity,
-        sort: catalogSort,
+        sort: pickerScope ? "bestMatch" : catalogSort,
         page,
         pageSize,
         force,
@@ -12014,14 +12061,20 @@ export default function App() {
         language: effectiveLanguage,
       });
     } catch (error) {
-      if (requestId !== supabaseCatalogRequestId.current) return;
+      if (requestId !== requestRef.current) return;
       if (error?.name === "AbortError") return;
       if (catalogProducts.length) {
-        // A103: the cached fallback honors the data filter too.
-        const cachedPool = catalogDataFilter === "Has image" ? catalogProducts.filter((product) => getCatalogImage(product)) : catalogProducts;
-        const cachedMatches = cleanedSearch || barcode
-          ? getLocalCatalogSeedMatches(cleanedSearch || barcode, pageSize, cachedPool)
-          : cachedPool.slice(0, pageSize);
+        // A103 and #16: the cached fallback honours every filter the search had (the same rule as the bundled
+        // catalog), counts all its matches, and pages through them.
+        const cachedPool = catalogProducts.filter(fitsLoaderFilters);
+        const allCachedMatches = cleanedSearch || barcode
+          ? getLocalCatalogSeedMatches(cleanedSearch || barcode, cachedPool.length, cachedPool)
+          : cachedPool;
+        const cachedMatches = allCachedMatches.slice((page - 1) * pageSize, page * pageSize);
+        if (pickerScope) {
+          finishPickerSearch(cachedMatches);
+          return;
+        }
         setCatalogSearchHasRun(true);
         setCatalogPagedResultIds(cachedMatches.map((product) => String(product.id)));
         setSupabaseCatalogStatus({
@@ -12029,10 +12082,10 @@ export default function App() {
           loadedCount: cachedMatches.length,
           page,
           pageSize,
-          totalCount: cachedMatches.length,
-          hasMore: false,
+          totalCount: allCachedMatches.length,
+          hasMore: page * pageSize < allCachedMatches.length,
           message: cachedMatches.length
-            ? `Catalog search is unavailable. Showing ${cachedMatches.length} matching cached item${cachedMatches.length === 1 ? "" : "s"} for "${cleanedSearch || barcode}".`
+            ? `Catalog search is unavailable. Showing ${cachedMatches.length} of ${allCachedMatches.length} matching cached item${allCachedMatches.length === 1 ? "" : "s"} for "${cleanedSearch || barcode}".`
             : `Catalog search is unavailable. No matching cached items were found for "${cleanedSearch || barcode}". Try again or adjust your search.`,
           error: "",
           exactMatchCount: 0,
@@ -12042,6 +12095,11 @@ export default function App() {
           alternateCount: 0,
           coverageWarning: null,
         });
+        return;
+      }
+      // A picker offers its own manual entry; it gets no made-up draft result.
+      if (pickerScope) {
+        finishPickerSearch([]);
         return;
       }
       const fallbackName = cleanedSearch || barcode || "Market search item";
@@ -12081,23 +12139,32 @@ export default function App() {
       });
       return;
     }
-    if (requestId !== supabaseCatalogRequestId.current) return;
+    if (requestId !== requestRef.current) return;
 
     const searchedGame = result.searchedGame || "pokemon";
     const pokemonResults = searchedGame === "pokemon";
-    if (page === 1) catalogSearchedGameRef.current = searchedGame;
+    if (page === 1 && !pickerScope) catalogSearchedGameRef.current = searchedGame;
     const importedProducts = (result.rows || []).map(mapCatalog);
     const seedProductsForSearch = await localSeedPromise;
-    // The bundled seed is Pokémon only: it joins Pokémon results, never another game's.
-    const localSeedMatches = page === 1 && pokemonResults ? getLocalCatalogSeedMatches(cleanedSearch || barcode, pageSize, seedProductsForSearch) : [];
+    if (requestId !== requestRef.current) return;
+    // The bundled seed is Pokémon only: it joins Pokémon results, never another game's. #16: it joins only
+    // with the rows that fit the search's filters, like the catalog's own rows.
+    const localSeedMatches = page === 1 && pokemonResults
+      ? getLocalCatalogSeedMatches(cleanedSearch || barcode, pageSize, seedProductsForSearch.filter(fitsLoaderFilters))
+      : [];
     // Another game's results are matched to the words searched ("lorcana scar 1/204" searched "scar 1/204").
     const matchQuery = pokemonResults ? cleanedSearch || barcode : String(result.searchedQuery || "").trim() || barcode;
     const combinedProducts = mergeCatalogProductLists(importedProducts, localSeedMatches)
       .filter((product) => catalogCardQueryMatchesRow(matchQuery, product))
       .slice(0, pageSize);
+    if (pickerScope) {
+      finishPickerSearch(combinedProducts);
+      return;
+    }
     setCatalogPagedResultIds(combinedProducts.map((product) => String(product.id)));
     setCatalogProducts((current) => {
-      const baseline = options.append ? current : current.filter((product) => product.sourceType !== "supabase");
+      // An open picker's rows stay when the Market's search replaces its own.
+      const baseline = options.append ? current : current.filter((product) => product.sourceType !== "supabase" || catalogPickerIdsRef.current.has(String(product.id)));
       return mergeCatalogProductLists(combinedProducts, baseline, localCatalogSeedProducts);
     });
     setCatalogSearchHasRun(true);
@@ -12112,6 +12179,9 @@ export default function App() {
       result,
     }) : null;
     const visibleMatchCount = combinedProducts.length;
+    // #16 (Dec 12 2026): a count of a thousand or more is the database's guess ("about"); a ranked search
+    // whose matches fill its window has at least that many.
+    const countKind = result.countKind || "exact";
     const loadedEnd = totalCount === null ? from + visibleMatchCount : Math.min(from + visibleMatchCount, totalCount);
     const missText = result.exactMiss ? " No exact barcode match found." : "";
     const fallbackText = result.usedFallback ? " Search is using the safe compatibility view for this beta build." : "";
@@ -12124,9 +12194,10 @@ export default function App() {
       page,
       pageSize,
       totalCount,
+      countKind,
       hasMore: Boolean(result.hasMore),
       message: visibleMatchCount
-        ? `Showing ${from + 1}-${loadedEnd} of ${totalCount ?? "many"} catalog matches.${gameText}${result.exactCount ? ` ${result.exactCount} exact match${result.exactCount === 1 ? "" : "es"} prioritized.` : ""}${missText}${fallbackText}`
+        ? `Showing ${from + 1}-${loadedEnd} of ${catalogCountWords(totalCount, countKind)} catalog matches.${gameText}${result.exactCount ? ` ${result.exactCount} exact match${result.exactCount === 1 ? "" : "es"} prioritized.` : ""}${missText}${fallbackText}`
         : `No matching products found. Try a different name, set, barcode, or product type.${missText}${fallbackText}`,
       error: "",
       exactMatchCount: result.exactCount || 0,
@@ -12226,7 +12297,7 @@ export default function App() {
       onCatalogSearchDue(query, {
         page: 1,
         pageSize: catalogPageSize,
-        mode: barcode ? "barcode" : "general",
+        mode: catalogSearchModeFor(query, barcode),
         barcode,
         forceSearch: true,
       }).then(() => scrollToResultsTop(catalogResultsRef));
@@ -12251,33 +12322,26 @@ export default function App() {
     const exactIdentifier = /^\d{6,}$/.test(lookup);
     if (!lookup || (lookup.length < 2 && !exactIdentifier)) return undefined;
     const timer = window.setTimeout(() => {
+      // #16: the picker's own search, with none of the Market's filters (see loadImportedPokemonCatalog).
       void onCatalogSearchDue(lookup, {
         page: 1,
         pageSize: Math.min(24, catalogPageSize || 24),
         mode: exactIdentifier ? "barcode" : "general",
         barcode: exactIdentifier ? lookup : "",
         forceSearch: true,
+        scope: "picker",
       });
     }, 280);
     return () => window.clearTimeout(timer);
-  }, [activeFlowModal?.type, multiDestinationStep, multiDestinationMatchSearchOpen, multiDestinationCatalogQuery, catalogPageSize, catalogKindFilter, catalogTypeFilter, catalogSetFilter, catalogDataFilter, catalogRarityFilter, catalogLanguageFilter, catalogSort, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun]);
+  }, [activeFlowModal?.type, multiDestinationStep, multiDestinationMatchSearchOpen, multiDestinationCatalogQuery, catalogPageSize]);
 
   useEffect(() => {
     let frameId = 0;
-    let settleTimer = 0;
     const lastScrollY = { current: window.scrollY || 0 };
     const downDistance = { current: 0 };
     const upDistance = { current: 0 };
-    const setFabVisible = (visible) => {
-      setShowMobileQuickAddFab((current) => (current === visible ? current : visible));
-    };
 
     function handleScroll() {
-      if (settleTimer) window.clearTimeout(settleTimer);
-      settleTimer = window.setTimeout(() => {
-        const settledY = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
-        setFabVisible(settledY <= 96);
-      }, 1000);
       if (frameId) return;
 
       frameId = window.requestAnimationFrame(() => {
@@ -12287,7 +12351,6 @@ export default function App() {
         if (currentScrollY <= 24) {
           setShowTopbarActions(true);
           setShowFullTopbar(true);
-          setFabVisible(true);
           downDistance.current = 0;
           upDistance.current = 0;
         } else if (Math.abs(delta) >= 5) {
@@ -12295,9 +12358,6 @@ export default function App() {
           if (delta > 0) {
             downDistance.current += delta;
             upDistance.current = 0;
-            if (currentScrollY > 28 && downDistance.current >= 8) {
-              setFabVisible(false);
-            }
             if (currentScrollY > 96 && downDistance.current >= 72) {
               setShowFullTopbar(false);
               downDistance.current = 0;
@@ -12307,11 +12367,9 @@ export default function App() {
             downDistance.current = 0;
             if (currentScrollY <= 96) {
               setShowFullTopbar(true);
-              setFabVisible(true);
               upDistance.current = 0;
             } else if (upDistance.current >= 36) {
               setShowFullTopbar(true);
-              setFabVisible(false);
               upDistance.current = 0;
             }
           }
@@ -12327,7 +12385,6 @@ export default function App() {
     return () => {
       window.removeEventListener("scroll", handleScroll);
       if (frameId) window.cancelAnimationFrame(frameId);
-      if (settleTimer) window.clearTimeout(settleTimer);
     };
   }, []);
 
@@ -12358,10 +12415,6 @@ export default function App() {
   }, [inventorySearch, inventoryStatusFilter, inventoryPurchaserFilter, inventoryPhysicalLocationFilter, inventorySort]);
 
   useEffect(() => {
-    setScoutReportsPage(1);
-  }, [scoutReportFilter]);
-
-  useEffect(() => {
     setTidepoolPage(1);
   }, [tidepoolFilter]);
 
@@ -12389,12 +12442,30 @@ export default function App() {
       onCatalogSearchDue(query, {
         page: 1,
         pageSize: catalogPageSize,
-        mode: barcode ? "barcode" : "general",
+        mode: catalogSearchModeFor(query, barcode),
         barcode,
       }).then(() => scrollToResultsTop(catalogResultsRef));
     }, 80);
     return () => window.clearTimeout(timer);
-  }, [catalogKindFilter, catalogDataFilter, catalogSetFilter, catalogTypeFilter, catalogRarityFilter, catalogLanguageFilter, catalogSort, catalogPageSize, catalogSearchHasRun, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun]);
+  }, [catalogKindFilter, catalogDataFilter, catalogSetFilter, catalogTypeFilter, catalogRarityFilter, catalogLanguageFilter, catalogGame, catalogSort, catalogPageSize, catalogSearchHasRun, catalogRefreshQuery, catalogRefreshBarcode, catalogRefreshCanRun]);
+
+  // #16 (Dec 12 2026): the app's own filters (era, year, printing, condition, graded, owned, watched, price
+  // history, value range, the Market's Near Retail tab) narrow the page the catalog sent, so changing one
+  // goes back to the first page instead of filtering whatever page was open. The search filters above
+  // already search page 1 again.
+  const catalogClientFilterKey = [catalogEraFilter, catalogYearFilter, catalogVariantFilter, catalogConditionFilter, catalogGradedFilter, catalogOwnedFilter, catalogWatchlistFilter, catalogHistoryFilter, catalogMinValue, catalogMaxValue, marketCatalogDealFilter].join("|");
+  const catalogClientFilterKeyRef = useRef(catalogClientFilterKey);
+  const onCatalogClientFiltersChanged = useEffectEvent(() => {
+    if (!catalogSearchHasRun || !catalogRefreshCanRun) return;
+    if ((Number(supabaseCatalogStatus.page) || 1) <= 1) return;
+    void goToCatalogPage(1);
+  });
+  useEffect(() => {
+    if (catalogClientFilterKeyRef.current === catalogClientFilterKey) return undefined;
+    catalogClientFilterKeyRef.current = catalogClientFilterKey;
+    const timer = window.setTimeout(() => onCatalogClientFiltersChanged(), 250);
+    return () => window.clearTimeout(timer);
+  }, [catalogClientFilterKey]);
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
@@ -12911,6 +12982,18 @@ export default function App() {
       }));
     }
 
+    // #29: a card that comes in several printings needs the person's pick before it is saved
+    // as an owned copy, a sale item or a want (adding it to the Market catalog alone does not).
+    const printingMatters = !selectedDestinations.length || selectedDestinations.some((key) => key !== "tidetradr");
+    if (includesStep("item") && form.printingChoiceNeeded && printingMatters && !String(form.variant || "").trim()) {
+      push(multiDestinationValidationError({
+        id: "printing",
+        step: "item",
+        label: "Printing",
+        message: "Pick which printing your copy is. This card comes in more than one.",
+      }));
+    }
+
     if (includesStep("destination") && !selectedDestinations.length) {
       push(multiDestinationValidationError({
         id: "destination",
@@ -13038,6 +13121,7 @@ export default function App() {
     const defaultVariant = product
       ? (getCatalogVariantOptions(product).find((variant) => variant.isDefault) || getCatalogVariantOptions(product)[0] || null)
       : null;
+    const printing = product ? catalogPrintingChoiceForProduct(product) : { ask: false, names: [], ids: {} };
     const directKnown = product ? buildCatalogAutofillDetails(product) : {};
     const companionKnown = product ? findCatalogAutofillCompanion(product, directKnown) : {};
     const known = {
@@ -13071,7 +13155,11 @@ export default function App() {
       productType: known.productType || normalizedInventoryProductType(product || current),
       category: known.category || current.category,
       setName: known.setName || current.setName,
-      variant: defaultVariant?.variantName || current.variant,
+      variant: printing.ask ? "" : defaultVariant?.variantName || current.variant,
+      catalogVariantId: printing.ask ? "" : defaultVariant?.id || current.catalogVariantId || "",
+      printingChoiceNeeded: printing.ask,
+      printingChoices: printing.names,
+      printingVariantIds: printing.ids,
       upcSku: known.upc || known.sku || current.upcSku,
       msrpPrice: known.msrpPrice || current.msrpPrice,
       marketPrice: known.marketPrice || current.marketPrice,
@@ -13101,6 +13189,10 @@ export default function App() {
     setMultiDestinationForm((current) => ({
       ...current,
       catalogProductId: "",
+      catalogVariantId: "",
+      printingChoiceNeeded: false,
+      printingChoices: [],
+      printingVariantIds: {},
       tidetradr: {
         ...current.tidetradr,
         existingProductId: "",
@@ -13121,6 +13213,7 @@ export default function App() {
       mode: exactIdentifier ? "barcode" : "general",
       barcode: exactIdentifier ? normalizedLookupCode || lookup : "",
       forceSearch: true,
+      scope: "picker",
       ...options,
     });
   }
@@ -13298,7 +13391,7 @@ export default function App() {
 
   function cancelVaultEdit(force = false) {
     if (!force && isEditingVaultItem()) {
-      const leave = window.confirm("You have unsaved changes. Leave without saving?");
+      const leave = window.confirm(UNSAVED_FORM_PROMPT);
       if (!leave) return false;
     }
     setEditingItemId(null);
@@ -15460,15 +15553,17 @@ export default function App() {
   async function submitTidepoolFlag() {
     if (!tidepoolFlagTarget?.postId) return;
     const target = tidepoolFlagTarget;
+    // #64: moderators get the note with private details taken out, as previewed in the form.
+    const note = moderatorReportPreview(tidepoolFlagDetails).text;
     const updated = flagTidepoolPost(target, {
       reason: tidepoolFlagReason,
-      details: tidepoolFlagDetails,
+      details: note,
       userId: currentUserProfile.userId || "local-beta",
     });
     updateTidepoolPost(target.postId, updated);
     setTidepoolFlagTarget(null);
     setTidepoolFlagDetails("");
-    const sent = await sendContentReportToModerators({ kind: "community_post", targetId: target.postId, reason: tidepoolFlagReason, details: tidepoolFlagDetails, authorId: target.userId, summary: target.title || target.body || "" });
+    const sent = await sendContentReportToModerators({ kind: "community_post", targetId: target.postId, reason: tidepoolFlagReason, details: note, authorId: target.userId, summary: target.title || target.body || "" });
     setVaultToast(sent ? "Thanks — admins will review this." : "Report saved on this device but not sent. Sign in, or email support@code3tcg.com if it's urgent.");
   }
 
@@ -15699,7 +15794,8 @@ export default function App() {
         localCatalogSeedProductsRef.current = seededProducts;
         setLocalCatalogSeedProducts(seededProducts);
         setLocalCatalogProductUpcs(Array.isArray(catalogData.POKEMON_PRODUCT_UPCS) ? catalogData.POKEMON_PRODUCT_UPCS : []);
-        setCatalogProducts((current) => mergeCatalogProductLists(current, seededProducts));
+        // Copies of built-in rows saved by older versions, with no edits of their own, give way to the tagged row.
+        setCatalogProducts((current) => mergeCatalogProductLists(replaceUneditedSeedCopies(current, seededProducts), seededProducts));
         localCatalogSeedStatusRef.current = "ready";
         setLocalCatalogSeedStatus("ready");
         return seededProducts;
@@ -15786,8 +15882,14 @@ export default function App() {
     (activeTab === "adminReview" && adminHeavyDataVisible) ||
     (activeTab === "dashboard" && scoutSubTabTarget?.tab === "stores")
   );
-  // Admin review checks every directory state; everyone else gets their own.
-  const storeSeedStates = activeTab === "adminReview" ? STORE_DIRECTORY_STATE_CODES : [storeDirectoryState];
+  // Everyone, admins included, loads their own Restocks state's directory (the state
+  // picker switches it), plus the states around the area chosen in Restocks ("near
+  // Austin, TX" needs Texas). All 50 states and DC together are tens of thousands of stores.
+  const [restockBrowseArea] = useNearbyPreference();
+  const restockAreaStates = restockBrowseArea.mode === "nearby" && restockBrowseArea.area
+    ? storeStatesNear(restockBrowseArea.area.lat, restockBrowseArea.area.lng, restockBrowseArea.radius)
+    : [];
+  const storeSeedStates = [...new Set([storeDirectoryState, ...restockAreaStates])];
   const storeSeedStatesKey = storeSeedStates.join(",");
 
   useEffect(() => {
@@ -17058,7 +17160,34 @@ export default function App() {
     // state still held the last person's purchasers, watchlists, comparisons and drafts. Save
     // anything pending for them, then reload so nothing of theirs stays in memory.
     localStoreSaver.flush();
+    // #69 (Nov 29 2026): the scanner's recent-scans list is kept per device, not per account,
+    // so it is emptied here; the next person on a shared device does not see what was scanned.
+    writeRecentScans([]);
     if (typeof window !== "undefined" && !BETA_LOCAL_MODE) window.location.assign("/");
+  }
+
+  // #69 (Nov 29 2026): switching to another collection (a child's, a family one, a business)
+  // closes what was open in the last one and clears its unsaved import text, receipt scan and
+  // list searches, so one person's records and drafts are not shown or saved in another's.
+  // Saved records are never touched. Opening a different account reloads the whole app.
+  function clearWorkspaceScopedSelections() {
+    setSelectedVaultDetailId("");
+    setSelectedForgeDetailId("");
+    setSelectedVaultSetId("");
+    setSelectedVaultCardGroupKey("");
+    setSelectedReceiptId("");
+    setSelectedListingId("");
+    setSelectedExpenseVendorKey("");
+    setSelectedMileageVehicleKey("");
+    setReceiptScanDraft(null);
+    setBulkImportText("");
+    setVaultSearch("");
+    setInventorySearch("");
+    setExpenseSearchQuery("");
+    setScanBatch([]);
+    setVaultPage(1);
+    setForgeInventoryPage(1);
+    setMarketWatchPage(1);
   }
 
   function changeActiveWorkspace(workspaceId) {
@@ -17068,12 +17197,10 @@ export default function App() {
       setWorkspaceMessage("Restore that collection before switching to it.");
       return;
     }
+    if (String(workspaceId) !== String(activeWorkspaceId)) clearWorkspaceScopedSelections();
     setActiveWorkspaceId(workspaceId);
     setWorkspaceInviteForm((current) => ({ ...current, workspaceId }));
     setWorkspaceMessage(`Switched to ${workspace?.name || "collection"}.`);
-    setVaultPage(1);
-    setForgeInventoryPage(1);
-    setMarketWatchPage(1);
   }
 
   async function createWorkspace(event) {
@@ -17143,6 +17270,7 @@ export default function App() {
       setWorkspaces((current) => [mappedWorkspace, ...current.filter((entry) => String(entry.id) !== String(mappedWorkspace.id))]);
       setWorkspaceMembers((current) => [mappedMember, ...current.filter((entry) => !(String(entry.workspaceId || entry.workspace_id) === String(mappedWorkspace.id) && String(entry.userId || entry.user_id) === String(user.id)))]);
       setWorkspaceForm({ name: "", type: "business" });
+      clearWorkspaceScopedSelections();
       setActiveWorkspaceId(mappedWorkspace.id);
       setWorkspaceInviteForm((current) => ({ ...current, workspaceId: mappedWorkspace.id }));
       setWorkspaceMessage(`${mappedWorkspace.name} created. Personal data was not moved or shared.`);
@@ -17153,6 +17281,7 @@ export default function App() {
     setWorkspaces((current) => [workspace, ...current]);
     setWorkspaceMembers((current) => [ownerMember, ...current]);
     setWorkspaceForm({ name: "", type: "business" });
+    clearWorkspaceScopedSelections();
     setActiveWorkspaceId(workspace.id);
     setWorkspaceInviteForm((current) => ({ ...current, workspaceId: workspace.id }));
     setWorkspaceMessage(`${workspace.name} created. Personal data was not moved or shared.`);
@@ -17567,6 +17696,7 @@ export default function App() {
         !(String(entry.workspaceId || entry.workspace_id) === String(invite.workspaceId) && String(entry.email || "").toLowerCase() === String(invite.email || "").toLowerCase())
       )];
     });
+    clearWorkspaceScopedSelections();
     setActiveWorkspaceId(invite.workspaceId);
     setWorkspaceMessage(`Invite accepted. You are now viewing ${workspaces.find((workspace) => workspace.id === invite.workspaceId)?.name || "that workspace"}.`);
   }
@@ -17595,6 +17725,7 @@ export default function App() {
     )));
 
     if (workspaceId) {
+      clearWorkspaceScopedSelections();
       setActiveWorkspaceId(workspaceId);
       setWorkspaceMembers((current) => {
         const activeMember = normalizeWorkspaceMember({
@@ -19148,32 +19279,42 @@ export default function App() {
   // instead of starting another (the old check read a stale batch). Products
   // already in memory are checked first, then the online catalog and the large
   // local seed run at the same time; the seed is only awaited when online found nothing.
+  // #29 (Nov 29 2026): the lookup returns every product that carries the code, so a
+  // shared barcode asks which one instead of saving the first match.
   function lookupBarcodeProduct(code) {
     const cache = scanBarcodeCacheRef.current;
     if (cache.has(code)) return cache.get(code);
     const lookup = (async () => {
       try {
-        const inMemory = findCatalogProductsByBarcode(catalogProducts, code)[0];
-        if (inMemory) return inMemory;
+        const inMemory = uniqueBarcodeCandidates(findCatalogProductsByBarcode(catalogProducts, code));
+        if (inMemory.length) return inMemory;
         const seedPromise = loadLocalCatalogSeed("barcode batch").catch(() => []);
         if (isSupabaseConfigured && supabase) {
           const normalized = normalizeBarcodeValue(code) || code;
           try {
             const result = await searchPokemonCatalogOnDemand({ supabase, query: normalized, barcode: normalized, mode: "barcode", page: 1, pageSize: 4, force: true });
-            const remote = (result.rows || []).map(mapCatalog).find((item) => catalogIdentifiersForProduct(item).includes(normalized));
-            if (remote) return remote;
+            const remote = uniqueBarcodeCandidates((result.rows || []).map(mapCatalog).filter((item) => catalogIdentifiersForProduct(item).includes(normalized)));
+            if (remote.length) return remote;
           } catch {
             // Fall through to the local seed.
           }
         }
         const seedProducts = await seedPromise;
-        return findCatalogProductsByBarcode(mergeCatalogProductLists(catalogProducts, seedProducts), code)[0] || null;
+        return uniqueBarcodeCandidates(findCatalogProductsByBarcode(mergeCatalogProductLists(catalogProducts, seedProducts), code));
       } catch {
-        return null;
+        return [];
       }
     })();
     cache.set(code, lookup);
     return lookup;
+  }
+
+  function describeBarcodeProduct(product) {
+    return {
+      itemName: catalogTitle(product),
+      marketValue: getTideTradrMarketInfo(product).currentMarketValue || product.marketPrice || "",
+      detail: [product.setName || product.set_name || "", product.language ? normalizeCardLanguage(product.language) : "", product.productType || product.product_type || ""].filter(Boolean).join(" · "),
+    };
   }
 
   async function handleRapidBarcode(code) {
@@ -19181,20 +19322,14 @@ export default function App() {
     if (!clean) return;
     setScanBatch((current) => tallyBarcode(current, { code: clean }));
     const alreadyLooked = scanBarcodeCacheRef.current.has(clean);
-    const product = await lookupBarcodeProduct(clean);
-    if (alreadyLooked) {
-      // Fill in rows that were cleared and scanned again; leave counts alone.
-      setScanBatch((current) => current.map((row) => (row.code === clean && !row.status
-        ? (product ? { ...row, status: "found", product, catalogItemId: product.id, itemName: catalogTitle(product), marketValue: getTideTradrMarketInfo(product).currentMarketValue || product.marketPrice || "" } : { ...row, status: "missing" })
-        : row)));
-      return;
-    }
-    setScanBatch((current) => current.map((row) => {
-      if (row.code !== clean) return row;
-      if (!product) return { ...row, status: "missing" };
-      const marketInfo = getTideTradrMarketInfo(product);
-      return { ...row, status: "found", product, catalogItemId: product.id, itemName: catalogTitle(product), marketValue: marketInfo.currentMarketValue || product.marketPrice || "" };
-    }));
+    const candidates = await lookupBarcodeProduct(clean);
+    // Only rows still waiting on a lookup take the result; a row the person already
+    // settled (or chose from several) keeps its product and count.
+    setScanBatch((current) => current.map((row) => (row.code === clean && (!row.status || (!alreadyLooked && row.status !== "found"))
+      ? applyBarcodeLookup(row, candidates, describeBarcodeProduct)
+      : row)));
+    if (alreadyLooked) return;
+    const product = candidates.length === 1 ? candidates[0] : null;
     if (product) rememberScan({ rawValue: clean, itemName: catalogTitle(product), matchedCatalogItemId: product.id, marketValue: getTideTradrMarketInfo(product).currentMarketValue || product.marketPrice || "", setName: product.setName || "" });
   }
 
@@ -19295,9 +19430,11 @@ export default function App() {
     // card-number index (about 30 ms on the live catalog); the search below scans for the
     // number in any spelling and took 1.6 s, an error for anyone not signed in. The same
     // rows serve the name-and-number match here and the number-alone match further down.
+    // Nov 29 2026 (speeds): the rows only; the quick match below needs no card facts, and the
+    // number-alone match fetches them when it gets there (one round trip less for most cards).
     let numbered = null;
     if (number && isSupabaseConfigured && supabase) {
-      try { numbered = await fetchCardsByNumberOnDemand({ supabase, number, language }); } catch { numbered = null; }
+      try { numbered = await fetchCardsByNumberOnDemand({ supabase, number, language, withFacts: false }); } catch { numbered = null; }
     }
     if (name && number && getCatalogCollectorQuery(query)) {
       if (numbered?.rows?.length) {
@@ -19352,11 +19489,14 @@ export default function App() {
     const language = catalogLanguageFor(row?.language);
     if (!number || !language || !isSupabaseConfigured || !supabase) return none;
     try {
-      const [{ rows, facts }, { cardFactsFromDetails, pickCardByNumber }] = await Promise.all([
+      const [found, { cardFactsFromDetails, pickCardByNumber }] = await Promise.all([
         numbered || fetchCardsByNumberOnDemand({ supabase, number, language }),
         import("./utils/cardClueMatch.mjs"),
       ]);
+      const rows = found?.rows;
       if (!rows?.length) return none;
+      // Rows fetched without their facts (the quick lookup) get them now.
+      const facts = found.facts || await fetchCardFactsOnDemand({ supabase, ids: rows.map((card) => card.id) }).catch(() => []);
       const factsById = new Map((facts || []).map((detail) => [String(detail.catalog_product_id), cardFactsFromDetails(detail)]));
       const typedSet = String(row.setName || "").trim().toLowerCase();
       const cards = rows.map(mapCatalog).filter((card) => !typedSet || String(card.setName || card.expansion || "").toLowerCase().includes(typedSet));
@@ -19431,7 +19571,8 @@ export default function App() {
         // "printing" (the column the server keeps) and grading in the notes line the app reads back.
         const details = cardScanSavedDetails(row, scanNotes);
         // Nov 27 2026: a French copy is filed under the English card with its own language, and
-        // shows the English card's price; a Korean copy shows no price (cardLanguagePriceRule).
+        // shows the English card's price; a Korean copy shows the Japanese card's (Nov 29 2026) and a
+        // Simplified Chinese copy shows none (cardLanguagePriceRule).
         const copyLanguage = languageForCatalogCard(row.language, product.language);
         const shared = {
           name: catalogTitle(product),
@@ -19746,7 +19887,6 @@ export default function App() {
 
 
   function openWhatDidISee(product = null) {
-    setWhatDidISeeSeedProduct(null);
     const productName = product?.name || product?.itemName || product?.productName || product?.cardName || "";
     openScoutSubmitFlow({
       action: "productSighting",
@@ -19961,6 +20101,8 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
     if (type === "sparkKidPack") return formsDiffer(sparkKidPackDraft, flowModalBaselineRef.current.sparkKidPack || BLANK_SPARK_KID_PACK_DRAFT);
     if (type === "sparkEventSupport") return formsDiffer(sparkEventSupportDraft, flowModalBaselineRef.current.sparkEventSupport || BLANK_SPARK_EVENT_SUPPORT_DRAFT);
     if (type === "collectorEventPlanner") return formsDiffer(collectorEventDraft, flowModalBaselineRef.current.collectorEventPlanner || BLANK_COLLECTOR_EVENT_PLAN);
+    // #54 (Nov 29 2026): scanned card rows, a typed item or an unsaved receipt in the Add sheet.
+    if (type === "addActionSheet") return quickAddHasDraft(quickAddWizard);
     return false;
   }
 
@@ -20099,7 +20241,12 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
   function closeFlowModal(options = {}) {
     const modal = activeFlowModal;
     if (!modal) return true;
-    if (!options.force && isFlowModalDirty(modal.type) && !window.confirm("Discard changes?")) {
+    if (!options.force && isFlowModalDirty(modal.type) && !window.confirm(UNSAVED_FORM_PROMPT)) {
+      // #54: Back already took the form's history entry away. Put it back so the form stays
+      // open and the next Back asks again.
+      if (options.fromBack && typeof window !== "undefined") {
+        window.history.pushState({ ...(window.history.state || {}), emberTideFlowModal: modal.id }, "", window.location.href);
+      }
       return false;
     }
     scoutStoreReportReturnRef.current = null;
@@ -20283,61 +20430,70 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
   // row is matched in the background with the same one-card check "Save all" uses, so
   // the row shows its card, set and price, and the list shows a running total.
   async function matchCardScanRows(rows = []) {
-    for (const row of rows) {
-      // A row with no number is still matched when the reader handed over clues, and a row
-      // with no name when its number was read in full ("75/102").
-      const fullNumber = String(row.cardNumber || "").includes("/");
-      // Nov 29 2026: a row the text alone cannot match is still checked the other ways.
-      const readable = !(!String(row.cardName || "").trim() && !row.scanClues?.namesInText?.length && !fullNumber) && !(!String(row.cardNumber || "").trim() && !row.scanClues);
-      if (!readable && !row.scanPictureHash && !scanPhotosRef.current.has(row.id)) continue;
-      let product = null;
-      let others = 0;
-      let byClues = false;
-      let byNumber = false;
-      // The number's card also has its name in what was read (Raticate 40/102, read right,
-      // picked among the cards that share the number): a plain match, nothing was hard to read.
-      let nameAgrees = false;
-      let choices = [];
-      let choicesBy = "";
-      if (readable) {
-        try { ({ card: product, others, byClues = false, byNumber = false, nameAgrees = false, choices = [], choicesBy = "" } = await matchScannedCardRow(row)); } catch { product = null; }
-      }
-      // Nov 29 2026 (owner: "all different types of matching- relying one one is a good way to fail"):
-      // the text's match is one signal; the picture memory and the AI are the others.
-      const checked = await crossCheckScannedRow(row, { card: product, choices: choices || [] });
-      let agreedNote = "";
-      let filledFrom = null;
-      if (checked.used) {
-        const decision = checked.decision;
-        if (decision.card && String(decision.card.id) !== String(product?.id || "")) {
-          product = decision.card; others = 0; byClues = false; byNumber = false; nameAgrees = true;
-        } else if (!decision.card && product) {
-          product = null;
-        }
-        if (decision.card && decision.agreedBy.some((source) => source !== "text")) agreedNote = describeAgreement(decision.agreedBy);
-        if (!decision.card) { choices = decision.choices; choicesBy = decision.choices.length ? "signals" : choicesBy; }
-        filledFrom = !readable ? (decision.card || null) : null;
-      }
-      // Nov 27 2026 (non-English cards): a card in another language is named so ("· Japanese"),
-      // and the price is the one the copy's language shows (none for a Korean copy).
-      const copyLanguage = (card) => languageForCatalogCard(row.language, card?.language);
-      const marketValue = product ? cardLanguagePrice(copyLanguage(product), Number(getTideTradrMarketInfo(product).currentMarketValue || product.marketPrice || product.midPrice || 0)) : 0;
-      const labelOf = (card) => [catalogTitle(card), card.setName || card.expansion, card.cardNumber, cardLanguageBadge(card.language)].filter(Boolean).join(" · ");
-      const valueOf = (card) => { const value = cardLanguagePrice(copyLanguage(card), Number(getTideTradrMarketInfo(card).currentMarketValue || card.marketPrice || card.midPrice || 0)); return Number.isFinite(value) && value > 0 ? value : 0; };
-      const matchedLanguage = normalizeCardLanguage(row.language);
-      // A card whose text was not read takes the name and number of the card the other checks agreed on.
-      const guardFor = `${row.cardName}|${row.cardNumber}`;
-      const named = filledFrom ? { cardName: catalogTitle(filledFrom), cardNumber: String(filledFrom.cardNumber || filledFrom.card_number || ""), unread: false } : {};
-      const forKey = filledFrom ? `${named.cardName}|${named.cardNumber}` : guardFor;
-      const patch = product
-        ? { ...named, ...(checked.used ? { scanNote: agreedNote ? "" : row.scanNote, aiChecked: checked.askedAi || row.aiChecked || false } : {}), matchedAgreed: agreedNote, matchedProduct: product, matchState: "matched", matchedBy: agreedNote ? "signals" : byClues ? "clues" : byNumber && !nameAgrees ? "numberOnly" : "number", matchedChoices: [], matchedOthers: others || 0, matchedLabel: labelOf(product), matchedValue: Number.isFinite(marketValue) && marketValue > 0 ? marketValue : 0, matchedFor: forKey, matchedLanguage }
-        : { ...(checked.used ? { aiChecked: checked.askedAi || row.aiChecked || false } : {}), ...(!readable ? { scanNote: checked.aiNote || "Not read: type the details" } : {}), matchedAgreed: "", matchedProduct: null, matchState: "review", matchedBy: "", matchedChoicesBy: choicesBy === "number" || choicesBy === "either" || choicesBy === "signals" ? choicesBy : "", matchedChoices: (choices || []).slice(0, 4).map((card) => ({ product: card, label: labelOf(card), name: cardNameForChoice(catalogTitle(card)), short: [card.setName || card.expansion, card.cardNumber, cardLanguageBadge(card.language)].filter(Boolean).join(" · "), value: valueOf(card) })), matchedLabel: "", matchedValue: 0, matchedFor: forKey, matchedLanguage };
-      setQuickAddWizard((current) => ({
-        ...current,
-        // A row whose name, number or language changed while it was matched waits for its own match.
-        cardScanRows: (current.cardScanRows || []).map((candidate) => (candidate.id === row.id && `${candidate.cardName}|${candidate.cardNumber}` === guardFor && normalizeCardLanguage(candidate.language) === matchedLanguage ? { ...candidate, ...patch } : candidate)),
-      }));
+    // Nov 29 2026 (speeds): three rows are matched at a time instead of one after another, so a
+    // binder page's lookups overlap and one slow AI check no longer holds up the rows after it.
+    // Each row still files itself by the same rules (its own patch, kept only if the row is unchanged).
+    const waiting = [...rows];
+    const matchNext = async () => {
+      while (waiting.length) await matchOneCardScanRow(waiting.shift());
+    };
+    await Promise.all(Array.from({ length: Math.min(3, waiting.length) }, matchNext));
+  }
+
+  async function matchOneCardScanRow(row) {
+    // A row with no number is still matched when the reader handed over clues, and a row
+    // with no name when its number was read in full ("75/102").
+    const fullNumber = String(row.cardNumber || "").includes("/");
+    // Nov 29 2026: a row the text alone cannot match is still checked the other ways.
+    const readable = !(!String(row.cardName || "").trim() && !row.scanClues?.namesInText?.length && !fullNumber) && !(!String(row.cardNumber || "").trim() && !row.scanClues);
+    if (!readable && !row.scanPictureHash && !scanPhotosRef.current.has(row.id)) return;
+    let product = null;
+    let others = 0;
+    let byClues = false;
+    let byNumber = false;
+    // The number's card also has its name in what was read (Raticate 40/102, read right,
+    // picked among the cards that share the number): a plain match, nothing was hard to read.
+    let nameAgrees = false;
+    let choices = [];
+    let choicesBy = "";
+    if (readable) {
+      try { ({ card: product, others, byClues = false, byNumber = false, nameAgrees = false, choices = [], choicesBy = "" } = await matchScannedCardRow(row)); } catch { product = null; }
     }
+    // Nov 29 2026 (owner: "all different types of matching- relying one one is a good way to fail"):
+    // the text's match is one signal; the picture memory and the AI are the others.
+    const checked = await crossCheckScannedRow(row, { card: product, choices: choices || [] });
+    let agreedNote = "";
+    let filledFrom = null;
+    if (checked.used) {
+      const decision = checked.decision;
+      if (decision.card && String(decision.card.id) !== String(product?.id || "")) {
+        product = decision.card; others = 0; byClues = false; byNumber = false; nameAgrees = true;
+      } else if (!decision.card && product) {
+        product = null;
+      }
+      if (decision.card && decision.agreedBy.some((source) => source !== "text")) agreedNote = describeAgreement(decision.agreedBy);
+      if (!decision.card) { choices = decision.choices; choicesBy = decision.choices.length ? "signals" : choicesBy; }
+      filledFrom = !readable ? (decision.card || null) : null;
+    }
+    // Nov 27 2026 (non-English cards): a card in another language is named so ("· Japanese"),
+    // and the price is the one the copy's language shows (none for a Korean copy).
+    const copyLanguage = (card) => languageForCatalogCard(row.language, card?.language);
+    const marketValue = product ? cardLanguagePrice(copyLanguage(product), Number(getTideTradrMarketInfo(product).currentMarketValue || product.marketPrice || product.midPrice || 0)) : 0;
+    const labelOf = (card) => [catalogTitle(card), card.setName || card.expansion, card.cardNumber, cardLanguageBadge(card.language)].filter(Boolean).join(" · ");
+    const valueOf = (card) => { const value = cardLanguagePrice(copyLanguage(card), Number(getTideTradrMarketInfo(card).currentMarketValue || card.marketPrice || card.midPrice || 0)); return Number.isFinite(value) && value > 0 ? value : 0; };
+    const matchedLanguage = normalizeCardLanguage(row.language);
+    // A card whose text was not read takes the name and number of the card the other checks agreed on.
+    const guardFor = `${row.cardName}|${row.cardNumber}`;
+    const named = filledFrom ? { cardName: catalogTitle(filledFrom), cardNumber: String(filledFrom.cardNumber || filledFrom.card_number || ""), unread: false } : {};
+    const forKey = filledFrom ? `${named.cardName}|${named.cardNumber}` : guardFor;
+    const patch = product
+      ? { ...named, ...(checked.used ? { scanNote: agreedNote ? "" : row.scanNote, aiChecked: checked.askedAi || row.aiChecked || false } : {}), matchedAgreed: agreedNote, matchedProduct: product, matchState: "matched", matchedBy: agreedNote ? "signals" : byClues ? "clues" : byNumber && !nameAgrees ? "numberOnly" : "number", matchedChoices: [], matchedOthers: others || 0, matchedLabel: labelOf(product), matchedValue: Number.isFinite(marketValue) && marketValue > 0 ? marketValue : 0, matchedFor: forKey, matchedLanguage }
+      : { ...(checked.used ? { aiChecked: checked.askedAi || row.aiChecked || false } : {}), ...(!readable ? { scanNote: checked.aiNote || "Not read: type the details" } : {}), matchedAgreed: "", matchedProduct: null, matchState: "review", matchedBy: "", matchedChoicesBy: choicesBy === "number" || choicesBy === "either" || choicesBy === "signals" ? choicesBy : "", matchedChoices: (choices || []).slice(0, 4).map((card) => ({ product: card, label: labelOf(card), name: cardNameForChoice(catalogTitle(card)), short: [card.setName || card.expansion, card.cardNumber, cardLanguageBadge(card.language)].filter(Boolean).join(" · "), value: valueOf(card) })), matchedLabel: "", matchedValue: 0, matchedFor: forKey, matchedLanguage };
+    setQuickAddWizard((current) => ({
+      ...current,
+      // A row whose name, number or language changed while it was matched waits for its own match.
+      cardScanRows: (current.cardScanRows || []).map((candidate) => (candidate.id === row.id && `${candidate.cardName}|${candidate.cardNumber}` === guardFor && normalizeCardLanguage(candidate.language) === matchedLanguage ? { ...candidate, ...patch } : candidate)),
+    }));
   }
 
   // Nov 29 2026: the other checks for a scanned card. The picture memory (the user's own
@@ -21095,8 +21251,6 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
 
   function restoreMarketResultsPosition(options = {}) {
     setSelectedCatalogDetailId("");
-    setMarketAddChooserProductId("");
-    setMarketAddConfirmation(null);
     window.setTimeout(() => {
       const scrollY = Number(marketAddReturnRef.current?.scrollY || 0);
       if (Number.isFinite(scrollY) && scrollY > 0) {
@@ -21112,8 +21266,6 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
     rememberCatalogProduct(product);
     rememberMarketAddReturnContext(product);
     setSelectedCatalogDetailId("");
-    setMarketAddChooserProductId("");
-    setMarketAddConfirmation(null);
     const defaultDestinations = options.destinations || (options.defaultDestination === "forge"
       ? { forge: true }
       : options.defaultDestination === "both"
@@ -21317,7 +21469,7 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
 
   function scoutStoreLocationSummary(store = {}) {
     const cityStateZip = [
-      scoutText(store.city || store.addressCity || store.region),
+      scoutText(store.city || store.addressCity || (store.nearCity ? `Near ${store.nearCity}` : "") || store.region),
       scoutText(store.state),
       getScoutQuickStoreZip(store),
     ].filter(Boolean).join(", ").replace(/, ([A-Z]{2}), /, "$1 ");
@@ -21995,6 +22147,12 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
     };
   }
 
+  // #49 (Nov 29 2026): a report for the same store in the last 2 hours, said plainly; the draft stays.
+  function quickScoutRecentReportNote(storeSelection = resolveQuickScoutStoreSelection()) {
+    const storeId = storeSelection.storeId || getScoutQuickStoreId(storeSelection.store || {});
+    return recentStoreReportNote(storeId ? scoutReportsByStore[String(storeId)] || [] : []);
+  }
+
   function quickScoutStoreHasHistory(storeSelection = resolveQuickScoutStoreSelection()) {
     const store = storeSelection.store || {};
     const storeId = storeSelection.storeId || getScoutQuickStoreId(store);
@@ -22507,7 +22665,6 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
       ? (visitValidation.oldBackfill ? "Backfilled report saved." : "Restock report saved. Want to add proof or more details?")
       : "Report saved on this device and is visible in Restocks. Cloud sync is unavailable right now.");
     setScoutReportFilter("Latest");
-    setScoutReportsPage(1);
     setScoutView("reports");
     completeDailyAction("store", { badge: "restock_reporter", points: Math.max(6, Number(savedReport.scoutPointsValue || savedReport.scout_points_value || report.scoutPointsValue || 6)) });
     if (savedLocallyOnly) {
@@ -22602,7 +22759,6 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
   function openLiveScoutReportFlow(flow = "addReport") {
     if (flow === "scanScreenshot") return openScoutSubmitFlow({ inputMode: "screenshot", source: "scout-screenshot" });
     setActiveTab("scout");
-    setScoutReviewMockSubmitted(false);
     setScoutView(flow);
   }
 
@@ -22610,7 +22766,10 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
   function openQuickAddAction(action) {
     setQuickAddMenuOpen(false);
     if (action === "tcgCommand") return openFlowModal("tcgCommandCenter", { size: "large", source: "quick-add" });
-    if (action === "scanCards") return openQuickAddPathFlow("cardPageReview", {}, "quick-add-scan-cards");
+    if (action === "scanCards") {
+      prefetchCardScanner();
+      return openQuickAddPathFlow("cardPageReview", {}, "quick-add-scan-cards");
+    }
     if (action === "scanScreenshot") return openQuickAddPathFlow("scoutScreenshotReview", {}, "quick-add-scan-screenshot");
     if (action === "searchCard") {
       setActiveTab("market");
@@ -22630,9 +22789,7 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
     if (action === "reviewUnmatchedScans") return openQuickAddPathFlow("cardPageReview", {}, "quick-add-unmatched-scans");
     if (action === "chooseWatchedStore") {
       setScoutView("stores");
-      setScoutStoresMode("list");
       setActiveTab("scout");
-      openWatchStorePicker();
       return;
     }
     if (action === "confirmReport") {
@@ -22727,8 +22884,6 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
     }
     if (action === "store" || action === "storeSuggestion") {
       setScoutSubTabTarget({ tab: "stores", action: "missingStore", id: Date.now() });
-      setScoutStoresMode("map");
-      setStoreSuggestionOpen(true);
       setScoutView("stores");
       setActiveTab("scout");
       return;
@@ -22793,18 +22948,16 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
     const lookup = String(value || "").trim();
     setVaultCatalogSearchQuery(lookup);
     if (!lookup) return;
-    setCatalogSearch(lookup);
-    setCatalogBarcodeSearch("");
-    setSubmittedCatalogSearch(lookup);
-    setSubmittedCatalogBarcodeSearch("");
-    setCatalogSearchHasRun(true);
     closeCatalogSuggestions();
+    // #16 (Dec 12 2026): a picker search. It used to rewrite the Market's search box and run the Market's
+    // search with the Market's hidden filters; now it searches these words alone and the Market keeps its own.
     loadImportedPokemonCatalog(lookup, {
       page: 1,
       pageSize: Math.min(24, catalogPageSize || 24),
       mode: "general",
       barcode: "",
       forceSearch: true,
+      scope: "picker",
     });
   }
 
@@ -22858,7 +23011,7 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
     const selectedCatalog = catalogProducts.find((product) => String(product.id) === String(multiDestinationForm.catalogProductId));
     const selectedCatalogKnown = selectedCatalog ? buildCatalogAutofillDetails(selectedCatalog) : {};
     // Nov 27 2026: the copy's language, picked on the save screen or the catalog item's own.
-    // A Korean or Chinese copy keeps only a price typed for it (none comes from the catalog).
+    // A Simplified Chinese copy keeps only a price typed for it (none comes from the catalog).
     const copyLanguage = normalizeCardLanguage(multiDestinationForm.language || selectedCatalog?.language);
     const catalogPriceShown = cardLanguagePriceRule(copyLanguage).source !== "none";
     const successes = [];
@@ -22886,7 +23039,7 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
       }),
       barcode: multiDestinationForm.upcSku || "",
       catalogProductId: selectedCatalog?.id || "",
-      catalogVariantId: multiDestinationForm.catalogVariantId || "",
+      catalogVariantId: multiDestinationForm.catalogVariantId || catalogVariantIdForPrinting(multiDestinationForm.printingVariantIds, multiDestinationForm.variant) || "",
       catalogProductName: selectedCatalog?.name || "",
       externalProductId: selectedCatalogKnown.externalProductId || "",
       tcgplayerProductId: selectedCatalogKnown.tcgplayerProductId || selectedCatalogKnown.externalProductId || "",
@@ -23492,6 +23645,8 @@ function mapCatalog(row) {
 
   return {
     id: row.id,
+    // A built-in row stays built-in after search mapping, so it is never saved.
+    ...(row.localCatalogSeed === true ? { localCatalogSeed: true } : {}),
     catalogType,
     catalogDisplayKind,
     classificationConflict: catalogHasClassificationConflict(classificationProbe),
@@ -24075,7 +24230,8 @@ function mapCatalog(row) {
       contentType: file.type,
     });
 
-    if (error) return showAppMessage("Could not upload image: " + error.message);
+    // #79 (Nov 29 2026): a failed upload offers Try again with the same file; the form is untouched.
+    if (error) return showAppMessage("Could not upload image: " + error.message, { actionLabel: "Try again", persist: true, onAction: () => handleImageUpload({ target: { files: [file] } }, setter, folder) });
 
     if (safeFolder === "scout-reports") {
       // Report proof persists object identity; each preview checks the account.
@@ -24089,7 +24245,13 @@ function mapCatalog(row) {
       .createSignedUrl(filePath, PRIVATE_UPLOAD_SIGNED_URL_SECONDS);
 
     if (signedUrlError || !data?.signedUrl) {
-      return showAppMessage("Image uploaded, but the private preview link could not be created. Please retry.");
+      // #79: the photo is uploaded, so Try again only asks for the preview link again.
+      const retryPreview = async () => {
+        const again = await supabase.storage.from(PRIVATE_UPLOAD_BUCKET).createSignedUrl(filePath, PRIVATE_UPLOAD_SIGNED_URL_SECONDS);
+        if (again.error || !again.data?.signedUrl) return showAppMessage("The private preview link still couldn't be created. Your photo is uploaded.", { actionLabel: "Try again", persist: true, onAction: retryPreview });
+        setter(again.data.signedUrl);
+      };
+      return showAppMessage("Image uploaded, but the private preview link could not be created.", { actionLabel: "Try again", persist: true, onAction: retryPreview });
     }
 
     setter(data.signedUrl);
@@ -27141,6 +27303,8 @@ function renderTideTradrHeader() {
             mapRow={mapCatalog}
             productGroup={currentCatalogProductGroup()}
             dataFilter={catalogDataFilter}
+            game={catalogGame}
+            language={catalogLanguageFilter}
             inputClassName="search-input"
             placeholder="Search cards, sealed products, UPC, or SKU..."
             closeSignal={catalogSuggestionCloseSignal}
@@ -27816,17 +27980,17 @@ function renderWishlistIsoPlanningSection({ compact = false, surface = "vault" }
   return (
     <EtMockupSectionCard
       className={`wishlist-iso-planning-card wishlist-iso-planning-card--${surface}${compact ? " is-compact" : ""}`}
-      title="Wishlist / ISO"
+      title="Wants / ISO"
       detail={`${surfaceHelper} Local planning only.`}
-      action={<EtMockupButton onClick={() => openWishlistIsoFlow({}, { source: `${surface}-wishlist-iso` })}>Add Wishlist / ISO</EtMockupButton>}
+      action={<EtMockupButton onClick={() => openWishlistIsoFlow({}, { source: `${surface}-wishlist-iso` })}>Add Wants / ISO</EtMockupButton>}
       ariaLabel="Wishlist and ISO planning"
     >
-      <div className="wishlist-iso-helper-card" aria-label="Wishlist ISO safety helper">
+      <div className="wishlist-iso-helper-card" aria-label="Wants ISO safety helper">
         <strong>Local planning only</strong>
-        <span>No automatic matching. No live seller offers. No notifications. Use Wishlist / ISO to remember what your collection is looking for.</span>
+        <span>No automatic matching. No live seller offers. No notifications. Use Wants / ISO to remember what your collection is looking for.</span>
       </div>
 
-      <div className="wishlist-iso-summary-grid" aria-label="Wishlist ISO summary">
+      <div className="wishlist-iso-summary-grid" aria-label="Wants ISO summary">
         <div>
           <span>High-priority wants</span>
           <strong>{wishlistIsoHighPriority.length}</strong>
@@ -27872,14 +28036,14 @@ function renderWishlistIsoPlanningSection({ compact = false, surface = "vault" }
         </div>
       ) : (
         <EtMockupEmptyState
-          title="Your Wishlist / ISO planner is quiet."
+          title="Your Wants / ISO planner is quiet."
           detail="Add wanted cards, sealed products, supplies, set goals, or Kid Pack items without automatic matching or live seller offers."
-          action={<EtMockupButton onClick={() => openWishlistIsoFlow({}, { source: `${surface}-wishlist-iso-empty` })}>Add Wishlist / ISO</EtMockupButton>}
+          action={<EtMockupButton onClick={() => openWishlistIsoFlow({}, { source: `${surface}-wishlist-iso-empty` })}>Add Wants / ISO</EtMockupButton>}
         />
       )}
 
-      <div className="wishlist-iso-route-row" aria-label="Wishlist ISO routes">
-        {surface !== "vault" ? <EtMockupButton variant="secondary" onClick={openWishlistIsoSurface}>Open Vault Wishlist</EtMockupButton> : null}
+      <div className="wishlist-iso-route-row" aria-label="Wants ISO routes">
+        {surface !== "vault" ? <EtMockupButton variant="secondary" onClick={openWishlistIsoSurface}>Open Collection Wants</EtMockupButton> : null}
         {surface !== "market" ? <EtMockupButton variant="secondary" onClick={() => setActiveTab("market")}>Check Market</EtMockupButton> : null}
         {surface !== "forge" ? <EtMockupButton variant="secondary" onClick={() => setActiveTab("inventory")}>Review in Business</EtMockupButton> : null}
       </div>
@@ -28206,7 +28370,7 @@ function renderVaultHeader() {
     <div className="vault-mockup-header">
       <EtMockupHero
         brand="Vault Intelligence"
-        title="Vault Command Center"
+        title="Collection"
         detail="A structured command center for owned cards, sealed products, slabs, variants, wishlist gaps, storage, condition, and value confidence before anything moves to Exchange."
         mark={BRAND_ASSETS.mark}
         points={{ value: totalOwnedQuantity || "0", label: "items protected" }}
@@ -28278,7 +28442,7 @@ function renderVaultHeader() {
               detail="Start with one card, slab, binder page, sealed product, or wishlist want. Vault keeps owned, sealed, wanted, and exchange-ready records clearly separated."
               action={(
                 <div className="quick-actions">
-                  <button type="button" onClick={openVaultQuickAddFlow}>Add to Vault</button>
+                  <button type="button" onClick={openVaultQuickAddFlow}>Add to Collection</button>
                   <button type="button" className="secondary-button" onClick={() => openQuickAddAction("scanVault")}>Scan</button>
                 </div>
               )}
@@ -28295,7 +28459,7 @@ function renderVaultHeader() {
             </dl>
           </div>
         ) : (
-          <div className="et-mockup-stat-grid vault-command-overview" aria-label="Vault Collection Overview">
+          <div className="et-mockup-stat-grid vault-command-overview" aria-label="Collection Overview">
           {visibleVaultOverviewCards.map((card) => (
             <button
               key={card.key}
@@ -28581,7 +28745,7 @@ function renderForgeAccessState() {
           <span>Business tools are private</span>
         </div>
         <EtMockupEmptyState
-          title="Separate from Vault."
+          title="Separate from Collection."
           detail="Vault stays your protected collection. Business is where optional seller records, receipts, mileage, and sales planning live."
           action={<EtMockupButton variant="secondary" onClick={() => setActiveTab("dashboard")}>Return to Home</EtMockupButton>}
         />
@@ -28808,14 +28972,14 @@ function renderForgeBusinessCommandPanel() {
       <div className="forge-main-command-card forge-wishlist-iso-card">
         <div className="compact-card-header">
           <div>
-            <h4>Wishlist / ISO</h4>
+            <h4>Wants / ISO</h4>
             <p>Keep wanted cards, sealed products, supplies, and set goals close before checking a trade. Local planning only: no automatic matching and no live seller offers.</p>
           </div>
           <span className="forge-command-count-badge">{wishlistIsoPlannerItems.length} want{wishlistIsoPlannerItems.length === 1 ? "" : "s"}</span>
         </div>
         <div className="wishlist-iso-route-row">
-          <button type="button" onClick={() => openWishlistIsoFlow({}, { source: "forge-wishlist-iso-card" })}>Add Wishlist / ISO</button>
-          <button type="button" className="secondary-button" onClick={openWishlistIsoSurface}>Open Vault Wishlist</button>
+          <button type="button" onClick={() => openWishlistIsoFlow({}, { source: "forge-wishlist-iso-card" })}>Add Wants / ISO</button>
+          <button type="button" className="secondary-button" onClick={openWishlistIsoSurface}>Open Collection Wants</button>
           <button type="button" className="secondary-button" onClick={() => openTradeCompassFlow({ source: "forge-wishlist-iso" })}>Trade Compass</button>
         </div>
         <p className="compact-subtitle">{wishlistIsoHighPriority.length ? `${wishlistIsoHighPriority.length} high-priority want${wishlistIsoHighPriority.length === 1 ? "" : "s"} can guide your next Trade Compass check.` : "Mark high-priority wants when you know what your collection is hunting for."}</p>
@@ -28826,7 +28990,7 @@ function renderForgeBusinessCommandPanel() {
           <div className="compact-card-header">
             <div>
               <h4>Business inventory</h4>
-              <p>Sellable stock stays separate from Vault while purchaser, location, cost basis, sale history, and proof stay attached.</p>
+              <p>Sellable stock stays separate from Collection while purchaser, location, cost basis, sale history, and proof stay attached.</p>
             </div>
             <span className="forge-command-count-badge">{groupedSortedFilteredItems.length} groups</span>
           </div>
@@ -31374,12 +31538,19 @@ function renderForgeBusinessLedgerPanel() {
     const declaredGame = ["tcgGame", "tcg_game", "gameId", "game_id", "game", "gameName", "game_name"].some((field) => item[field] != null && String(item[field]).trim());
     return declaredGame ? "" : getProductImageUrl(product);
   }, [vaultCatalogLookup]);
+  // Dec 12 2026 (speeds): with an empty collection the lookup above switches on and off as Collect or
+  // Business opens and closes. Keep the same empty list then, so the set summary and the other
+  // collection totals are not rebuilt on every screen move (0.2-0.5 s on a phone).
   const vaultItems = useMemo(
-    () => rawVaultItems.map((item) => enrichVaultItemWithCatalogData(item, resolveCatalogProductForItem(item, vaultCatalogLookup))),
+    () => (rawVaultItems.length
+      ? rawVaultItems.map((item) => enrichVaultItemWithCatalogData(item, resolveCatalogProductForItem(item, vaultCatalogLookup)))
+      : rawVaultItems),
     [rawVaultItems, vaultCatalogLookup]
   );
   const wishlistItems = useMemo(
-    () => rawWishlistItems.map((item) => enrichVaultItemWithCatalogData(item, resolveCatalogProductForItem(item, vaultCatalogLookup))),
+    () => (rawWishlistItems.length
+      ? rawWishlistItems.map((item) => enrichVaultItemWithCatalogData(item, resolveCatalogProductForItem(item, vaultCatalogLookup)))
+      : rawWishlistItems),
     [rawWishlistItems, vaultCatalogLookup]
   );
   const wishlistIsoPlannerItems = useMemo(
@@ -32726,7 +32897,6 @@ function renderForgeBusinessLedgerPanel() {
     if (normalized.includes("open stores") || normalized.includes("store directory")) {
       setActiveTab("scout");
       setScoutView("stores");
-      setScoutStoresMode("map");
       setScoutSubTabTarget({ tab: "stores", id: Date.now() });
       return;
     }
@@ -33083,7 +33253,6 @@ function renderForgeBusinessLedgerPanel() {
       if (topic.actionKey === "scout-stores") {
         setActiveTab("scout");
         setScoutView("stores");
-        setScoutStoresMode("map");
         setScoutSubTabTarget({ tab: "stores", id: Date.now() });
         return;
       }
@@ -34525,12 +34694,27 @@ function renderForgeBusinessLedgerPanel() {
   const [storageQuotaDismissed, setStorageQuotaDismissed] = useState("");
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
-    const refresh = () => setStorageQuota(storageQuotaStatus());
+    // #74: also ask the browser how much of the whole site allowance (IndexedDB, photos) is used,
+    // and re-check after edits that grow a record without changing the count (photos, notes),
+    // on return to the app, and when another tab saves.
+    let cancelled = false;
+    const refresh = () => {
+      const quickCopy = storageQuotaStatus();
+      setStorageQuota(quickCopy);
+      void estimateDeviceStorage().then((estimate) => {
+        if (!cancelled && estimate) setStorageQuota(worseStorageStatus(quickCopy, deviceStorageStatus(estimate)));
+      });
+    };
     const handle = window.setTimeout(refresh, 1500);
     window.addEventListener("focus", refresh);
     window.addEventListener("storage", refresh);
-    return () => { window.clearTimeout(handle); window.removeEventListener("focus", refresh); window.removeEventListener("storage", refresh); };
-  }, [items.length, workspaceSales.length, workspaceExpenses.length, scoutReportRows.length]);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, [items, workspaceSales.length, workspaceExpenses.length, scoutReportRows.length]);
   // Device alerts (#12): mirror new unread alert rows to the browser's
   // Notification API when the person has allowed it.
   const deviceNotificationFirstRun = useRef(true);
@@ -35217,7 +35401,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     const matchesEra = catalogEraFilter === "All" || product.productLine === catalogEraFilter;
     const matchesYear = catalogYearFilter === "All" || String(product.releaseYear || "") === catalogYearFilter;
     const matchesRarity = catalogRarityFilter === "All" || product.rarity === catalogRarityFilter;
-    const matchesLanguage = catalogRowFitsSearchLanguage(product, catalogLanguageFilter);
+    // #16: the Language choice is for Pokémon cards (the Market hides it when another game is picked).
+    const matchesLanguage = catalogRowFitsLanguageChoice(product, catalogLanguageFilter);
     const matchesVariant =
       catalogVariantFilter === "All" ||
       getCatalogVariantOptions(product).some((variant) => variant.variantName === catalogVariantFilter);
@@ -35385,6 +35570,28 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
           .filter(Boolean)
       : filteredCatalogProducts;
   }, [catalogSearchHasRun, catalogPagedResultSet, catalogPagedResultIds, filteredCatalogProductsById, filteredCatalogProducts]);
+  // #16 (Dec 12 2026): rows the catalog sent for this page, and how many of them the app's own filters kept
+  // (the catalog's count does not know those filters; the result screens say how many are left).
+  const catalogPageLoadedCount = catalogSearchHasRun && catalogPagedResultSet.size ? catalogPagedResultIds.length : 0;
+  const catalogPageShownCount = catalogPageLoadedCount
+    ? (marketCatalogDealFilter === "all"
+      ? tideTradrCatalogRawResults.length
+      : tideTradrCatalogRawResults.filter((product) => catalogProductMatchesMarketDealFilter(product, marketCatalogDealFilter)).length)
+    : 0;
+  const catalogFiltersSet = catalogClientFiltersActive({
+    era: catalogEraFilter,
+    year: catalogYearFilter,
+    variant: catalogVariantFilter,
+    condition: catalogConditionFilter,
+    graded: catalogGradedFilter,
+    owned: catalogOwnedFilter,
+    watchlist: catalogWatchlistFilter,
+    history: catalogHistoryFilter,
+    minValue: catalogMinValue,
+    maxValue: catalogMaxValue,
+  }) || [catalogCategoryFilter, catalogKindFilter, catalogDataFilter, catalogSetFilter, catalogTypeFilter, catalogRarityFilter].some((value) => value !== "All")
+    || catalogLanguageFilter !== CATALOG_SEARCH_LANGUAGE_AUTO
+    || marketCatalogDealFilter !== "all";
   const tideTradrCatalogResults = useMemo(
     () => buildCatalogParentCardResults(tideTradrCatalogRawResults)
       .filter((product) => catalogProductMatchesMarketDealFilter(product, marketCatalogDealFilter)),
@@ -35672,14 +35879,16 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
   function getCatalogPickerResults(query, limit = 12) {
     const cleanQuery = String(query || "").trim();
     if (!cleanQuery) return [];
-    const pagedProducts = catalogPagedResultSet.size
-      ? catalogPagedResultIds
-        .map((id) => catalogProducts.find((product) => String(product.id) === String(id)))
-        .filter(Boolean)
+    // #16 (Dec 12 2026): once the picker's own search for these words has finished, its rows are the
+    // results (not the Market's page, and not every product cached on the device). Before it finishes, or
+    // when it found nothing, cached products that match the words still suggest something.
+    const pickerSearchDone = !catalogPickerSearch.loading && catalogPickerQueryKey(catalogPickerSearch.query) === catalogPickerQueryKey(cleanQuery);
+    const searchedProducts = pickerSearchDone
+      ? catalogPickerSearch.ids.map((id) => catalogProductsById.get(String(id))).filter(Boolean)
       : [];
     const pickerProducts = [];
     const pickerProductIds = new Set();
-    [...pagedProducts, ...catalogProducts].forEach((product) => {
+    (searchedProducts.length ? searchedProducts : catalogProducts).forEach((product) => {
       if (!catalogCardQueryMatchesRow(cleanQuery, product)) return;
       const key = String(product.id || product.externalProductId || product.tcgplayerProductId || catalogTitle(product)).toLowerCase();
       if (!key || pickerProductIds.has(key)) return;
@@ -35742,6 +35951,19 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     return [...byId.values()].slice(0, limit);
   }
 
+  // #29: the printings a catalog card comes in (its variant options plus any version names).
+  function catalogPrintingChoiceForProduct(product = {}) {
+    const versionNames = [
+      ...(Array.isArray(product?.versions) ? product.versions : []),
+      ...(Array.isArray(product?.variants) ? product.variants : []),
+    ].map((version) => version?.variant || version?.variantName || version?.finish || version?.label || "");
+    return catalogPrintingChoice({
+      isCard: isCatalogCardProduct(product) && !isCatalogCodeCardProduct(product),
+      variants: getCatalogVariantOptions(product),
+      names: versionNames,
+    });
+  }
+
   function buildMultiDestinationSeedFromProduct(product = {}, overrides = {}) {
     const known = buildCatalogAutofillDetails(product);
     const title = known.itemName || catalogTitle(product);
@@ -35749,14 +35971,18 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     const expansionName = known.setName || catalogExpansionName(product);
     const upcSku = known.upc || known.sku || "";
     const defaultVariant = getCatalogVariantOptions(product).find((variant) => variant.isDefault) || getCatalogVariantOptions(product)[0] || null;
+    const printing = catalogPrintingChoiceForProduct(product);
     const base = {
       itemName: title,
       category: known.category || product.category || "Pokemon",
       productType,
       setName: expansionName,
-      variant: defaultVariant?.variantName || "",
+      variant: printing.ask ? "" : defaultVariant?.variantName || "",
       catalogProductId: product.id || "",
-      catalogVariantId: defaultVariant?.id || "",
+      catalogVariantId: printing.ask ? "" : defaultVariant?.id || "",
+      printingChoiceNeeded: printing.ask,
+      printingChoices: printing.names,
+      printingVariantIds: printing.ids,
       language: normalizeCardLanguage(product.language),
       upcSku,
       msrpPrice: known.msrpPrice || "",
@@ -36111,7 +36337,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     }
 
     if (BETA_LOCAL_MODE || !isSupabaseConfigured || !supabase) {
-      setCatalogProducts((current) => current.map((item) => String(item.id) === String(product.id) ? { ...item, ...nextProduct } : item));
+      setCatalogProducts((current) => current.map((item) => String(item.id) === String(product.id) ? editCatalogRow(item, nextProduct) : item));
       setCatalogDetailExtras((current) => ({
         ...current,
         [product.id]: {
@@ -36142,7 +36368,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       admin_user_id: user?.id || null,
     });
 
-    setCatalogProducts((current) => current.map((item) => String(item.id) === String(product.id) ? { ...item, ...nextProduct } : item));
+    setCatalogProducts((current) => current.map((item) => String(item.id) === String(product.id) ? editCatalogRow(item, nextProduct) : item));
     setCatalogDetailExtras((current) => ({
       ...current,
       [product.id]: {
@@ -36468,7 +36694,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               status: "looking",
             }, { source: "market-result-wishlist-iso" })}
           >
-            Add to Wishlist / ISO
+           Add to Wants / ISO
           </button>
           <button type="button" className="secondary-button market-result-view-button" onClick={() => openCatalogDetails(product)}>
             Details
@@ -36563,6 +36789,29 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     });
   }
 
+  // #16 (Dec 12 2026): clears every filter but keeps the words searched. Changed search filters search
+  // page 1 again; the app's own filters go back to page 1 when another page was open.
+  function clearCatalogFilters() {
+    setCatalogCategoryFilter("All");
+    setCatalogKindFilter("All");
+    setCatalogDataFilter("All");
+    setCatalogSetFilter("All");
+    setCatalogTypeFilter("All");
+    setCatalogRarityFilter("All");
+    setCatalogLanguageFilter(CATALOG_SEARCH_LANGUAGE_AUTO);
+    setCatalogEraFilter(CATALOG_CLIENT_FILTER_DEFAULTS.era);
+    setCatalogYearFilter(CATALOG_CLIENT_FILTER_DEFAULTS.year);
+    setCatalogVariantFilter(CATALOG_CLIENT_FILTER_DEFAULTS.variant);
+    setCatalogConditionFilter(CATALOG_CLIENT_FILTER_DEFAULTS.condition);
+    setCatalogGradedFilter(CATALOG_CLIENT_FILTER_DEFAULTS.graded);
+    setCatalogOwnedFilter(CATALOG_CLIENT_FILTER_DEFAULTS.owned);
+    setCatalogWatchlistFilter(CATALOG_CLIENT_FILTER_DEFAULTS.watchlist);
+    setCatalogHistoryFilter(CATALOG_CLIENT_FILTER_DEFAULTS.history);
+    setCatalogMinValue(CATALOG_CLIENT_FILTER_DEFAULTS.minValue);
+    setCatalogMaxValue(CATALOG_CLIENT_FILTER_DEFAULTS.maxValue);
+    setMarketCatalogDealFilter("all");
+  }
+
   function submitCatalogSearch(eventOrValue) {
     const event = typeof eventOrValue === "object" ? eventOrValue : null;
     const overrideQuery = typeof eventOrValue === "string" ? eventOrValue : "";
@@ -36640,7 +36889,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     return {
       query,
       barcode,
-      mode: barcode ? "barcode" : "general",
+      mode: catalogSearchModeFor(query, barcode),
     };
   }
 
@@ -36773,7 +37022,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     setCatalogProducts((current) =>
       current.map((product) =>
         String(product.id) === String(productId)
-          ? { ...product, ...updates, imageLastUpdated: new Date().toISOString(), lastUpdated: new Date().toISOString() }
+          ? editCatalogRow(product, { ...updates, imageLastUpdated: new Date().toISOString(), lastUpdated: new Date().toISOString() })
           : product
       )
     );
@@ -37154,13 +37403,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
   function getScoutReportAdminActions(report) {
     if (!adminEditModeActive) return [];
     return [
-      { label: "Mark verified", onClick: () => queueScoutReportAdminModeration(report, "confirm") },
-      { label: "Flag for review", onClick: () => queueScoutReportAdminModeration(report, "needsReview") },
-      { label: "Mark inaccurate", danger: true, onClick: () => queueScoutReportAdminModeration(report, "reject") },
-      { label: "Duplicate", danger: true, onClick: () => queueScoutReportAdminModeration(report, "duplicate") },
-      { label: "Mark stale", onClick: () => queueScoutReportAdminModeration(report, "stale") },
-      { label: "Restore", onClick: () => queueScoutReportAdminModeration(report, "restore") },
-      { label: "Hide", danger: true, onClick: () => queueScoutReportAdminModeration(report, "softDelete") },
+      ...[["confirm"], ["needsReview"], ["reject", true], ["duplicate", true], ["stale"], ["restore"], ["softDelete", true]].map(([key, danger]) => ({ label: SCOUT_ADMIN_MODERATION_ACTIONS[key].label, ...(danger ? { danger: true } : {}), onClick: () => queueScoutReportAdminModeration(report, key) })),
       { label: "View Audit", onClick: () => setVaultToast("Audit details are not available in this beta UI yet.") },
     ];
   }
@@ -37907,18 +38150,6 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     return rows.filter((row) => row.watchlisted || isWatchedEmberStore(row.store));
   }
 
-  function openWatchStorePicker(options = {}) {
-    setWatchStorePickerState({
-      open: true,
-      replaceStoreId: options.replaceStoreId || "",
-      query: "",
-    });
-  }
-
-  function closeWatchStorePicker() {
-    setWatchStorePickerState({ open: false, replaceStoreId: "", query: "" });
-  }
-
   function buildStoreMapRows(options = {}) {
     const locationText = String(locationSettings.manualLocation || locationSettings.selectedSavedLocation || "").trim();
     const origin = parseManualLocationCoordinates(locationText);
@@ -38033,7 +38264,6 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     prepareRouteNavigation();
     setActiveTab("scout");
     setScoutView("stores");
-    setScoutStoresMode("map");
     setScoutSubTabTarget((current) => ({
       ...current,
       tab: "stores",
@@ -38133,7 +38363,6 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       return;
     }
     applyStoreMapWatchState(row, true, { replaceStoreId });
-    closeWatchStorePicker();
     setVaultToast(`${row.name || getScoutQuickStoreName(row.store)} added to My Watch Stores.`);
   }
 
@@ -38239,22 +38468,21 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
 
     if (suggestion.targetTable === "catalog_items" || suggestion.targetTable === "product_catalog") {
       if (suggestion.suggestionType === SUGGESTION_TYPES.ADD_MISSING_CATALOG_PRODUCT) {
-        const approvedProduct = {
-          ...submitted,
+        const approvedProduct = editCatalogRow(submitted, {
           id: submitted.id || makeId("catalog"),
           sourceType: "approved_user_suggestion",
           lastUpdated: now,
-        };
+        });
         setCatalogProducts((current) =>
           current.some((product) => String(product.id) === String(approvedProduct.id))
-            ? current.map((product) => (String(product.id) === String(approvedProduct.id) ? { ...product, ...approvedProduct } : product))
+            ? current.map((product) => (String(product.id) === String(approvedProduct.id) ? editCatalogRow(product, approvedProduct) : product))
             : [approvedProduct, ...current]
         );
       } else if (suggestion.targetRecordId) {
         setCatalogProducts((current) =>
           current.map((product) =>
             String(product.id) === String(suggestion.targetRecordId)
-              ? { ...product, ...submitted, lastUpdated: now }
+              ? editCatalogRow(product, { ...submitted, lastUpdated: now })
               : product
           )
         );
@@ -38280,15 +38508,14 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
             seen.add(key);
             return true;
           });
-          return {
-            ...product,
+          return editCatalogRow(product, {
             identifiers,
             upc: submitted.upc || product.upc,
             barcode: submitted.upc || product.barcode,
             msrpPrice: submitted.msrpPrice || product.msrpPrice,
             msrpSource: submitted.msrpPrice ? "approved_user_suggestion" : product.msrpSource,
             updatedAt: now,
-          };
+          });
         })
       );
     }
@@ -38315,7 +38542,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                   },
                 ]
               : product.variants || [];
-          return { ...product, variants, variantNames: variants.map((variant) => variant.variantName).filter(Boolean).join(", "), updatedAt: now };
+          return editCatalogRow(product, { variants, variantNames: variants.map((variant) => variant.variantName).filter(Boolean).join(", "), updatedAt: now });
         })
       );
     }
@@ -38324,8 +38551,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       setCatalogProducts((current) =>
         current.map((product) =>
           String(product.id) === String(suggestion.targetRecordId)
-            ? {
-                ...product,
+            ? editCatalogRow(product, {
                 marketPrice: Number(submitted.marketPrice || submitted.currentMarketPrice || product.marketPrice || 0),
                 lowPrice: Number(submitted.lowPrice || product.lowPrice || 0),
                 midPrice: Number(submitted.midPrice || submitted.marketPrice || product.midPrice || 0),
@@ -38333,7 +38559,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 marketSource: submitted.source || product.marketSource || "approved_user_suggestion",
                 marketStatus: "manual",
                 updatedAt: now,
-              }
+              })
             : product
         )
       );
@@ -40036,11 +40262,12 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               </div>
               {renderCommunityProfileSummary(report, { compact: true, adminDetail: true, className: "admin-reputation-profile-card" })}
               <div className="quick-actions">
-                <button type="button" onClick={() => queueScoutReportAdminModeration(report, "confirm")}>Confirm</button>
-                <button type="button" className="secondary-button" onClick={() => queueScoutReportAdminModeration(report, "needsReview")}>Needs Review</button>
-                <button type="button" className="secondary-button" onClick={() => queueScoutReportAdminModeration(report, "duplicate")}>Duplicate</button>
-                <button type="button" className="secondary-button" onClick={() => queueScoutReportAdminModeration(report, "stale")}>Stale</button>
-                <button type="button" className="ghost-button" onClick={() => queueScoutReportAdminModeration(report, "reject")}>Reject</button>
+                {/* #50 (Nov 29 2026): the same action words as the report menu. */}
+                <button type="button" onClick={() => queueScoutReportAdminModeration(report, "confirm")}>{SCOUT_ADMIN_MODERATION_ACTIONS.confirm.label}</button>
+                <button type="button" className="secondary-button" onClick={() => queueScoutReportAdminModeration(report, "needsReview")}>{SCOUT_ADMIN_MODERATION_ACTIONS.needsReview.label}</button>
+                <button type="button" className="secondary-button" onClick={() => queueScoutReportAdminModeration(report, "duplicate")}>{SCOUT_ADMIN_MODERATION_ACTIONS.duplicate.label}</button>
+                <button type="button" className="secondary-button" onClick={() => queueScoutReportAdminModeration(report, "stale")}>{SCOUT_ADMIN_MODERATION_ACTIONS.stale.label}</button>
+                <button type="button" className="ghost-button" onClick={() => queueScoutReportAdminModeration(report, "reject")}>{SCOUT_ADMIN_MODERATION_ACTIONS.reject.label}</button>
               </div>
             </article>
           )) : (
@@ -40253,7 +40480,6 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         resetAdminStoreDraft,
         saveAdminStoreManagementDraft,
         setActiveTab,
-        setScoutStoresMode,
         setScoutView,
         startAdminStoreDraft,
         suggestions,
@@ -40443,12 +40669,14 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               <article className="admin-trust-queue-card" key={`admin-tidepool-${post.postId}`}>
                 <div className="compact-card-header">
                   <div>
-                    <strong>{summary.title || summary.category}</strong>
+                    <strong>{post.title || summary.category}</strong>
                     <p>{summary.category} | {summary.author} | {post.createdAt ? shortDate(post.createdAt) : "No date"}</p>
                   </div>
                   <span className={`status-badge ${tidepoolStatusTone(status)}`}>{status}</span>
                 </div>
-                <p>{summary.bodyPreview || "No post body attached."}</p>
+                {/* #62: moderators read what was written; the line below says what public previews hide. */}
+                <p>{String(post.body || "").slice(0, 180) || "No post body attached."}</p>
+                {summary.hiddenDetails?.length ? <p className="compact-subtitle">{describeRedactions(summary.hiddenDetails)}</p> : null}
                 {post.storeReference || post.productReference ? (
                   <div className="detail-grid compact-detail-grid">
                     <DetailItem label="Store/location" value={post.storeReference || "None"} />
@@ -41351,7 +41579,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               {sellerMarketMode ? (
                 <button type="button" onClick={() => openProductAddFlow({ product: listingCatalogProduct, source: "marketplace-listing-forge", destinations: { forge: true } })}>Add to Business</button>
               ) : null}
-              <button type="button" className={sellerMarketMode ? "secondary-button" : ""} onClick={() => openProductAddFlow({ product: listingCatalogProduct, source: "marketplace-listing-vault", destinations: { vault: true } })}>Add to Vault</button>
+              <button type="button" className={sellerMarketMode ? "secondary-button" : ""} onClick={() => openProductAddFlow({ product: listingCatalogProduct, source: "marketplace-listing-vault", destinations: { vault: true } })}>Add to Collection</button>
             </>
           ) : null}
           <button type="button" className="secondary-button" onClick={() => openMarketplaceReportFlow(listing)}>Report</button>
@@ -41758,6 +41986,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     const validation = validateTradeDraft(tradeDraft, sourceItem);
     const receivedEstimate = tradeDraft.receivedValue === "" || tradeDraft.receivedValue === undefined ? tradeReceivedCatalogEstimate(tradeDraft) : null;
     const comparison = buildTradeComparison(tradeDraft, sourceItem || {}, { moneyFormatter: money, receivedEstimate, receivedMsrp: receivedEstimate?.msrp || null });
+    // #36 (Nov 29 2026): different conditions or languages are called out before the values are compared.
+    const tradeMismatch = tradeMismatchNotice(tradeDraft, sourceItem || {});
     const selectedOption = tradeSourceOptions.find((option) => String(option.id) === String(tradeDraft.sourceItemId));
     const recentTrades = workspaceTradeRecords.slice(0, 3);
     const sourceMasterCard = sourceItem ? buildMasterCardsFromItems(inventoryGroupEntries(sourceItem))[0] || null : null;
@@ -41848,7 +42078,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               <button type="button" onClick={() => addReceivedTradeItemToVault(savedRecordId)} disabled={!savedTradeRecord || savedReceivedAdded}>Add Received Item to Vault</button>
               <button type="button" className="secondary-button" onClick={() => markGivenTradeItemMoved(savedRecordId)} disabled={!savedTradeRecord || !savedVaultSourceLinked || savedGivenMarked}>Mark Given Item</button>
               {savedVaultSourceLinked ? (
-                <button type="button" className="ghost-button" onClick={() => keepGivenTradeItemInVault(savedRecordId)} disabled={!savedTradeRecord || savedGivenKept || savedGivenMarked}>Keep in Vault</button>
+                <button type="button" className="ghost-button" onClick={() => keepGivenTradeItemInVault(savedRecordId)} disabled={!savedTradeRecord || savedGivenKept || savedGivenMarked}>Keep in your Collection</button>
               ) : null}
             </div>
             {tradeMessage ? <p className="field-error trade-value-message" role="status">{tradeMessage}</p> : null}
@@ -42072,6 +42302,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               ) : null}
             </div>
           ) : null}
+          {tradeMismatch ? <p className="trade-mismatch-notice" role="note" data-trade-mismatch="true">{tradeMismatch}</p> : null}
           <div className="trade-comparison-grid">
             <div>
               <span>What You Gave</span>
@@ -42181,7 +42412,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 value={tradeCompassDraft.sourceItemId}
                 onChange={(event) => selectTradeCompassSourceItem(event.target.value)}
               >
-                <option value="">Manual item / choose Vault item</option>
+                <option value="">Manual item / choose collection item</option>
                 {vaultOptions.map((option) => (
                   <option key={`compass-vault-${option.id}`} value={option.id}>
                     {option.label} - Vault - {option.valueLabel}
@@ -42368,12 +42599,13 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 {SPARK_GIVING_WHO_IT_HELPS.map((option) => <option key={option} value={option}>{option}</option>)}
               </select>
             </Field>
-            <Field label="Donor or sponsor name optional">
+            <Field label="Donor or sponsor name (optional)">
               <input
                 value={sparkGiftDraft.donorSponsorName}
                 onChange={(event) => updateSparkGiftDraftField("donorSponsorName", event.target.value)}
                 placeholder="Family, shop, sponsor, volunteer..."
               />
+              <small className="field-note" data-donor-name-note="true">{DONOR_NAME_NOTE}</small>
             </Field>
             <Field label="Sponsor Note">
               <textarea
@@ -42539,7 +42771,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
 
         <section className="spark-gift-disclaimer-card spark-kid-pack-privacy-card" aria-label="Kid Pack privacy helper">
           <strong>Keep child details private. Use initials, group names, or simple notes when needed.</strong>
-          <span>The Spark is about helping kids feel welcomed, included, and excited to collect. Kid Packs are local planning records and do not deplete Vault, Giving Ledger gifts, shipping, or any backend supply in beta.</span>
+          <span>Kids & Community is about helping kids feel welcomed, included, and excited to collect. Kid Packs are local planning records and do not deplete Vault, Giving Ledger gifts, shipping, or any backend supply in beta.</span>
         </section>
 
         {sparkKidPackMessage ? <p className="field-error trade-value-message" role="status">{sparkKidPackMessage}</p> : null}
@@ -42821,7 +43053,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               <input
                 value={itemComparisonDraft.status}
                 onChange={(event) => updateItemComparisonDraftField("status", event.target.value)}
-                placeholder="Owned, wishlist, saved price..."
+                placeholder="Owned, wants list, saved price..."
               />
             </Field>
           </div>
@@ -42860,7 +43092,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
             <div>
               <span className="trust-badge trust-badge--secure">Display Case</span>
               <h3>Add to Display Case</h3>
-              <p>Choose how this Vault item should sit in your local collection-room showcase.</p>
+              <p>Choose how this collection item should sit in your local collection-room showcase.</p>
             </div>
             <strong>{vaultDisplayCaseCategoryLabel(normalizedDraft.displayCategory)}</strong>
           </div>
@@ -42897,7 +43129,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
 
         <section className="vault-display-case-helper-card" aria-label="Display Case safety helper">
           <strong>Local display only</strong>
-          <span>Display Case does not remove items from Vault. It is not public sharing yet, not a listing, and not a sale.</span>
+          <span>Display Case does not remove items from Collection. It is not public sharing yet, not a listing, and not a sale.</span>
         </section>
 
         {vaultDisplayCaseMessage ? <p className="field-error trade-value-message" role="status">{vaultDisplayCaseMessage}</p> : null}
@@ -43016,8 +43248,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     return (
       <form className="wishlist-iso-flow" onSubmit={saveWishlistIsoItem}>
         <section className="wishlist-iso-flow-card wishlist-iso-hero-card">
-          <span className="section-kicker">Wishlist / ISO</span>
-          <h3>Add Wishlist / ISO</h3>
+          <span className="section-kicker">Wants / ISO</span>
+          <h3>Add Wants / ISO</h3>
           <p>Plan wanted cards, sealed products, supplies, set goals, or Kid Pack items without turning this into automatic matching or seller offers.</p>
           <div className="wishlist-iso-safety-strip">
             <span>Local planning only</span>
@@ -43086,9 +43318,9 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
           </Field>
         </section>
 
-        <section className="wishlist-iso-helper-card wishlist-iso-flow-helper" aria-label="Wishlist ISO planning limits">
+        <section className="wishlist-iso-helper-card wishlist-iso-flow-helper" aria-label="Wants ISO planning limits">
           <strong>No matching or seller offers</strong>
-          <span>Wishlist / ISO is a local planner. Code 3 TCG will not message sellers, match offers, send alerts, or claim live availability from this entry.</span>
+          <span>Wants / ISO is a local planner. Code 3 TCG will not message sellers, match offers, send alerts, or claim live availability from this entry.</span>
         </section>
 
         {wishlistIsoMessage ? <p className="field-error trade-value-message" role="status">{wishlistIsoMessage}</p> : null}
@@ -43889,7 +44121,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               const item = vaultItems.find((candidate) => candidate.id === event.target.value);
               if (item) openVaultMarketplaceDecision(item);
             }}>
-              <option value="">Choose Vault item</option>
+              <option value="">Choose collection item</option>
               {vaultItems.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </Field>
@@ -44162,6 +44394,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         startAnotherScoutVisit,
         quickScoutStockLeftLabel,
         quickScoutStoreHasHistory,
+        quickScoutRecentReportNote,
         quickScoutStoreNeedsReviewConfirmation,
         quickScoutVisitDateTimeValue,
         quickScoutWizardTouchRef,
@@ -44379,7 +44612,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
 
         {!query ? (
           <div className="empty-state small-empty-state">
-            <h3>Search Market Watch to prefill your Vault item.</h3>
+            <h3>Search Product Research to prefill your collection item.</h3>
             <p>Use a product name, card name, set, UPC, SKU, or shorthand.</p>
           </div>
         ) : null}
@@ -44397,7 +44630,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
           </div>
         ) : null}
 
-        {query && supabaseCatalogStatus.loading ? (
+        {query && catalogPickerSearch.loading ? (
           <div className="small-empty-state">
             <strong>Searching Market Watch...</strong>
             <span>Looking for catalog matches and shorthand aliases.</span>
@@ -44410,7 +44643,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
           </div>
         ) : null}
 
-        {query && !supabaseCatalogStatus.loading && !results.length ? (
+        {query && !catalogPickerSearch.loading && !results.length ? (
           <div className="empty-state small-empty-state">
             <h3>No match found.</h3>
             <p>Continue manual entry or submit a Market Watch suggestion for admin review.</p>
@@ -44631,6 +44864,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         submitMultiDestinationAdd,
         supabase,
         supabaseCatalogStatus,
+        catalogPickerSearch,
         updateMultiDestinationField,
         updateMultiDestinationSection,
         updateMultiDestinationToggle,
@@ -44648,7 +44882,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     if (!movableVaultItems.length) {
       return (
         <div className="empty-state small-empty-state vault-move-empty">
-          <h3>No movable Vault items yet.</h3>
+          <h3>No movable collection items yet.</h3>
           <p>Add a personal collection or sealed item first, then move it into Business when it becomes business inventory.</p>
           <button type="button" onClick={() => {
             if (!closeFlowModal({ force: true })) return;
@@ -44853,7 +45087,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         setActiveFlowModal(null);
         return;
       }
-      onEffectCloseFlow({ force: true });
+      // #54: Back asks before an unsaved form is thrown away (closeFlowModal keeps it on Cancel).
+      onEffectCloseFlow({ fromBack: true });
     };
     window.addEventListener("popstate", handlePopState);
     return () => {
@@ -44865,6 +45100,14 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       }
     };
   }, [activeFlowModal?.id, flowModalOpen]);
+
+  // #54 (Nov 29 2026): closing or reloading the tab asks while a form holds unsaved changes.
+  const unsavedFormOpen = (flowModalOpen && isFlowModalDirty()) || isEditingVaultItem();
+  useEffect(() => {
+    if (!unsavedFormOpen || typeof window === "undefined") return undefined;
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+  }, [unsavedFormOpen]);
 
   useEffect(() => {
     if (!showInventoryScanner || typeof window === "undefined") return undefined;
@@ -44998,6 +45241,11 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       if (scoutScoreModalOpen) {
         event.preventDefault();
         setScoutScoreModalOpen(false);
+        return;
+      }
+      if (tidepoolFlagTarget) {
+        event.preventDefault();
+        setTidepoolFlagTarget(null);
         return;
       }
       if (scoutReportModerationTarget) {
@@ -45633,7 +45881,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       <div className={`app app-signed-out app-${String(activeMainTab || activeTab || "home").toLowerCase()} app-theme-${resolvedAppTheme}`} data-theme={resolvedAppTheme}>
         <header className="header app-shell-header app-shell-header--full">
           <div className="auth-brand-lockup">
-            <img className="auth-brand-mark" src={BRAND_CONFIG.logoReference} alt="" aria-hidden="true" />
+            <img className="auth-brand-mark" src={BRAND_CONFIG.logoDisplayReference} alt="" aria-hidden="true" />
             <div className="auth-brand-wordmark" aria-hidden="true"><span>{BRAND_CONFIG.applicationDisplayName}</span></div>
             <h1
               className="sr-only"
@@ -45695,7 +45943,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               <>
                 <div className="auth-card-welcome">
                   <div className="auth-card-brand" aria-hidden="true">
-                    <img className="auth-card-brand-mark" src={BRAND_CONFIG.logoReference} alt="" />
+                    <img className="auth-card-brand-mark" src={BRAND_CONFIG.logoDisplayReference} alt="" />
                     <div className="auth-card-wordmark">{BRAND_CONFIG.applicationDisplayName}</div>
                   </div>
                   <h2>{authMode === "login" ? "Welcome back!" : "Create your account"}</h2>
@@ -46362,7 +46610,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
             <strong>{settingsFollowedStores.length} followed</strong>
             <p>{settingsStoreAlertPersistenceLabel}. Hide irrelevant stores from Smart Setup when possible.</p>
             <div className="drawer-inline-actions">
-              <button type="button" className="drawer-link" onClick={() => { setActiveTab("scout"); setScoutView("stores"); setScoutStoresMode("map"); }}>Manage stores</button>
+              <button type="button" className="drawer-link" onClick={() => { setActiveTab("scout"); setScoutView("stores"); }}>Manage stores</button>
               <button type="button" className="secondary-button" onClick={() => openSmartSetupFlow({ reset: false })}>Update setup</button>
             </div>
           </article>
@@ -47487,6 +47735,11 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     catalogTypeOptions,
     catalogViewMode,
     clearCatalogSearch,
+    // #16: the page's own counts, and clearing every filter but the words searched.
+    catalogPageLoadedCount,
+    catalogPageShownCount,
+    catalogFiltersSet,
+    clearCatalogFilters,
     destinationDefaults,
     getCatalogKindLabel,
     getTideTradrMarketInfo,
@@ -47601,7 +47854,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
 
   return (
     <ExperiencePresentationContext.Provider value={{ ...experiencePresentation, showFamilyTools: showFamilyExperience, showCommunityTools: showCommunityExperience }}>
-    <AppShell className={`app app-command-shell app-${String(activeMainTab || activeTab || "home").toLowerCase()} ${roleModeClass}${activeTab === "market" ? " app-market" : ""} app-adaptive-${adaptiveUiState.mode} app-header-${headerMode} app-theme-${resolvedAppTheme}${guestPreviewActive ? " guest-preview-mode" : ""}${adminViewingAsAdmin ? " admin-view-mode" : ""}${adminEditModeActive ? " admin-edit-mode" : ""}`} data-theme={resolvedAppTheme} data-role-mode={activeRoleMode}>
+    <AppShell className={`app app-command-shell app-${String(activeMainTab || activeTab || "home").toLowerCase()} ${roleModeClass}${activeTab === "market" ? " app-market" : ""} app-adaptive-${adaptiveUiState.mode} app-header-${headerMode} app-theme-${resolvedAppTheme}${guestPreviewActive ? " guest-preview-mode" : ""}${adminViewingAsAdmin ? " admin-view-mode" : ""}${adminEditModeActive ? " admin-edit-mode" : ""}`} data-theme={resolvedAppTheme} data-role-mode={activeRoleMode} data-catalog-seed={localCatalogSeedStatus}>
     <header className={`header app-shell-header app-shell-header--${headerMode}`}>
   <h1
     onClick={() => {
@@ -47638,7 +47891,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       setActiveTab("dashboard");
     }}
   >
-    <span className="topbar-brand-mark ops-brand-mark" aria-hidden="true"><img src={BRAND_CONFIG.logoReference} alt="" /></span>
+    <span className="topbar-brand-mark ops-brand-mark" aria-hidden="true"><img src={BRAND_CONFIG.logoDisplayReference} alt="" /></span>
     <span className="sr-only">{BRAND_CONFIG.applicationDisplayName}</span>
     <span className="topbar-brand-copy">
       <strong>{BRAND_CONFIG.applicationDisplayName}</strong>
@@ -47851,12 +48104,12 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
             <strong>{adminViewingAsAdmin ? "Admin Mode active" : experiencePresentation.isPreview ? experiencePresentation.previewTierLabel + " · " + experiencePresentation.personaLabel + " preview" : "Regular preview active"}</strong>
             <small>
               {adminViewingAsAdmin
-                ? "Your full administration view. Switch to Regular to try each plan."
-                : "Previewing the user experience. Your actual plan, permissions, and records stay unchanged."}
+                ? "Full admin view. Switch to Regular to try each plan."
+                : "Preview only: your role, plan and records don't change."}
             </small>
           </div>
           <div className="admin-mode-controls">
-            <div className="admin-mode-segment" aria-label="Viewing mode">
+            <div className="admin-mode-segment admin-view-segment" role="group" aria-label="Viewing mode">
               <span>Viewing as</span>
               <button
                 type="button"
@@ -47875,7 +48128,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 Admin
               </button>
             </div>
-            <div className="admin-mode-segment admin-edit-segment" aria-label="Edit mode">
+            <div className="admin-mode-segment admin-edit-segment" role="group" aria-label="Edit mode">
               <span>Edit Mode</span>
               <button
                 type="button"
@@ -48105,7 +48358,6 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         setPasswordResetMessage,
         setPersonalForgeEnabled,
         setProfileForm,
-        setScoutStoresMode,
         setScoutView,
         setVaultToast,
         setWorkspaceForm,
@@ -49026,7 +49278,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         <div className="location-modal-backdrop" role="presentation" onClick={() => handleVaultMarketplaceDecision("cancel")}>
           <section className="location-modal" role="dialog" aria-modal="true" aria-labelledby="vault-listing-title" onClick={(event) => event.stopPropagation()}>
             <div>
-              <h2 id="vault-listing-title">Create listing from Vault?</h2>
+              <h2 id="vault-listing-title">Create listing from Collection?</h2>
               <p>Do you want to copy this item to a listing or move it out of Vault first?</p>
             </div>
             <div className="drawer-info-card">
@@ -49081,13 +49333,25 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               <p className="compact-subtitle">{publicUsernameLabelFromRecord(tidepoolFlagTarget, "community")} | {normalizeTidepoolPostStatus(tidepoolFlagTarget)}</p>
             </div>
             <Field label="Reason">
-              <select value={tidepoolFlagReason} onChange={(event) => setTidepoolFlagReason(normalizeTidepoolFlagReason(event.target.value))}>
+              <select autoFocus value={tidepoolFlagReason} onChange={(event) => setTidepoolFlagReason(normalizeTidepoolFlagReason(event.target.value))}>
                 {TIDEPOOL_FLAG_REASONS.map((reason) => <option key={reason}>{reason}</option>)}
               </select>
             </Field>
-            <Field label="Details">
-              <textarea value={tidepoolFlagDetails} onChange={(event) => setTidepoolFlagDetails(event.target.value)} placeholder="Optional context for admins. Do not include private child or family details." />
+            <Field label="Details (optional)">
+              <textarea value={tidepoolFlagDetails} maxLength={1000} onChange={(event) => setTidepoolFlagDetails(event.target.value)} placeholder="Anything that helps moderators. Leave out names, schools and contact details." />
             </Field>
+            {(() => {
+              const preview = moderatorReportPreview(tidepoolFlagDetails);
+              return (
+                <div className="drawer-info-card tidepool-flag-preview" data-report-preview="true" aria-live="polite">
+                  <strong>What moderators will see</strong>
+                  <p className="compact-subtitle">Reason: {tidepoolFlagReason}</p>
+                  <p className="compact-subtitle">{preview.text ? `Your note: ${preview.text}` : "No note added."}</p>
+                  {preview.note ? <p className="compact-subtitle">{preview.note}</p> : null}
+                  <p className="compact-subtitle">They also see the post. The author isn't told who reported it.</p>
+                </div>
+              );
+            })()}
             <div className="location-modal-actions">
               <button type="submit">Submit Report</button>
               <button type="button" className="secondary-button" onClick={() => setTidepoolFlagTarget(null)}>Cancel</button>
@@ -49228,7 +49492,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                   normalizeScoutReportItems(selectedScoutReport).map((item, index) => (
                     <div key={`${item.productName}-${index}`} className="scout-report-detail-row">
                       <strong>{item.productName}</strong>
-                      <span>{[item.quantity ? `Qty ${item.quantity}` : "Qty not added", Number(item.price || 0) > 0 ? money(item.price) : "", item.note].filter(Boolean).join(" | ")}</span>
+                      <span>{[quantityBand(item.quantity) || "Amount not added", Number(item.price || 0) > 0 ? money(item.price) : "", item.note].filter(Boolean).join(" | ")}</span>
                     </div>
                   ))
                 ) : scoutReportDetailItemSummary(selectedScoutReport) !== "Details needed" ? (
@@ -50094,6 +50358,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                   canUseBusiness={Boolean(activeForgeWorkspace)}
                   onAdjust={(code, count) => setScanBatch((current) => current.map((row) => (row.code === code ? { ...row, count } : row)))}
                   onRemove={(code) => setScanBatch((current) => current.filter((row) => row.code !== code))}
+                  onChoose={(code, productId) => setScanBatch((current) => chooseBarcodeProduct(current, code, productId))}
                   onClear={() => setScanBatch([])}
                   onSave={saveScanBatch}
                   saving={scanBatchSaving}
@@ -50576,7 +50841,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                         <button type="button" className="secondary-button" onClick={() => markReceiptDraftItemUse(item.id, RECEIPT_LINE_ENTRY_TYPES.EXPENSE_ONLY, "expense_only")}>Expense Only</button>
                         <button type="button" className="secondary-button" onClick={() => markReceiptDraftItemUse(item.id, RECEIPT_LINE_ENTRY_TYPES.SUPPLIES, "expense_only")}>Supplies</button>
                         <button type="button" className="secondary-button" onClick={() => markReceiptDraftItemUse(item.id, RECEIPT_LINE_ENTRY_TYPES.MILEAGE_REFERENCE, "expense_only")}>Mileage/Gas</button>
-                        <button type="button" className="secondary-button" onClick={() => updateReceiptDraftItem(item.id, "destination", "wishlist")}>Wishlist</button>
+                        <button type="button" className="secondary-button" onClick={() => updateReceiptDraftItem(item.id, "destination", "wishlist")}>Wants</button>
                         <button type="button" className="secondary-button" onClick={() => splitReceiptDraftItem(item.id)}>Split line</button>
                         <button type="button" className="secondary-button" onClick={() => markReceiptDraftItemUse(item.id, RECEIPT_LINE_ENTRY_TYPES.IGNORED, "expense_only")}>Ignore line</button>
                         <button type="button" className="danger-button" onClick={() => removeReceiptDraftItem(item.id)}>Remove line</button>
@@ -50777,7 +51042,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                     const event = selectedWatchCalendarEvent;
                     openCalendarReleaseAddToVault(event);
                   }}>
-                    Add to Vault
+                   Add to Collection
                   </button>
                   <button type="button" className="ghost-button" onClick={() => {
                     const event = selectedWatchCalendarEvent;
@@ -51244,7 +51509,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
 
         {activeTab === "flipScout" && (
           <LazyToolBoundary label="Loading Deal Finder...">
-            <FlipScoutPage restockMap={flipScoutView === "restocks" ? { stores: getScoutQuickStores(), reports: scoutSnapshot.reports || [], isFollowed: isWatchedEmberStore, onOpenStore: (store) => openCommunityRestockReports({ storeId: store.id }), onReportAtStore: (store) => openScoutSubmitFlow({ source: "restock-map", store }), onFollowStore: (store) => favoriteSearchStore(store), storesLoading: storeDirectorySeedStatus === "idle" || storeDirectorySeedStatus === "loading" } : null} experiencePresentation={experiencePresentation} initialScreen={flipScoutView} onViewChange={(view) => { prepareRouteNavigation(); setFlipScoutView(view); }} featureControls={ownerFeatureControls} onExit={() => { prepareRouteNavigation(); setActiveTab("dashboard"); }} onReportRestock={() => openScoutSubmitFlow({ source: "restocks-page" })} onOpenRestocks={() => { prepareRouteNavigation(); setScoutView("reports"); setScoutSubTabTarget({ tab: "reports", id: Date.now() }); setActiveTab("scout"); }} />
+            <FlipScoutPage restockMap={flipScoutView === "restocks" ? { stores: getScoutQuickStores(), reports: scoutSnapshot.reports || [], isFollowed: isWatchedEmberStore, onOpenStore: (store) => openCommunityRestockReports({ storeId: store.id }), onReportAtStore: (store) => openScoutSubmitFlow({ source: "restock-map", store }), onFollowStore: (store) => favoriteSearchStore(store), storesLoading: storeDirectorySeedStatus === "idle" || storeDirectorySeedStatus === "loading", stateCode: storeDirectoryState } : null} experiencePresentation={experiencePresentation} initialScreen={flipScoutView} onViewChange={(view) => { prepareRouteNavigation(); setFlipScoutView(view); }} featureControls={ownerFeatureControls} onExit={() => { prepareRouteNavigation(); setActiveTab("dashboard"); }} onReportRestock={() => openScoutSubmitFlow({ source: "restocks-page" })} onOpenRestocks={() => { prepareRouteNavigation(); setScoutView("reports"); setScoutSubTabTarget({ tab: "reports", id: Date.now() }); setActiveTab("scout"); }} />
           </LazyToolBoundary>
         )}
 
@@ -51317,6 +51582,18 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         catalogYearOptions,
         editingCatalogId,
         filteredCatalogProducts,
+        // #16: the page's own counts and pages, and clearing every filter but the words searched.
+        catalogPageLoadedCount,
+        catalogPageShownCount,
+        catalogFiltersSet,
+        clearCatalogFilters,
+        catalogResultPage: Math.max(1, Number(supabaseCatalogStatus.page) || 1),
+        catalogResultTotal: supabaseCatalogStatus.totalCount,
+        catalogResultCountKind: supabaseCatalogStatus.countKind || "exact",
+        catalogResultHasMore: Boolean(supabaseCatalogStatus.hasMore),
+        catalogResultLoading: Boolean(supabaseCatalogStatus.loading),
+        goToCatalogPage,
+        submittedCatalogSearch,
         getCatalogKindLabel,
         getImageSourceLabel,
         handleBulkCatalogFileUpload,
@@ -51506,7 +51783,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 <div>
                   <button type="button" className="secondary-button" onClick={() => openAddExpenseFlow()}>Add Expense</button>
                   <button type="button" className="secondary-button" onClick={() => setActiveTab("catalog")}>Import from Market Watch</button>
-                  <button type="button" className="secondary-button" onClick={openVaultMoveToForgeFlow}>Move from Vault</button>
+                  <button type="button" className="secondary-button" onClick={openVaultMoveToForgeFlow}>Move from Collection</button>
                   <button type="button" className="secondary-button" onClick={() => setInventorySearch("Needs Market Check")}>Price Update</button>
                   <button type="button" className="secondary-button" onClick={() => setActiveTab("reports")}>View Tax Records</button>
                 </div>

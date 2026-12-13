@@ -288,17 +288,6 @@ function removePreferenceKeys(preferences, pageKey, optionKeys, context = {}) {
   }, context);
 }
 
-export function resolveQuickAddPreferenceActionKeys(preferences = {}, context = {}, { maxVisible = QUICK_ADD_MAX_VISIBLE } = {}) {
-  const normalized = normalizeAppPersonalizationPreferences(preferences, context);
-  const keys = sanitizeAppSetupVisibleKeys("quickAdd", normalized.pagePreferences.quickAdd?.visibleKeys || [], context);
-  const cap = Math.max(4, Math.min(QUICK_ADD_MAX_VISIBLE, Number(maxVisible) || QUICK_ADD_MAX_VISIBLE));
-  return {
-    preferredKeys: keys,
-    overflowPreferenceKeys: keys.slice(cap),
-    maxVisible: cap,
-  };
-}
-
 const RECOMMENDATION_BUILDERS = [
   {
     id: "pin_set_mastery_hearth",

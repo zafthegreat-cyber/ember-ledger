@@ -3,6 +3,7 @@ import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useSt
 import { getCatalogHighlightParts } from "../utils/catalogSearchPresentation.mjs";
 import "./smart-catalog-search.css";
 import {
+  catalogRowFitsSearchFilters,
   detectCatalogSearchMode,
   getCachedCatalogRecommendations,
   getCatalogRecommendations,
@@ -95,6 +96,10 @@ export default function SmartCatalogSearchBox({
   mapRow,
   productGroup = "All",
   dataFilter = "All",
+  // #16 (Dec 12 2026): the game and language the catalog suggestions search (the Market passes its
+  // Game and Language choices; other boxes search Pokémon, as before).
+  game = "pokemon",
+  language = "auto",
   placeholder = "Search Pokemon catalog...",
   className = "",
   inputClassName = "",
@@ -146,9 +151,13 @@ export default function SmartCatalogSearchBox({
     return getProductTypeLabel(product) || "Product";
   }
 
+  // #16 (Dec 12 2026): the box's filters apply to the bundled catalog's suggestions too, not only the
+  // database's (a Sealed search does not suggest a bundled card).
   const buildLocalSuggestions = useCallback((queryValue = "") => {
     if (!Array.isArray(localCatalogProducts) || !localCatalogProducts.length) return [];
-    return searchCatalog(queryValue, localCatalogProducts, Math.max(maxSuggestions, 8))
+    const shown = Math.max(maxSuggestions, 8);
+    return searchCatalog(queryValue, localCatalogProducts, shown * 4)
+      .filter((result) => catalogRowFitsSearchFilters(result.item || {}, { productGroup, dataFilter, game, language }))
       .map((result, index) => {
         const product = result.item || {};
         const label = titleForProduct(product);
@@ -169,8 +178,10 @@ export default function SmartCatalogSearchBox({
           marketPrice: product.marketPrice || product.market_price || product.marketValue || product.market_value || 0,
           product,
         };
-      });
-  }, [localCatalogProducts, maxSuggestions]);
+      })
+      .filter((suggestion) => typeof suggestionFilter !== "function" || suggestionFilter(suggestion))
+      .slice(0, shown);
+  }, [dataFilter, game, language, localCatalogProducts, maxSuggestions, productGroup, suggestionFilter]);
 
   const buildScopeSuggestions = useCallback((queryValue = "") => {
     if (!includeScopeSuggestions) return [];
@@ -313,7 +324,7 @@ export default function SmartCatalogSearchBox({
     abortRef.current?.abort?.();
   }, [closeSignal]);
 
-  const searchInputs = [cleanedValue, dataFilter, deferredValue, includeScopeSuggestions, isSupabaseConfigured, localCatalogProducts, maxSuggestions, productGroup, scopeProductTypes, scopeSets, searchCategories, supabase, suggestionFilter, suppressSuggestions];
+  const searchInputs = [cleanedValue, dataFilter, deferredValue, game, includeScopeSuggestions, isSupabaseConfigured, language, localCatalogProducts, maxSuggestions, productGroup, scopeProductTypes, scopeSets, searchCategories, supabase, suggestionFilter, suppressSuggestions];
   const [previousSearchInputs, setPreviousSearchInputs] = useState(null);
   const [previousCloseSignal, setPreviousCloseSignal] = useState(closeSignal);
   if (previousCloseSignal !== closeSignal) {
@@ -342,7 +353,7 @@ export default function SmartCatalogSearchBox({
       setActiveIndex(localSuggestions.length ? 0 : -1);
       setLastTimingIfChanged({ sourceName: "catalog seed", cacheState: "local", searchPhase: "local" });
     } else {
-      const cached = getCachedCatalogRecommendations({ query: deferredValue, productGroup, dataFilter, limit: maxSuggestions });
+      const cached = getCachedCatalogRecommendations({ query: deferredValue, productGroup, dataFilter, limit: maxSuggestions, game, language });
       const filtered = cached ? (typeof suggestionFilter === "function" ? (cached.suggestions || []).filter(suggestionFilter) : cached.suggestions || []) : [];
       setSuggestionsIfChanged(cached ? dedupeSuggestionList([
         ...buildScopeSuggestions(deferredValue), ...buildLocalSuggestions(deferredValue), ...filtered,
@@ -371,6 +382,8 @@ export default function SmartCatalogSearchBox({
           query: deferredValue,
           productGroup,
           dataFilter,
+          game,
+          language,
           mapRow: mapRowRef.current,
           limit: maxSuggestions,
           signal: controller?.signal,
@@ -406,7 +419,7 @@ export default function SmartCatalogSearchBox({
       window.clearTimeout(timer);
       controller?.abort?.();
     };
-  }, [buildLocalSuggestions, buildScopeSuggestions, canSearch, cleanedValue, dataFilter, deferredValue, dismissedQuery, focusRequest, immediateCleanedValue, isSupabaseConfigured, maxSuggestions, productGroup, supabase, suggestionFilter, suppressSuggestions]);
+  }, [buildLocalSuggestions, buildScopeSuggestions, canSearch, cleanedValue, dataFilter, deferredValue, dismissedQuery, focusRequest, game, immediateCleanedValue, isSupabaseConfigured, language, maxSuggestions, productGroup, supabase, suggestionFilter, suppressSuggestions]);
 
   const popupVisible = !suppressSuggestions && dismissedQuery !== immediateCleanedValue && open && Boolean(suggestions.length || loading || errorMessage || cleanedValue.length >= 2);
   const activeOptionId = popupVisible && activeIndex >= 0 && suggestions[activeIndex] ? `${controlId}-option-${activeIndex}` : undefined;

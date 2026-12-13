@@ -11,10 +11,6 @@ html:root body .app.app-command-shell[data-theme] :is(.ops-eyebrow, .persona-che
   font-weight: 600;
   font-size: 13.5px;
 }
-html:root body .app.app-command-shell[data-theme] .home-glance__stats strong {
-  font: 800 28px/1 var(--c3-font-body, "DM Sans", sans-serif);
-  letter-spacing: -.02em;
-}
 
 /* 2. Clearer active tab: a filled tab as well as the gold line. */
 html:root body .app.app-command-shell[data-theme="dark"] { --app-brand-selected: #2B2530; --app-brand-selected-ink: #F3D987; }
@@ -125,17 +121,6 @@ html:root body .app.app-command-shell[data-theme] .home-layout .ops-page-header 
 }
 
 /* ---------- Competitive features (Nov 17) ---------- */
-/* Home: collection value, the number other trackers open on. */
-html:root body .app.app-command-shell[data-theme] .home-glance .home-glance__value {
-  display: grid; gap: 2px; justify-items: start; width: 100%; padding: 16px 18px;
-  border: 1px solid var(--holo-edge) !important; border-radius: 14px !important;
-  background: var(--holo-panel), var(--c3-surface) !important;
-  color: var(--text-primary) !important; text-align: left; cursor: pointer;
-  box-shadow: var(--binder-card-shadow);
-}
-html:root body .app.app-command-shell[data-theme] .home-glance__value span { font-size: 13.5px; font-weight: 600; color: var(--text-secondary); }
-html:root body .app.app-command-shell[data-theme] .home-glance__value strong { font: 800 34px/1.1 var(--c3-font-body, "DM Sans", sans-serif); letter-spacing: -.03em; color: var(--c3-gold-ink, #E8C86B); font-variant-numeric: tabular-nums; }
-html:root body .app.app-command-shell[data-theme] .home-glance__value small { font-size: 13px; color: var(--text-secondary); }
 
 /* Restock map: followed state. */
 .restock-map-card__following { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--status-success, #24633D); color: var(--text-primary); font-weight: 700; font-size: 14px; }
@@ -156,6 +141,56 @@ html:root body .app.app-command-shell[data-theme] .home-glance__value small { fo
   html:root body .app.app-command-shell[data-theme] .collection-sets-controls > .collection-sets-tabs { gap: 0 12px; }
   html:root body .app.app-command-shell[data-theme] .collection-sets-tabs > button { font-size: 14px !important; }
 }
-/* Map store chips: quiet outline; only the selected one is filled. */
-html:root body .app .restock-map-card__legend button { background: transparent !important; color: var(--text-primary) !important; border: 1px solid var(--holo-edge) !important; }
-html:root body .app .restock-map-card__legend button[aria-pressed="true"] { background: var(--app-brand-selected, var(--c3-surface-secondary)) !important; border-color: var(--c3-gold, #D4AF37) !important; }
+
+/*
+ * #60 (Nov 29 2026): long page titles, eyebrows (the small line above a title) and the store
+ * breadcrumb stay readable at narrow widths and with Larger text. Placed after 19-holo-tech;
+ * its selectors outrank the earlier title rules. Earlier files size the page title in px with !important, so the Larger text setting
+ * (root font-size 118%) never reached it. These sizes match Standard text and grow with Larger.
+ */
+html:root body .app[data-theme] :is(.ops-page-header, .ops-section-header) > div,
+html:root body .app[data-theme] :is(.ops-page-header, .ops-section-header) :is(h1, h2, p, .ops-eyebrow),
+html:root body .app[data-theme] .scout-store-record-breadcrumb {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+:root[data-text-size="larger"] body .app.app-command-shell[data-theme] .ops-page-header h1 {
+  font-size: clamp(1.75rem, 8.4vw, 2.375rem) !important;
+  line-height: 1.12 !important;
+}
+
+:root[data-text-size="larger"] body .app.app-command-shell[data-theme] .home-layout .ops-page-header h1 {
+  font-size: 1.5rem !important;
+}
+/* #88 (Nov 29 2026): a focused field gets a solid ring in the theme's main colour (maroon in light,
+   gold in dark), not only a pale gold glow that was hard to see on the light theme. */
+html:root body .app:is(.app-command-shell, .app-signed-out)[data-theme] :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--focus-ring, var(--action-primary)) !important;
+  outline-offset: 1px !important;
+}
+/* #88: the older command-board and community accents were teal; they now use the warm copper accent
+   (owner: no blue or teal anywhere, including hover and focus). */
+html:root body .app[data-theme] {
+  --cb-teal: var(--accent-teal);
+  --et-tide: var(--accent-teal);
+  --et-accent-2: var(--accent-teal);
+}
+/* #89 (Nov 29 2026): the older dialogs fit above the on-screen keyboard like the newer sheets do, so
+   their main buttons stay reachable (--ops-visual-viewport-height and --ops-keyboard-offset come from
+   AppShell in OperationsUI.jsx). */
+html:root body .app[data-keyboard-open="true"][data-theme] :is(.app-confirmation-backdrop, .location-modal-backdrop, .flow-modal-backdrop) {
+  bottom: var(--ops-keyboard-offset, 0px) !important;
+}
+html:root body .app[data-keyboard-open="true"][data-theme] :is(.app-confirmation-backdrop, .location-modal-backdrop, .flow-modal-backdrop) > [role="dialog"] {
+  max-height: calc(var(--ops-visual-viewport-height, 100dvh) - 24px) !important;
+}
+/* #90 (Nov 29 2026): with Larger text, short labels wrap instead of being cut off with "…". */
+:root[data-text-size="larger"] body .app[data-theme] :is(.ops-sticky-decision strong, .ops-attention-list strong, .ops-deadline-list strong, .ops-business-strip small) {
+  overflow: visible !important;
+  white-space: normal !important;
+  text-overflow: clip !important;
+  overflow-wrap: anywhere;
+}

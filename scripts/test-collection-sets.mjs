@@ -211,4 +211,26 @@ test("game filters are read only and reject unrecognized requested games instead
   assert.equal(JSON.stringify(rows), before);
 });
 
+// Dec 12 2026 (speeds): the Sets list sorts with one shared collator and remembers cleaned text.
+test("set names sort the same as localeCompare with numeric, accent-blind options", () => {
+  const names = ["Set 10", "Set 2", "set 2", "Évolutions", "Evolutions", "Base Set 2", "Base Set", "151", "Paldean Fates", "paldea evolved", "Crown Zenith: Galarian Gallery", "Crown Zenith", "Pokémon GO", "Pokemon Go"];
+  const knownSets = names.map((name, index) => ({ setId: `t${index}`, name, total: 10 + index, tcgGame: "pokemon" }));
+  const rows = buildCollectionSetRows({ knownSets });
+  const expected = [...rows].sort((left, right) => left.name.localeCompare(right.name, undefined, { numeric: true, sensitivity: "base" }) || left.key.localeCompare(right.key));
+  assert.ok(rows.length >= 8);
+  assert.deepEqual(rows.map((row) => row.key), expected.map((row) => row.key));
+  for (const sort of ["name", "newest", "value", "progress"]) assert.deepEqual(filterCollectionSetRows(rows, { sort }).map((row) => row.key), filterCollectionSetRows([...rows].reverse(), { sort }).map((row) => row.key), sort);
+});
+
+test("remembered text clean-up gives the same search results every time, past the cache limit", () => {
+  const rows = buildCollectionSetRows({ knownSets: [{ setId: "pgo", name: "Pokémon GO", total: 88, tcgGame: "pokemon" }, { setId: "sv3pt5", name: "Scarlet & Violet—151", total: 165, tcgGame: "pokemon" }] });
+  const search = (query) => filterCollectionSetRows(rows, { query }).map((row) => row.name);
+  const firstRound = ["pokemon go", "POKÉMON", "scarlet and violet 151", "Scarlet & Violet", "151", "nothing here"].map(search);
+  for (let index = 0; index < 25000; index += 1) filterCollectionSetRows(rows, { query: `filler ${index}` });
+  const secondRound = ["pokemon go", "POKÉMON", "scarlet and violet 151", "Scarlet & Violet", "151", "nothing here"].map(search);
+  assert.deepEqual(secondRound, firstRound);
+  assert.deepEqual(firstRound[0], ["Pokémon GO"]);
+  assert.deepEqual(firstRound[2], ["Scarlet & Violet—151"]);
+  assert.deepEqual(firstRound[5], []);
+});
 console.log(`Collection set derivation: ${passed} scenarios passed.`);

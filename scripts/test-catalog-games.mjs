@@ -23,7 +23,9 @@ const flat = (path) => readFileSync(new URL(path, import.meta.url), "utf8").repl
 const has = (source, piece, why) => assert.ok(source.includes(piece), `${why}: missing "${piece}"`);
 
 // A Supabase stand-in: every call is recorded; rows are filtered by the eq/neq filters it was given.
-function fakeClient(tables) {
+// planned: the count a planned-count request (select with head: true) answers; the row count without it.
+// failPage(request): an error for a page request, or nothing.
+function fakeClient(tables, { planned, failPage } = {}) {
   const asked = [];
   return {
     asked,
@@ -39,6 +41,9 @@ function fakeClient(tables) {
                 name === "eq" ? row[column] === value : name === "neq" ? row[column] !== value : true
               )));
               const count = rows.length;
+              if (isHead(request)) return Promise.resolve({ data: null, error: null, count: planned ?? count }).then(done, fail);
+              const error = failPage?.(request);
+              if (error) return Promise.resolve({ data: null, error, count: null }).then(done, fail);
               if (range) rows = rows.slice(range[1], range[2] + 1);
               return Promise.resolve({ data: rows, error: null, count }).then(done, fail);
             };
@@ -51,6 +56,8 @@ function fakeClient(tables) {
   };
 }
 const filtersOf = (request) => request.calls.filter(([name]) => name === "eq" || name === "neq").map(([name, column, value]) => `${name} ${column} ${value}`);
+const isHead = (request) => request.calls.some(([name, , options]) => name === "select" && options?.head === true);
+const ordersOf = (request) => request.calls.filter(([name]) => name === "order").map(([, column]) => column);
 
 test("a game named in a search, and the words left to search", () => {
   assert.deepEqual(gameInQuery("lorcana scar"), { game: "lorcana", query: "scar" });
@@ -208,7 +215,7 @@ test("the catalog search: Pokémon as before, a named game, and other games when
   assert.ok(lorcanaRequests.length && lorcanaRequests.every((request) => filtersOf(request).includes("eq game lorcana")));
   assert.ok(lorcanaRequests.every((request) => !filtersOf(request).some((filter) => filter.startsWith("eq language"))), "other games read every language");
   assert.ok(lorcanaRequests.some((request) => searchedWords(request).includes("scar")) && lorcanaRequests.every((request) => !searchedWords(request).includes("lorcana")));
-  assert.ok(lorcanaRequests.every((request) => String(request.calls.find(([name]) => name === "select")?.[1] || "").split(",").includes("game")), "the game column is read");
+  assert.ok(lorcanaRequests.filter((request) => !isHead(request)).every((request) => String(request.calls.find(([name]) => name === "select")?.[1] || "").split(",").includes("game")), "the game column is read");
   assert.ok(supabase.asked.every((request) => request.source !== CATALOG_SEARCH_VIEW), "no Pokémon read for a Lorcana search");
 
   // Pokémon first; nothing there: every other game.
@@ -238,6 +245,93 @@ test("the catalog search: Pokémon as before, a named game, and other games when
   result = await searchPokemonCatalog({ supabase: halfBroken, query: "nothing anywhere", pageSize: 10, force: true, game: CATALOG_GAME_AUTO });
   assert.deepEqual(result.rows, []);
   assert.equal(result.searchedGame, "pokemon");
+});
+
+// Dec 12 2026 (20261212230000_catalog_search_sort_columns.sql): reading the newest-first index took 1.5 s for
+// "pikachu" across all games (the other games' items sit ahead of it). Searches of every game, other games or
+// one game ask for the planner's guess first, and sort the matches when fewer than 4,000 are expected.
+test("a search of every game, other games or one game sorts its matches unless its words are common", async () => {
+  const out = resolve("artifacts/qa/catalog-games");
+  await mkdir(out, { recursive: true });
+  const bundlePath = resolve(out, "catalog-game-order-test.mjs");
+  await build({ entryPoints: [resolve("src/services/pokemonCatalogSearch.js")], bundle: true, outfile: bundlePath, format: "esm", platform: "node", define: { "import.meta.env": "{}" }, logLevel: "error" });
+  const { searchPokemonCatalog, gameSearchSortColumns, GAME_SEARCH_SORTED_BELOW, CATALOG_SEARCH_VIEW, ALL_GAMES_SEARCH_VIEW } = await import(pathToFileURL(bundlePath) + "?order");
+
+  const sorted = { last_verified_at: "sort_last_verified", name: "sort_name", set_name: "sort_set_name" };
+  assert.equal(GAME_SEARCH_SORTED_BELOW, 4000);
+  assert.deepEqual(gameSearchSortColumns({ terms: ["luffy"], expectedMatches: 1032 }), sorted, "a word a few hundred items match: sorted");
+  assert.deepEqual(gameSearchSortColumns({ terms: ["pikachu"], expectedMatches: 3999 }), sorted);
+  assert.equal(gameSearchSortColumns({ terms: ["booster"], expectedMatches: 4000 }), null, "a word found all through the catalog keeps the order index");
+  assert.equal(gameSearchSortColumns({ terms: ["ex"], expectedMatches: 5 }), null, "the word indexes need three letters");
+  assert.equal(gameSearchSortColumns({ terms: ["luffy", "ex"], expectedMatches: 5 }), null, "every word needs three");
+  assert.deepEqual(gameSearchSortColumns({ terms: ["blue-eyes", "ポケモン"], expectedMatches: 386 }), sorted, "letters of any alphabet count");
+  assert.equal(gameSearchSortColumns({ terms: ["pikachu"], expectedMatches: null }), null, "no guess: the plain order");
+  assert.equal(gameSearchSortColumns({ terms: [], expectedMatches: 3 }), null);
+
+  const pikachu = { id: "pk-1", name: "Pikachu", category: "Pokemon", game: "pokemon", language: "English", set_name: "151" };
+  const luffy = { id: "op-1", name: "Monkey.D.Luffy", category: "One Piece", game: "one-piece", language: "English", set_name: "Romance Dawn" };
+  const tables = { [CATALOG_SEARCH_VIEW]: [pikachu], [ALL_GAMES_SEARCH_VIEW]: [pikachu, luffy] };
+  const gameRequests = (supabase) => supabase.asked.filter((request) => request.source === ALL_GAMES_SEARCH_VIEW);
+  const pages = (supabase) => gameRequests(supabase).filter((request) => !isHead(request));
+  const guesses = (supabase) => gameRequests(supabase).filter(isHead);
+  const orOf = (request) => request.calls.find(([name]) => name === "or")?.[1];
+
+  // A word a few hundred items match: one planned count with the page's filters and words, then the page sorted.
+  let supabase = fakeClient(tables, { planned: 647 });
+  let result = await searchPokemonCatalog({ supabase, query: "luffy", pageSize: 10, force: true, game: CATALOG_GAME_OTHERS });
+  assert.deepEqual(result.rows.map((row) => row.id), ["op-1"]);
+  assert.equal(guesses(supabase).length, 1, "one planned count");
+  assert.deepEqual(guesses(supabase)[0].calls.find(([name]) => name === "select").slice(1), ["id", { count: "planned", head: true }]);
+  assert.deepEqual([filtersOf(guesses(supabase)[0]), orOf(guesses(supabase)[0])], [filtersOf(pages(supabase)[0]), orOf(pages(supabase)[0])], "the guess is for the page's own search");
+  assert.ok(orOf(pages(supabase)[0]).includes("name.ilike.%luffy%"));
+  assert.deepEqual(ordersOf(pages(supabase)[0]), ["sort_last_verified", "name"], "newest first, by the sort column");
+  // Its next page uses the guess it has.
+  supabase = fakeClient(tables, { planned: 647 });
+  await searchPokemonCatalog({ supabase, query: "luffy", page: 2, pageSize: 10, force: true, game: CATALOG_GAME_OTHERS });
+  assert.deepEqual([guesses(supabase).length, ordersOf(pages(supabase)[0])], [0, ["sort_last_verified", "name"]], "no second guess for the same search");
+
+  // A common word keeps the plain order (its first matches come at once from the order index).
+  supabase = fakeClient(tables, { planned: 186443 });
+  await searchPokemonCatalog({ supabase, query: "card", pageSize: 10, force: true, game: CATALOG_GAME_ALL });
+  assert.deepEqual([guesses(supabase).length, ordersOf(pages(supabase)[0])], [1, ["last_verified_at", "name"]]);
+  // A two-letter word cannot use the word indexes: no guess, the plain order.
+  supabase = fakeClient(tables, { planned: 3 });
+  await searchPokemonCatalog({ supabase, query: "gx", pageSize: 10, force: true, game: CATALOG_GAME_ALL });
+  assert.deepEqual([guesses(supabase).length, ordersOf(pages(supabase)[0])], [0, ["last_verified_at", "name"]]);
+
+  // A-Z and by set, in one game; price sorts have no order index to read, so they ask for no guess.
+  supabase = fakeClient(tables, { planned: 40 });
+  await searchPokemonCatalog({ supabase, query: "monkey", sort: "nameAsc", pageSize: 10, force: true, game: "one-piece" });
+  assert.deepEqual(ordersOf(pages(supabase)[0]), ["sort_name"]);
+  assert.ok(pages(supabase).every((request) => filtersOf(request).includes("eq game one-piece")) && guesses(supabase).every((request) => filtersOf(request).includes("eq game one-piece")));
+  supabase = fakeClient(tables, { planned: 40 });
+  await searchPokemonCatalog({ supabase, query: "romance", sort: "setAsc", pageSize: 10, force: true, game: "one-piece" });
+  assert.deepEqual(ordersOf(pages(supabase)[0]), ["sort_set_name", "card_number", "name"]);
+  supabase = fakeClient(tables, { planned: 40 });
+  await searchPokemonCatalog({ supabase, query: "dawn", sort: "marketHigh", pageSize: 10, force: true, game: "one-piece" });
+  assert.deepEqual([guesses(supabase).length, ordersOf(pages(supabase)[0])], [0, ["market_price", "name"]]);
+
+  // Pokémon's own search is as before: its view, its order, no guess.
+  supabase = fakeClient(tables, { planned: 40 });
+  result = await searchPokemonCatalog({ supabase, query: "pikachu", pageSize: 10, force: true });
+  assert.deepEqual(result.rows.map((row) => row.id), ["pk-1"]);
+  assert.ok(supabase.asked.every((request) => request.source !== ALL_GAMES_SEARCH_VIEW && !isHead(request)));
+  assert.deepEqual(ordersOf(supabase.asked.find((request) => request.source === CATALOG_SEARCH_VIEW && request.calls.some(([name]) => name === "range"))), ["last_verified_at", "name"]);
+
+  // A database without the sort columns yet: the page is asked again in the plain order, and later
+  // searches of this session skip the guess.
+  const missing = { code: "42703", message: "column catalog_search_all_games.sort_last_verified does not exist" };
+  supabase = fakeClient(tables, { planned: 40, failPage: (request) => ordersOf(request).includes("sort_last_verified") ? missing : null });
+  result = await searchPokemonCatalog({ supabase, query: "monkey", pageSize: 10, force: true, game: CATALOG_GAME_ALL });
+  assert.deepEqual(result.rows.map((row) => row.id).sort(), ["op-1", "pk-1"], "the fake ignores the words: every game's rows");
+  assert.deepEqual(pages(supabase).map(ordersOf), [["sort_last_verified", "name"], ["last_verified_at", "name"]]);
+  supabase = fakeClient(tables, { planned: 40 });
+  await searchPokemonCatalog({ supabase, query: "straw", pageSize: 10, force: true, game: CATALOG_GAME_ALL });
+  assert.deepEqual([guesses(supabase).length, ordersOf(pages(supabase)[0])], [0, ["last_verified_at", "name"]]);
+  // Any other error is the search's error, as before.
+  const down = { code: "57014", message: "canceling statement due to statement timeout" };
+  supabase = fakeClient(tables, { planned: 40, failPage: () => down });
+  await assert.rejects(searchPokemonCatalog({ supabase, query: "zoro", pageSize: 10, force: true, game: "one-piece", allowCompatibilityFallback: false }), /This game's catalog could not be reached/);
 });
 
 test("the screens: the Market picks a game, the scanner keeps Pokémon, the card page names the game", () => {

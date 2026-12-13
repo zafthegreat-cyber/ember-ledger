@@ -4,7 +4,7 @@
   min-width: 0;
   margin-bottom: 22px;
   padding: 16px;
-  border: 1px solid var(--border-subtle, rgba(127, 145, 168, 0.32));
+  border: 1px solid var(--border-subtle, rgba(163, 133, 153, 0.32));
   border-radius: 18px;
   background: var(--surface-raised, rgba(255, 255, 255, 0.04));
 }
@@ -31,7 +31,7 @@
   min-height: 44px;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--border-subtle, rgba(127, 145, 168, 0.32));
+  border: 1px solid var(--border-subtle, rgba(163, 133, 153, 0.32));
   border-radius: 12px;
   background: var(--surface-elevated, rgba(255, 255, 255, 0.08));
   color: inherit;
@@ -45,14 +45,14 @@
   width: 100%;
   max-width: 100%;
   min-height: 44px;
-  color: var(--text-muted, #8b9bb0);
+  color: var(--text-muted, #ac91a3);
   overflow: hidden;
 }
 
 .stellar-preview input[type="file"]::file-selector-button {
   min-height: 44px;
   margin-right: 10px;
-  border: 1px solid var(--border-subtle, rgba(127, 145, 168, 0.32));
+  border: 1px solid var(--border-subtle, rgba(163, 133, 153, 0.32));
   border-radius: 10px;
   background: var(--surface-elevated, rgba(255, 255, 255, 0.08));
   color: inherit;
@@ -66,7 +66,7 @@
 .stellar-preview-status,
 .stellar-preview-result-heading p,
 .stellar-preview-ignored {
-  color: var(--text-muted, #8b9bb0);
+  color: var(--text-muted, #ac91a3);
   overflow-wrap: anywhere;
 }
 
@@ -166,7 +166,7 @@
 }
 
 .stellar-preview-task-facts dt {
-  color: var(--text-muted, #8b9bb0);
+  color: var(--text-muted, #ac91a3);
   font-size: 0.76rem;
   font-weight: 750;
   text-transform: uppercase;

@@ -11,7 +11,7 @@ import vm from "node:vm";
 import { build } from "esbuild";
 import {
   CARD_LANGUAGES, CATALOG_SEARCH_LANGUAGE_OPTIONS, cardLanguageBadge, catalogRowFitsSearchLanguage, catalogSearchLanguageChoice, catalogSearchLanguageLabel, cardLanguageChoices, cardLanguageFromScan, cardLanguageInQuery, cardLanguagePrice,
-  cardLanguagePriceRule, catalogLanguageFor, catalogRowLanguage, isEnglishCard, japaneseSetCodeIn, languageForCatalogCard,
+  cardLanguagePriceLine, cardLanguagePriceRule, catalogLanguageFor, catalogRowLanguage, isEnglishCard, japaneseSetCodeIn, languageForCatalogCard,
   normalizeCardLanguage, rowsForCardLanguage, titleWithCardLanguage,
 } from "../src/utils/cardLanguage.mjs";
 import {
@@ -57,11 +57,23 @@ test("the price a copy shows, and the label it wears", () => {
   assert.deepEqual(cardLanguagePriceRule("English"), { source: "own", note: "" });
   assert.deepEqual(cardLanguagePriceRule("Japanese"), { source: "own", note: "" });
   assert.deepEqual(cardLanguagePriceRule("French"), { source: "english", note: "English card's price" }, "owner's yes: European copies show the English card's price, labelled");
-  assert.deepEqual(cardLanguagePriceRule("Korean"), { source: "none", note: "No price for Korean copies yet" });
-  assert.deepEqual(cardLanguagePriceRule("Chinese (Simplified)"), { source: "none", note: "No price for Chinese copies yet" });
+  assert.deepEqual(cardLanguagePriceRule("Korean"), { source: "japanese", note: "Japanese card's price" }, "owner, Nov 29 2026: Korean and Chinese copies show the Japanese card's price, labelled");
+  assert.deepEqual(cardLanguagePriceRule("Chinese (Traditional)"), { source: "japanese", note: "Japanese card's price" });
+  assert.deepEqual(cardLanguagePriceRule("zh-tw"), { source: "japanese", note: "Japanese card's price" });
+  assert.deepEqual(cardLanguagePriceRule("Chinese (Simplified)"), { source: "none", note: "No price for Simplified Chinese copies yet" }, "no catalog to match");
   assert.deepEqual(cardLanguagePriceRule("Unknown"), { source: "own", note: "" }, "an import that named no language keeps its price");
   assert.equal(cardLanguagePrice("French", 12.5), 12.5, "counted in totals");
-  assert.equal(cardLanguagePrice("Korean", 12.5), 0);
+  assert.equal(cardLanguagePrice("Korean", 12.5), 12.5, "the Japanese card's price is counted in totals");
+  assert.equal(cardLanguagePrice("Chinese (Traditional)", 12.5), 12.5);
+  assert.equal(cardLanguagePrice("Chinese (Simplified)", 12.5), 0);
+  assert.equal(cardLanguagePrice("Korean", 0), 0, "a card with no Japanese match has no price to show");
+  // The line under the Language choice.
+  assert.equal(cardLanguagePriceLine("French"), "Shows the English card's price.");
+  assert.equal(cardLanguagePriceLine("Korean"), "Shows the Japanese card's price.");
+  assert.equal(cardLanguagePriceLine("Chinese (Traditional)"), "Shows the Japanese card's price.");
+  assert.equal(cardLanguagePriceLine("Chinese (Simplified)"), "No price for Simplified Chinese copies yet.");
+  assert.equal(cardLanguagePriceLine("English"), "");
+  assert.equal(cardLanguagePriceLine("Japanese"), "");
   assert.equal(cardLanguagePrice("Japanese", "3.10"), 3.1);
   assert.equal(cardLanguagePrice("English", -1), 0);
 
@@ -141,7 +153,7 @@ test("the catalog search looks in English, in the language asked for, and everyw
   await mkdir(out, { recursive: true });
   const bundlePath = resolve(out, "catalog-language-test.mjs");
   await build({ entryPoints: [resolve("src/services/pokemonCatalogSearch.js")], bundle: true, outfile: bundlePath, format: "esm", platform: "node", define: { "import.meta.env": "{}" } });
-  const { searchPokemonCatalog, fetchCardsByNumber, fetchCardsForClues, CATALOG_SEARCH_VIEW } = await import(pathToFileURL(bundlePath) + "?language");
+  const { searchPokemonCatalog, fetchCardsByNumber, fetchCardsForClues, fetchCardFacts, CATALOG_SEARCH_VIEW } = await import(pathToFileURL(bundlePath) + "?language");
   assert.equal(CATALOG_SEARCH_VIEW, "catalog_search_all_languages");
   const japaneseOnly = { id: "jp-1", name: "Pikachu - 025/165", card_number: "025/165", set_name: "SV2a: Pokemon Card 151", set_code: "SV2a", language: "Japanese", category: "Pokemon" };
   const english = { id: "en-1", name: "Pikachu", card_number: "025/165", set_name: "151", set_code: "MEW", language: "English", category: "Pokemon" };
@@ -231,6 +243,42 @@ test("the catalog search looks in English, in the language asked for, and everyw
   assert.deepEqual((await fetchCardsByNumber({ supabase, number: "025/165", language: "" })).rows.map((row) => row.id).sort(), ["en-1", "jp-1"], "every language when asked for none");
   const clues = await fetchCardsForClues({ supabase, names: ["Pikachu"], language: "Japanese" });
   assert.ok(clues.rows.every((row) => row.language === "Japanese"));
+
+  // Nov 29 2026 (speeds): the scanner's quick lookup asks for the rows only, one round trip less.
+  supabase = client([english, japaneseOnly]);
+  const rowsOnly = await fetchCardsByNumber({ supabase, number: "025/165", withFacts: false });
+  assert.deepEqual(rowsOnly.rows.map((row) => row.id), ["en-1"]);
+  assert.equal(rowsOnly.facts, null, "no card facts when they are not wanted");
+  assert.ok(!supabase.asked.some((request) => request.source === "tcg_card_details"), "and no request for them");
+  supabase = client([english, japaneseOnly]);
+  assert.deepEqual((await fetchCardsByNumber({ supabase, number: "025/165" })).facts, [], "facts are still fetched by default");
+  assert.ok(supabase.asked.some((request) => request.source === "tcg_card_details"));
+
+  // Card facts come in batches of 100, asked at once; a batch that fails is left out.
+  let inFlight = 0;
+  let most = 0;
+  const slow = {
+    from() {
+      const query = {
+        select() { return query; }, abortSignal() { return query; },
+        in(column, ids) { query.ids = ids; return query; },
+        then(done, fail) {
+          inFlight += 1;
+          most = Math.max(most, inFlight);
+          return new Promise((settle) => setTimeout(settle, 5)).then(() => {
+            inFlight -= 1;
+            return query.ids.includes("card-150") ? { data: null, error: { message: "timeout" } } : { data: query.ids.map((id) => ({ catalog_product_id: id })), error: null };
+          }).then(done, fail);
+        },
+      };
+      return query;
+    },
+  };
+  const ids = Array.from({ length: 250 }, (_, index) => `card-${index}`);
+  const facts = await fetchCardFacts({ supabase: slow, ids: [...ids, "card-0"] });
+  assert.equal(most, 3, "the three batches are asked at once, not one after another");
+  assert.equal(facts.length, 150, "the failed batch (100 to 199) is left out, the others count");
+  assert.deepEqual(await fetchCardFacts({ supabase: slow, ids: [] }), []);
 });
 
 test("live matching names the language and prices the copy by its language", async () => {
@@ -272,7 +320,7 @@ test("live matching names the language and prices the copy by its language", asy
   const byId = Object.fromEntries(state.cardScanRows.map((row) => [row.id, row]));
   assert.equal(byId.fr.matchedValue, 4, "a French copy shows the English card's price");
   assert.equal(byId.fr.matchedLabel, "Pikachu · 151 · 025/165");
-  assert.equal(byId.kr.matchedValue, 0, "no price for a Korean copy");
+  assert.equal(byId.kr.matchedValue, 3, "a Korean copy shows the Japanese card's price");
   assert.equal(byId.kr.matchedLabel, "Pikachu · SV2a: Pokemon Card 151 · 025/165 · Japanese", "the card is named with its language");
   assert.equal(byId.jp.matchedValue, 3);
   assert.equal(byId.jp.matchedLanguage, "Japanese");
@@ -295,19 +343,21 @@ test("wiring: scan, search results, Collect, Sell and listings use the language"
   has(screen, 'const { rows: next, changed } = "matchedProduct" in patch ? { rows: updated, changed: [] } : rematchRelanguagedRows(rows, updated);', "a language change clears the match and finds it again");
   has(screen, "if (changed.length && rematchCardScanRows) void rematchCardScanRows(changed);", "the cleared rows are matched again");
   has(screen, "const language = languageForCatalogCard(row.language, choice.product.language);", "a picked card sets the copy's language");
-  has(screen, 'rule.source === "none" || (rule.source === "english" && row.matchedValue) ? ` · ${rule.note}` : ""', "the matched row says whose price it shows");
+  has(screen, 'rule.source === "none" || (rule.source !== "own" && row.matchedValue) ? ` · ${rule.note}` : ""', "the matched row says whose price it shows");
   // Save all files the copy with its language and the price its language shows.
   has(app, "const copyLanguage = languageForCatalogCard(row.language, product.language);", "Save all keeps the copy's language");
-  has(app, 'marketPrice: cardLanguagePriceRule(copyLanguage).source === "none" ? null : blankToNull(', "a Korean copy is saved with no price");
+  has(app, 'marketPrice: cardLanguagePriceRule(copyLanguage).source === "none" ? null : blankToNull(', "a Simplified Chinese copy is saved with no price");
   // Search results and the picked item name a non-English card's language.
   has(app, "cardLanguageBadge(product.language), ].filter((label) => label && label !== \"Unknown\"))];", "Market results name the language");
   has(screen, "...productTypeLabels, cardLanguageBadge(product.language)]", "add results name the language");
   has(several, "cardLanguageBadge(selectedCatalog.language)", "the picked item names its language");
   // Collect and Sell: a Language choice beside Condition; the card in the collection names it.
-  has(vault, '<CardLanguageField value={form.language} onChange={(language) => setForm("language", language)} /> <Field label="Condition Notes">', "Collect: beside Manual condition");
+  has(vault, '<CardLanguageField value={form.language} onChange={(language) => setForm("language", language)} /> <Field label="Condition notes">', "Collect: beside Manual condition"); // Dec 6 2026: the edit form's labels are normal case
   has(vault, '<Field label="Condition"><input value={form.condition || ""} onChange={(e) => setForm("condition", e.target.value)} placeholder="Sealed, damaged box, NM, LP..." /></Field> <CardLanguageField', "Sell: beside Condition");
   has(vault, 'cardLanguageBadge(item.language)].filter(Boolean).join(" · ")', "the collection card names a non-English copy's language");
   has(several, '<Field label="Language">', "add to several places has a Language choice");
+  has(several, "const note = cardLanguagePriceLine(language);", "add to several places says whose price a copy shows");
+  has(vault, "const note = cardLanguagePriceLine(language);", "Collect and Sell say whose price a copy shows");
   has(app, "language: copyLanguage,", "and saves it");
   // Listings name the copy's language.
   has(app, "const title = titleWithCardLanguage(", "a listing's title names the language");

@@ -7,14 +7,6 @@ export const RETAILER_DROP_SOURCE_TYPES = [
   "unavailable",
 ];
 
-export const RETAILER_DROP_SOURCE_STATUSES = [
-  "connected",
-  "missing-key",
-  "manual-only",
-  "unavailable",
-  "error",
-];
-
 export const RETAILER_DROP_CONFIDENCE_LEVELS = [
   "confirmed",
   "likely",
@@ -25,7 +17,8 @@ export const RETAILER_DROP_CONFIDENCE_LEVELS = [
 
 export const RETAILER_DROP_SOURCE_LABELS = {
   "official-api": "Official API",
-  "configured-api": "Official API",
+  // #48 (Nov 29 2026): a key that is set up is not the same as a checked, working source.
+  "configured-api": "Connected retailer feed",
   "admin-confirmed": "Admin Confirmed",
   "community-report": "Community Report",
   "manual-watch": "Manual Watch",

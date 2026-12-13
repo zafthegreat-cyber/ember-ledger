@@ -53,15 +53,15 @@
 }
 
 .app-kidsprogram :where(main button:not(.secondary-button):not(.ghost-button):not(.delete-button):not(.drawer-link):not(.mobile-dock-item):not(.mobile-dock-add)) {
-  background: linear-gradient(135deg, #8b67e8, #6f55d4);
-  box-shadow: 0 12px 26px rgba(116, 86, 217, 0.2);
+  background: linear-gradient(135deg, #c268e8, #ae54d4);
+  box-shadow: 0 12px 26px rgba(177, 85, 216, 0.2);
 }
 
 .admin-view-mode :where(main button:not(.secondary-button):not(.ghost-button):not(.delete-button):not(.drawer-link)),
 .admin-edit-mode :where(main button:not(.secondary-button):not(.ghost-button):not(.delete-button):not(.drawer-link)),
 .app-adminreview :where(main button:not(.secondary-button):not(.ghost-button):not(.delete-button):not(.drawer-link)) {
-  background: linear-gradient(135deg, #7657df, #4c2bb3);
-  box-shadow: 0 12px 26px rgba(118, 87, 223, 0.24);
+  background: linear-gradient(135deg, #b758df, #8c2cb5);
+  box-shadow: 0 12px 26px rgba(183, 88, 223, 0.24);
 }
 
 .secondary-button,
@@ -436,9 +436,9 @@
   color: #fff4df;
   border-color: color-mix(in srgb, var(--et-accent) 34%, rgba(255, 255, 255, 0.14));
   background:
-    linear-gradient(90deg, rgba(6, 18, 31, 0.9), rgba(8, 26, 44, 0.58)),
+    linear-gradient(90deg, rgba(20, 11, 25, 0.9), rgba(28, 16, 35, 0.58)),
     image-set(url("/assets/brand/code3tcg-promo-hero.png") 1x),
-    linear-gradient(135deg, #0b2037, #102a44);
+    linear-gradient(135deg, #25152e, #2d1938);
   background-size: cover;
   background-position: center;
   box-shadow: var(--et-shadow);
@@ -507,7 +507,7 @@
   border: 1px solid rgba(231, 182, 87, 0.35);
   border-radius: var(--et-radius-md);
   color: #fff5df !important;
-  background: rgba(9, 24, 42, 0.72) !important;
+  background: rgba(28, 16, 35, 0.72) !important;
   box-shadow: none !important;
 }
 
@@ -537,7 +537,7 @@
   padding: 12px;
   border: 1px solid rgba(231, 182, 87, 0.35);
   border-radius: var(--et-radius-md);
-  background: rgba(5, 15, 27, 0.7);
+  background: rgba(17, 9, 21, 0.7);
 }
 
 .et-mockup-points-card strong {

@@ -111,7 +111,8 @@ async function makeScreenshot(page, theme) {
         // Let the app's ordinary, deferred local catalog hydration finish
         // before checking screenshot actions against a stable baseline.
         await page.getByRole("button", { name: "Open global Add menu", exact: true }).filter({ visible: true }).first().click();
-        await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem("et-tcg-beta-data")).catalogProducts || []).some((row) => row.id === "sealed-pokemon-3-pack-blister-assorted")), { timeout: 30000 }).toBe(true);
+        // Built-in catalog rows are never saved (Nov 29 2026); the app shell says when they are loaded.
+        await expect(page.locator('[data-catalog-seed="ready"]')).toHaveCount(1, { timeout: 30000 });
         await page.keyboard.press("Escape");
         await expect(page.locator('.flow-modal[data-flow="addActionSheet"]')).toHaveCount(0);
         await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));

@@ -11,15 +11,6 @@ import {
 } from "./storeExpansionUtils.js";
 import { tidepoolPostNeedsModeration } from "./tidepoolCommunity.js";
 
-export const SCOUT_REPORT_MODERATION_STATUSES = [
-  "Live",
-  "Confirmed",
-  "Rejected",
-  "Needs Review",
-  "Duplicate",
-  "Stale",
-];
-
 export const COMMUNITY_GUESS_MODERATION_STATUSES = [
   "Pending",
   "Approved as Community Guess",
@@ -33,13 +24,6 @@ export const EMBER_ASSIST_MESSAGE_STATUSES = [
   "In Progress",
   "Resolved",
   "Archived",
-];
-
-export const SHOP_REVIEW_STATUSES = [
-  "Needs Review",
-  "Approved",
-  "Rejected",
-  "Inactive",
 ];
 
 export const ADMIN_COMMAND_CENTER_FILTERS = [

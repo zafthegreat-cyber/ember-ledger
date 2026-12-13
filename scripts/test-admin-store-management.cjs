@@ -82,7 +82,7 @@ async function main() {
       setVaultToast: (message) => toasts.push(message),
       getScoutQuickRetailer: (store) => store.chain || "",
       getScoutQuickStoreName: (store) => store.name || store.displayName || "",
-      setActiveTab() {}, setScoutView() {}, setScoutStoresMode() {}, openStoreProfile() {},
+      setActiveTab() {}, setScoutView() {}, openStoreProfile() {},
     });
     for (const [setter, field] of [["setAdminStoreDraft", "adminStoreDraft"], ["setAdminStoreEditingId", "adminStoreEditingId"], ["setScoutSnapshot", "scoutSnapshot"]]) {
       context[setter] = (value) => { context[field] = typeof value === "function" ? value(context[field]) : value; };

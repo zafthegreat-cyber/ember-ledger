@@ -1,4 +1,3 @@
-import { sanitizeUserProfileUpdates } from "./constants/plans";
 import { getOwnerRequestHeaders, isLocalDevelopmentIdentityEnabled } from "./services/ownerSession.js";
 
 import { getApiBase } from "./native/nativeRuntime.js";
@@ -41,8 +40,14 @@ async function request(path, options = {}) {
     const candidates = typeof payload === "object" && payload !== null
       ? [payload.error?.message, payload.message, payload.error]
       : [payload];
-    const message = candidates.find(value => typeof value === "string" && value.trim());
-    throw new Error(message || `Request failed: ${response.status}`);
+    const message = candidates.find(value => typeof value === "string" && value.trim()) || `Request failed: ${response.status}`;
+    // #95 (Nov 29 2026): a server failure answers with a request id. Keep it, and show its first
+    // part as a reference, so the failure can be found in the server log without logging the data sent.
+    const requestId = typeof payload === "object" && payload !== null && typeof payload.requestId === "string" && /^[0-9a-f-]{36}$/i.test(payload.requestId) ? payload.requestId : "";
+    const error = new Error(requestId ? `${message}${/[.!?]$/.test(message) ? "" : "."} Reference: ${requestId.slice(0, 8)}.` : message);
+    error.status = response.status;
+    if (requestId) error.requestId = requestId;
+    throw error;
   }
 
   return payload;
@@ -68,26 +73,6 @@ export function getCatalogItem(id) {
   return request(apiPath(`/catalog/${id}`));
 }
 
-export function createCatalogItem(item) {
-  return request(apiPath("/catalog"), {
-    method: "POST",
-    body: JSON.stringify(item),
-  });
-}
-
-export function updateCatalogItem(id, item) {
-  return request(apiPath(`/catalog/${id}`), {
-    method: "PUT",
-    body: JSON.stringify(item),
-  });
-}
-
-export function deleteCatalogItem(id) {
-  return request(apiPath(`/catalog/${id}`), {
-    method: "DELETE",
-  });
-}
-
 // Inventory / Forge
 export function getInventory() {
   return request(apiPath("/inventory"));
@@ -100,61 +85,14 @@ export function createInventoryItem(item) {
   });
 }
 
-export function updateInventoryItem(id, item) {
-  return request(apiPath(`/inventory/${id}`), {
-    method: "PUT",
-    body: JSON.stringify(item),
-  });
-}
-
-export function deleteInventoryItem(id) {
-  return request(apiPath(`/inventory/${id}`), {
-    method: "DELETE",
-  });
-}
-
 // Vault
 export function getVaultItems() {
   return request(apiPath("/vault"));
 }
 
-export function createVaultItem(item) {
-  return request(apiPath("/vault"), {
-    method: "POST",
-    body: JSON.stringify(item),
-  });
-}
-
-export function updateVaultItem(id, item) {
-  return request(apiPath(`/vault/${id}`), {
-    method: "PUT",
-    body: JSON.stringify(item),
-  });
-}
-
-export function deleteVaultItem(id) {
-  return request(apiPath(`/vault/${id}`), {
-    method: "DELETE",
-  });
-}
-
 // Forge sales and expenses
 export function getSales() {
   return request(apiPath("/sales"));
-}
-
-export function createSale(sale) {
-  return request(apiPath("/sales"), {
-    method: "POST",
-    body: JSON.stringify(sale),
-  });
-}
-
-export function updateSale(id, sale) {
-  return request(apiPath(`/sales/${id}`), {
-    method: "PUT",
-    body: JSON.stringify(sale),
-  });
 }
 
 export function deleteSale(id) {
@@ -165,20 +103,6 @@ export function deleteSale(id) {
 
 export function getExpenses() {
   return request(apiPath("/expenses"));
-}
-
-export function createExpense(expense) {
-  return request(apiPath("/expenses"), {
-    method: "POST",
-    body: JSON.stringify(expense),
-  });
-}
-
-export function updateExpense(id, expense) {
-  return request(apiPath(`/expenses/${id}`), {
-    method: "PUT",
-    body: JSON.stringify(expense),
-  });
 }
 
 export function deleteExpense(id) {
@@ -195,18 +119,6 @@ export function getStores() {
 export function searchStores(query = "") {
   const params = new URLSearchParams({ q: query });
   return request(apiPath(`/stores/search?${params.toString()}`));
-}
-
-export function getStoreById(id) {
-  return request(apiPath(`/stores/${id}`));
-}
-
-export function getStoresByRegion(region) {
-  return searchStores(region);
-}
-
-export function getStoresByCity(city) {
-  return searchStores(city);
 }
 
 export function createStore(store) {
@@ -303,40 +215,10 @@ export function getScoutAlerts() {
   return request(apiPath("/scout/alerts"));
 }
 
-export function createScoutAlert(alert) {
-  return request(apiPath("/scout/alerts"), {
-    method: "POST",
-    body: JSON.stringify(alert),
-  });
-}
-
-export function updateScoutAlert(id, alert) {
-  return request(apiPath(`/scout/alerts/${id}`), {
-    method: "PUT",
-    body: JSON.stringify(alert),
-  });
-}
-
-export function deleteScoutAlert(id) {
-  return request(apiPath(`/scout/alerts/${id}`), {
-    method: "DELETE",
-  });
-}
-
 // Market
 export function searchMarketData(query = "") {
   const params = new URLSearchParams({ q: query });
   return request(apiPath(`/market/search?${params.toString()}`));
-}
-
-export function getMarketItem(id) {
-  return request(apiPath(`/market/item/${id}`));
-}
-
-export function refreshMarketItem(id) {
-  return request(apiPath(`/market/refresh/${id}`), {
-    method: "POST",
-  });
 }
 
 // Scan
@@ -367,20 +249,9 @@ export function searchBestBuyProducts(query = "") {
   return request(apiPath(`/bestbuy/search?${params.toString()}`));
 }
 
-export function getBestBuySku(sku) {
-  return request(apiPath(`/bestbuy/sku/${sku}`));
-}
-
 export function getBestBuyAvailability(sku, zip = "") {
   const params = new URLSearchParams({ sku, zip });
   return request(apiPath(`/bestbuy/availability?${params.toString()}`));
-}
-
-export function matchBestBuyToCatalog(sku, productName = "") {
-  return request(apiPath("/bestbuy/match-catalog"), {
-    method: "POST",
-    body: JSON.stringify({ sku, productName }),
-  });
 }
 
 // Compatibility helpers for existing shared catalog/import work.
@@ -388,35 +259,3 @@ export function getPokemonProducts() {
   return getCatalogItems();
 }
 
-export function searchPokemonProducts(query) {
-  return searchCatalogItems(query);
-}
-
-export function getProductById(id) {
-  return getCatalogItem(id);
-}
-
-export function addInventoryItemFromCatalog(productId, quantity, costEach, location, notes = "") {
-  return createInventoryItem({
-    catalogItemId: productId,
-    quantity,
-    purchasePrice: costEach,
-    location,
-    notes,
-  });
-}
-
-export function addStoreReport(storeId, productId, report) {
-  return createStoreReport({
-    ...report,
-    storeId,
-    catalogItemId: productId,
-  });
-}
-
-export function updateUserProfileSettings(profileUpdates) {
-  return request("/user-profile", {
-    method: "PATCH",
-    body: JSON.stringify(sanitizeUserProfileUpdates(profileUpdates)),
-  });
-}

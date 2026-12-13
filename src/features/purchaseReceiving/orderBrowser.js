@@ -30,3 +30,18 @@ export function orderFilterOptions(rows) {
   const counts = (field) => [...new Set(rows.map((row) => row[field]))].sort((a, b) => a.localeCompare(b)).map((value) => ({ value, label: field === "status" ? words(value) : value, count: rows.filter((row) => row[field] === value).length }));
   return { retailers: counts("retailer"), statuses: counts("status") };
 }
+
+// #39 (Nov 29 2026): the active filters in words, and the chosen order stays in the list
+// even when a filter would hide it.
+export function activeOrderFilterLabel(filters = {}, options = {}) {
+  const parts = [];
+  if (filters.retailer) parts.push(options.retailers?.find((option) => option.value === filters.retailer)?.label || filters.retailer);
+  if (filters.status) parts.push(options.statuses?.find((option) => option.value === filters.status)?.label || words(filters.status));
+  return parts.join(" · ");
+}
+
+export function keepSelectedVisible(visible = [], rows = [], selectedId = "") {
+  if (!selectedId || visible.some((row) => row.id === selectedId)) return visible;
+  const chosen = rows.find((row) => row.id === selectedId);
+  return chosen ? [chosen, ...visible] : visible;
+}

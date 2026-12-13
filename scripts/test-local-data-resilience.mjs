@@ -134,11 +134,9 @@ assert.deepEqual(sanitizeTidepoolLocalData("bad input").trustedCircle, []);
 
 const appSource = readAppSource(path.join(root, "src/App.jsx"));
 const scoutSource = read("src/pages/Scout.jsx");
-const whatDidISeeSource = read("src/components/WhatDidISee.jsx");
 
 assert.equal(/JSON\.parse\(localStorage\.getItem/i.test(appSource), false, "App should use safe local JSON reads for browser storage.");
 assert.equal(/JSON\.parse\(localStorage\.getItem/i.test(scoutSource), false, "Scout should use safe local JSON reads for browser storage.");
-assert.equal(/JSON\.parse\(localStorage\.getItem/i.test(whatDidISeeSource), false, "What Did I See should use safe local JSON reads for browser storage.");
 
 assert.match(appSource, /stored locally in this browser/i);
 assert.match(appSource, /Clearing browser data may remove it/i);

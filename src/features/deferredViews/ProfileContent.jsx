@@ -281,7 +281,7 @@ export default function ProfileContent({ scope }) {
                   <h3>Safety basics stay free.</h3>
                   <p>Parent approval, child privacy, and location protection should never be treated as premium-only trust features.</p>
                   <div className="you-v4-mini-list">
-                    <span>Parent approval on</span>
+                    <span>Parent approval: guidance only</span>
                     <span>Location protected</span>
                     <span>No public child profile</span>
                   </div>

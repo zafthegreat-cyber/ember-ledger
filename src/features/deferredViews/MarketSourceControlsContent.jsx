@@ -33,13 +33,12 @@ export default function MarketSourceControlsContent({ scope, args = [] }) {
         <div className="compact-card-header">
           <div>
             <h3>Market Source Controls</h3>
-            <p>Admin-only source status, sync actions, manual values, and market to-do items.</p>
+            <p>Source status, sync actions, manual values and market to-do items.</p>
           </div>
           <span className="status-badge">Admin only</span>
         </div>
         <div className="small-empty-state admin-only-note">
-          <strong>Admin only.</strong>
-          <span>Source credentials stay server-side; review import status before publishing shared market data.</span>
+          <span>Source keys stay on the server. Check import status before sharing market values with everyone.</span>
         </div>
         <div className="cards mini-cards">
           <div className="card"><p>Catalog Products</p><h2>{supabaseCatalogStatus.totalCount ?? catalogProducts.length}</h2></div>

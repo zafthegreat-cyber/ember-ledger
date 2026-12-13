@@ -10,15 +10,6 @@ export const PRICE_SOURCE_TYPES = [
   "fallback",
 ];
 
-export const PRICE_CONFIDENCE_LABELS = [
-  "Known",
-  "Estimated",
-  "Manual",
-  "Stale",
-  "Missing",
-  "Needs Review",
-];
-
 export const STALE_PRICE_REVIEW_DAYS = 45;
 
 function cleanText(value = "") {

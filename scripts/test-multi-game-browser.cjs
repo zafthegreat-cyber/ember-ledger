@@ -105,7 +105,8 @@ function assertSeededRecords(original, fixture) {
 
 async function warmCatalog(page) {
   await page.getByRole("button", { name: "Open global Add menu", exact: true }).filter({ visible: true }).first().click();
-  await expect.poll(() => page.evaluate(appKey => (JSON.parse(localStorage.getItem(appKey)).catalogProducts || []).some(row => row.id === "qa-multi-catalog"), appKey), { timeout: 30000 }).toBe(true);
+  // Built-in catalog rows are never saved (Nov 29 2026), so wait for the app's own signal.
+  await expect(page.locator('[data-catalog-seed="ready"]')).toHaveCount(1, { timeout: 30000 });
   await page.keyboard.press("Escape");
   await expect(page.locator('.flow-modal[data-flow="addActionSheet"]')).toHaveCount(0);
   await settle(page);

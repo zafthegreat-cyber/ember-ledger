@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { exportFile, exportFileError, exportFileStatus } from "../native/nativeFiles.js";
 import { BottomSheet, FilterButton, PrimaryButton, QuietButton, SearchField, SecondaryButton } from "./operations/OperationsUI.jsx";
 import { PortfolioChooser, PortfolioItemGrid, PortfolioMostValuable, PortfolioValueChart } from "./CollectionPortfolioViews.jsx";
@@ -11,10 +11,13 @@ import CollectionBrowseTools from './CollectionBrowseTools.jsx';
 import PhoneMotionControl from './PhoneMotionControl.jsx';
 import { CollectionCopyCompare, CollectionExportReview } from './CollectionRecordTools.jsx';
 import { collectionPreferenceStore, filterOwnedCollection, collectionCurrencyTotals, collectionExportRows, collectionRowsCsv } from '../utils/collectionNext.mjs';
+import { boundedPreview, changeLine, describePortfolioChanges, portfolioMembershipChanges } from '../utils/bulkChangePreview.mjs';
 import './collection-next.css';
 
 const PERIODS = [["1d", "1D"], ["7d", "7D"], ["1m", "1M"], ["3m", "3M"], ["6m", "6M"], ["max", "MAX"]];
 const EMPTY_FEATURES = Object.freeze({});
+const EMPTY_FILTERS = Object.freeze({});
+const EMPTY_LIST = Object.freeze([]);
 const EXTRA_FILTER_LABELS = {storage:"Storage", language:"Language", finish:"Finish", edition:"Edition", coverage:"Valuation"};
 const COVERAGE_LABELS = {valued:"Valued in USD", unvalued:"Not valued", "other-currency":"Other currencies"};
 const money = (value) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);
@@ -33,7 +36,7 @@ export default function CollectionPortfolio({
   const [extraPreferences,setExtraPreferences]=useState(()=>extraStore.load());
   const [snapshotNote,setSnapshotNote]=useState('');
   const [exportScope,setExportScope]=useState('portfolio');
-  const extraFilters=viewState.extraFilters||{};
+  const extraFilters=viewState.extraFilters||EMPTY_FILTERS;
   const activeExtraFilters=Object.entries(EXTRA_FILTER_LABELS).filter(([key])=>extraFilters[key]&&extraFilters[key]!=="all");
   const saveExtraPreferences=next=>{const result=extraStore.save(next);setExtraPreferences(result);};
   const [saved, setSaved] = useState(initial.result);
@@ -57,20 +60,32 @@ export default function CollectionPortfolio({
   const state = saved.state;
   const selectedId = activeId === "all" || state.portfolios.some((row) => row.id === activeId) ? activeId : "main";
   const activeName = selectedId === "all" ? "All portfolios" : state.portfolios.find((row) => row.id === selectedId)?.name || "Main";
-  const portfolioItems = selectPortfolioItems(items, state, selectedId);
-  const summary = summarizePortfolio(portfolioItems);
-  const portfolioGroups = groupCollectionCopies(portfolioItems);
+  // Speed (Nov 29 2026): these walk every record, so they are kept between renders, and lists
+  // used only inside a closed sheet are not built at all.
+  const portfolioItems = useMemo(() => selectPortfolioItems(items, state, selectedId), [items, state, selectedId]);
+  const summary = useMemo(() => summarizePortfolio(portfolioItems), [portfolioItems]);
+  const portfolioGroups = useMemo(() => groupCollectionCopies(portfolioItems), [portfolioItems]);
   const hasBrowseFilters = Boolean(query || conditionFilter || gameFiltered || purpose !== "all" || Object.values(extraFilters).some(value=>value&&value!=="all"));
-  const included = new Set(portfolioItems);
-  const shown = filterOwnedCollection(visibleItems.filter(item => included.has(item) && (purpose === "all" || inferOwnedItemPurpose(item) === purpose)),extraFilters);
-  const shownGroups = sortCollectionGroups(groupCollectionCopies(shown), sort);
-  const shownSummary = summarizePortfolio(shown);
-  const membershipItems = items.filter(item => !membershipQuery.trim() || [title(item), copyRecognition(item, {hidden}).title, copyRecognition(item, {hidden}).detail, item.id].join(" ").toLowerCase().includes(membershipQuery.trim().toLowerCase()));
-  const rankedGroups = portfolioGroups.filter(group => group.valuation.value !== null).sort((left, right) =>
-    right.valuation.value - left.valuation.value || title(left.item).localeCompare(title(right.item))).slice(0, 5);
+  const shown = useMemo(() => { const included = new Set(portfolioItems); return filterOwnedCollection(visibleItems.filter(item => included.has(item) && (purpose === "all" || inferOwnedItemPurpose(item) === purpose)),extraFilters); }, [portfolioItems, visibleItems, purpose, extraFilters]);
+  // Speed (Nov 29 2026): with nothing filtered out, the shown copies are the portfolio's own in the
+  // same order, so the groups already made for it are used instead of grouping every copy again.
+  const shownGroups = useMemo(() => {
+    const same = shown.length === portfolioItems.length && shown.every((item, index) => item === portfolioItems[index]);
+    return sortCollectionGroups(same ? portfolioGroups : groupCollectionCopies(shown), sort);
+  }, [shown, portfolioItems, portfolioGroups, sort]);
+  const shownSummary = useMemo(() => summarizePortfolio(shown), [shown]);
+  const membershipItems = modal !== "form" ? EMPTY_LIST : items.filter(item => !membershipQuery.trim() || [title(item), copyRecognition(item, {hidden}).title, copyRecognition(item, {hidden}).detail, item.id].join(" ").toLowerCase().includes(membershipQuery.trim().toLowerCase()));
+  const rankedGroups = useMemo(() => portfolioGroups.filter(group => group.valuation.value !== null).sort((left, right) =>
+    right.valuation.value - left.valuation.value || title(left.item).localeCompare(title(right.item))).slice(0, 5), [portfolioGroups]);
   const openGroup = (group, opener) => onOpenGroup ? onOpenGroup(group, opener) : onOpenItem?.(group.item);
   const series = portfolioSeries(state.snapshots, { portfolioId: selectedId, period });
-  const rows = [{ id: "all", name: "All portfolios", count: groupCollectionCopies(items).length }, ...state.portfolios.map((row) => ({ ...row, count: groupCollectionCopies(selectPortfolioItems(items, state, row.id)).length, canManage: true, canMove: row.id !== "main" }))];
+  const rows = modal !== "chooser" ? EMPTY_LIST : [{ id: "all", name: "All portfolios", count: groupCollectionCopies(items).length }, ...state.portfolios.map((row) => ({ ...row, count: groupCollectionCopies(selectPortfolioItems(items, state, row.id)).length, canManage: true, canMove: row.id !== "main" }))];
+  // #23 (Nov 29 2026): before saving, say which items join, leave, or move here from another
+  // portfolio (an item belongs to one portfolio, so a pick can silently take it from another).
+  const membershipChanges = modal !== "form" || draft.id === "main" ? null : portfolioMembershipChanges({ items, memberships: state.memberships || {}, portfolios: state.portfolios, portfolioId: draft.id || "new-portfolio", keys: draft.keys, keyFor: getPortfolioItemKey, titleFor: title });
+  const membershipSentence = membershipChanges ? describePortfolioChanges(membershipChanges) : "";
+  const movedPreview = boundedPreview(membershipChanges?.moved || []);
+  const removeScope = modal !== "remove" || !draft.id ? null : { items: items.filter((item) => (state.memberships || {})[getPortfolioItemKey(item)] === draft.id).length, snapshots: (state.snapshots || []).filter((row) => row.portfolioId === draft.id).length };
   const modalNotice = formError || !saved.ok ? <div className="collection-portfolio-notice" role="alert"><p>{formError || saved.error}</p><button type="button" onClick={reloadSettings}>Reload portfolio settings</button></div> : null;
 
   useEffect(() => {
@@ -257,7 +272,7 @@ export default function CollectionPortfolio({
           </div></details>
           {filterSummary}
           {hasBrowseFilters ? <p className="collection-portfolio-filtered-total" role="status"><strong>These results</strong> · {shownGroups.length} product{shownGroups.length === 1 ? "" : "s"} · {shownSummary.quantity ?? "Unknown"} total quantity · {hidden ? "Value hidden" : shownSummary.knownCount && shownSummary.isValid ? `${money(shownSummary.total)} saved value${shownSummary.unknownCount ? ` · ${shownSummary.unknownCount} records not valued` : ""}` : "Not valued"}</p> : null}
-          {shownGroups.length ? <PortfolioItemGrid groups={shownGroups} resolveItemImage={resolveItemImage} onOpenGroup={openGroup} hidden={hidden} valueForItem={valueForItem} money={money} mode={display} /> : <div className="collection-portfolio-empty"><h3>{hasBrowseFilters && portfolioGroups.length ? "No matching items" : "This portfolio is ready for your items"}</h3><p>{hasBrowseFilters && portfolioGroups.length ? `${portfolioGroups.length} product${portfolioGroups.length === 1 ? " is" : "s are"} saved in ${activeName}. Try another search or clear the filters to see them.` : items.length ? "Choose another portfolio or organize existing items into this one." : "Add a card, sealed product, or collectible to get started. Existing records keep their purpose."}</p>{hasBrowseFilters && portfolioGroups.length ? <button type="button" onClick={clearBrowseFilters}>Clear search &amp; filters</button> : <button type="button" onClick={items.length ? () => showDialog("chooser") : onAddItem}>{items.length ? "Choose portfolio" : "Add item"}</button>}</div>}
+          {shownGroups.length ? <PortfolioItemGrid groups={shownGroups} resolveItemImage={resolveItemImage} onOpenGroup={openGroup} hidden={hidden} valueForItem={valueForItem} money={money} mode={display} /> : <div className="collection-portfolio-empty"><h3>{hasBrowseFilters && portfolioGroups.length ? "No matching items" : "This portfolio is ready for your items"}</h3><p>{hasBrowseFilters && portfolioGroups.length ? `${portfolioGroups.length} product${portfolioGroups.length === 1 ? " is" : "s are"} saved in ${activeName}. Try another search or clear the filters to see them.` : items.length ? (selectedId !== "main" && selectedId !== "all" ? `Pick saved items to add to ${activeName}. They stay in your collection; this only groups them.` : "Choose another portfolio or organize existing items into this one.") : "Add a card, sealed product, or collectible to get started. Existing records keep their purpose."}</p>{hasBrowseFilters && portfolioGroups.length ? <button type="button" onClick={clearBrowseFilters}>Clear search &amp; filters</button> : items.length && selectedId !== "main" && selectedId !== "all" ? <button type="button" data-add-to-portfolio={selectedId} onClick={() => openForm(selectedId)}>Add items to {activeName}</button> : <button type="button" onClick={items.length ? () => showDialog("chooser") : onAddItem}>{items.length ? "Choose portfolio" : "Add item"}</button>}</div>}
         </section>
       </> : <section className="collection-portfolio-performance"><h2>Understanding your performance</h2><p>Saved snapshots show your collection's recorded value over time. Additions, removals, portfolio organization and estimate changes can all move the total.</p><p>{summary.marketKnownCount} product{summary.marketKnownCount === 1 ? " has" : "s have"} a saved market estimate; {summary.projectedKnownCount} use a projected estimate. Purchase costs are not substituted for missing prices.</p><p>Snapshots and portfolio organization are saved on this device. Original items keep their existing saving and sync behavior.</p></section>}
       {!hidden&&<div className="collection-currency-totals" aria-label="Saved subtotals by currency">{collectionCurrencyTotals(hasBrowseFilters?shown:portfolioItems).map(row=><span key={row.currency}><strong>{new Intl.NumberFormat("en-US",{style:"currency",currency:row.currency}).format(row.total)}</strong> {row.currency} · {row.records} valued records</span>)}</div>}
@@ -279,13 +294,14 @@ export default function CollectionPortfolio({
         <form className="collection-portfolio-form" onSubmit={submitPortfolio}>
           <label>Portfolio name<input required maxLength={60} value={draft.name} onChange={(event) => setDraft((value) => ({ ...value, name: event.target.value }))} /></label>
           {draft.id === "main" ? <p>Main contains items that have not been assigned to another portfolio. Create or manage another portfolio to move items.</p> : <fieldset aria-label="Portfolio items"><legend>Items in this portfolio</legend><p>Choose existing items to organize here. Their records, purpose and costs stay unchanged.</p><SearchField label="Find records for this portfolio" placeholder="Search item, purchase date or storage" value={membershipQuery} onChange={setMembershipQuery} /><p role="status">{membershipItems.length} of {items.length} records · {draft.keys.length} selected</p>{membershipItems.map((item, index) => { const key = getPortfolioItemKey(item); return <label key={key || `unsaved-${index}`} className="collection-portfolio-checkbox"><input type="checkbox" disabled={!key} checked={Boolean(key && draft.keys.includes(key))} onChange={(event) => { const checked = event.target.checked; setDraft((value) => ({ ...value, keys: checked ? [...value.keys, key] : value.keys.filter((entry) => entry !== key) })); }} /><span><strong>{title(item)}</strong><small>{copyRecognition(item,{hidden}).title}</small><small>{copyRecognition(item,{hidden}).detail} · Qty {item.quantity ?? 1}</small>{!key ? " — save this item before grouping" : ""}</span></label>; })}{!items.length ? <p>Add an item to your collection first, or save an empty portfolio.</p> : null}</fieldset>}
+          {membershipSentence ? <div className="collection-portfolio-change-preview" role="status"><p>{membershipSentence}</p>{movedPreview.total ? <ul aria-label="Items moving from another portfolio">{movedPreview.shown.map((row) => <li key={row.id}>{changeLine(row)}</li>)}{movedPreview.more ? <li>and {movedPreview.more} more</li> : null}</ul> : null}</div> : null}
           {modalNotice}
           <div className="collection-portfolio-form-actions"><button type="submit" disabled={!saved.writable}>Save portfolio</button><button type="button" onClick={() => showDialog("chooser")}>Back to portfolios</button></div>
           {draft.id && draft.id !== "main" ? <QuietButton className="ops-button--danger" onClick={() => showDialog("remove")}>Remove portfolio</QuietButton> : null}
           <small>Portfolio organization is saved on this device.</small>
         </form>
       </BottomSheet>
-      <BottomSheet open={modal === "remove"} title="Remove portfolio?" onClose={closeDialog}><div className="collection-portfolio-form"><p>Remove {draft.name} and its saved value snapshots from this device? Its items stay in your collection and return to Main. Original item records are not deleted.</p>{modalNotice}<div className="collection-portfolio-form-actions"><button type="button" onClick={() => showDialog("form")}>Keep portfolio</button><QuietButton className="ops-button--danger" disabled={!saved.writable} onClick={removePortfolio}>Remove portfolio</QuietButton></div></div></BottomSheet>
+      <BottomSheet open={modal === "remove"} title="Remove portfolio?" onClose={closeDialog}><div className="collection-portfolio-form"><p>Remove {draft.name} and its saved value snapshots from this device? Its items stay in your collection and return to Main. Original item records are not deleted.</p>{removeScope ? <p className="collection-portfolio-change-preview">{removeScope.items} item{removeScope.items === 1 ? "" : "s"} will return to Main; you can add them to another portfolio later. {removeScope.snapshots ? `${removeScope.snapshots} saved value snapshot${removeScope.snapshots === 1 ? "" : "s"} will be deleted and cannot be brought back.` : "There are no saved value snapshots to lose."}</p> : null}{modalNotice}<div className="collection-portfolio-form-actions"><button type="button" onClick={() => showDialog("form")}>Keep portfolio</button><QuietButton className="ops-button--danger" disabled={!saved.writable} onClick={removePortfolio}>Remove portfolio</QuietButton></div></div></BottomSheet>
     </div>
   </section>;
 }

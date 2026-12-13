@@ -99,7 +99,6 @@ test("every export control in the app is described before the file is generated"
     ["src/features/deferredViews/LegacyReportsContent.jsx", ['downloadYearEndTaxSummary("csv")', 'downloadYearEndTaxSummary("json")', 'downloadSalesRecords("csv")', 'downloadMileageRecords("csv")']],
     ["src/features/deferredViews/MarketplaceContent.jsx", ['exportCrossListingCSV("all")']],
     ["src/components/CollectionRecordTools.jsx", ["onClick={()=>onExport({fields,privateDetails})}"]],
-    ["src/components/WhatDidISee.jsx", ["onClick={exportJson}"]],
     ["src/components/BackupExportImport.jsx", ["onClick={onExport}"]],
     ["src/features/flipScout/screens/SourcesDataScreen.jsx", ["onExportJson();", "exportCsv(collection, label)"]],
     ["src/features/manualLifecycles/ManualLifecycles.jsx", ["onClick={exportCsv}", "Download calendar entry"]],

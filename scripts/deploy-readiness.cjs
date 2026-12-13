@@ -83,6 +83,12 @@ async function waitForPreview(url, processRef, output, timeoutMs = 20000) {
 async function main() {
   validateLocalEnvironment();
 
+  // #91: the source being deployed must still contain every production API function and its
+  // routing (account deletion, sign-in session, account ops, health, store lookups, the shared
+  // catch-all). The check reads files only; it needs no credentials and prints no values.
+  console.log("\n=== production API routes ===");
+  run(process.execPath, ["--no-warnings", path.join("scripts", "test-vercel-packaging.mjs")], { label: "production API route check" });
+
   runNpm("test:route-loading");
   runNpm("test:menu-full-page-routes");
   runNpm("backend:build");

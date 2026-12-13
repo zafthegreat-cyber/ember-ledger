@@ -1,5 +1,6 @@
 import ItemPhoto from "../../components/ItemPhoto.jsx";
 import { PrivateStorageImage } from "../../components/PrivateReceipt.jsx";
+import { catalogResultCount } from "../../utils/catalogSearchConsistency.mjs";
 // App owns state, authority and handlers; only this existing renderer is deferred.
 export default function CatalogWorkspaceContent({ scope }) {
   const {
@@ -56,6 +57,17 @@ export default function CatalogWorkspaceContent({ scope }) {
     catalogYearOptions,
     editingCatalogId,
     filteredCatalogProducts,
+    catalogPageLoadedCount = 0,
+    catalogPageShownCount = 0,
+    catalogFiltersSet = false,
+    clearCatalogFilters,
+    catalogResultPage = 1,
+    catalogResultTotal = null,
+    catalogResultCountKind = "exact",
+    catalogResultHasMore = false,
+    catalogResultLoading = false,
+    goToCatalogPage,
+    submittedCatalogSearch = "",
     getCatalogKindLabel,
     getImageSourceLabel,
     handleBulkCatalogFileUpload,
@@ -100,7 +112,7 @@ export default function CatalogWorkspaceContent({ scope }) {
             <section className="panel">
               <h2>Shared Pokemon Product Catalog</h2>
               <p>
-                Market Watch Catalog is the shared product and value system for Business, Restocks, Vault, and Deal Finder.
+               Product Research Catalog is the shared product and value system for Business, Restocks, Vault, and Deal Finder.
               </p>
               <p>
                 Market values are labeled Live, Cached, Manual, or Estimated. Estimated values stay labeled until live or cached sources are connected.
@@ -453,11 +465,28 @@ Perfect Order ETB, Pokemon, Perfect Order, Elite Trainer Box, 123456789, 70.27, 
                   <input type="number" step="0.01" value={catalogMaxValue} onChange={(e) => setCatalogMaxValue(e.target.value)} />
                 </Field>
               </div>
-              <p>
-                {catalogSearchHasRun
-                  ? `Showing ${filteredCatalogProducts.length} paged search results.`
-                  : "Search from Market Watch first before browsing imported catalog rows."}
-              </p>
+              {/* #16 (Dec 12 2026): the catalog's count, how many of this page the filters above kept, and the pages. */}
+              <div className="catalog-result-count" data-catalog-result-count="true">
+                <p role="status" aria-live="polite">
+                  {catalogResultLoading
+                    ? "Searching the catalog…"
+                    : catalogSearchHasRun
+                      ? (() => {
+                        const count = catalogResultCount({ total: catalogResultTotal, loaded: catalogPageLoadedCount, shown: catalogPageShownCount, query: submittedCatalogSearch, page: catalogResultPage, kind: catalogResultCountKind });
+                        return count.loaded ? `${count.headline} ${count.pageNote}` : `Showing ${filteredCatalogProducts.length} search results.`;
+                      })()
+                      : "Search from Market Watch first before browsing imported catalog rows."}
+                </p>
+                {catalogSearchHasRun && catalogFiltersSet && clearCatalogFilters ? (
+                  <button type="button" className="secondary-button" onClick={clearCatalogFilters}>Clear filters</button>
+                ) : null}
+                {catalogSearchHasRun && goToCatalogPage && (catalogResultPage > 1 || catalogResultHasMore) ? (
+                  <nav className="catalog-result-pages" aria-label="Catalog result pages">
+                    <button type="button" className="secondary-button" disabled={catalogResultLoading || catalogResultPage <= 1} onClick={() => goToCatalogPage(catalogResultPage - 1)}>Previous page</button>
+                    <button type="button" className="secondary-button" disabled={catalogResultLoading || !catalogResultHasMore} onClick={() => goToCatalogPage(catalogResultPage + 1)}>Next page</button>
+                  </nav>
+                ) : null}
+              </div>
               <Field label="Sort Catalog">
                 <select
                   value={catalogSort}

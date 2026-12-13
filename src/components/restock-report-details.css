@@ -75,3 +75,9 @@ html body .app[data-theme] .scout-report-detail-sheet .scout-report-details .sco
 .scout-photo-inspector__viewport { overflow: auto; max-height: 68dvh; }
 .scout-photo-inspector__viewport img { display: block; height: auto; object-fit: contain; }
 .scout-photo-inspector button, .scout-photo-inspector input { min-height: 44px; }
+/* #42 (Nov 29 2026): what the report labels mean. */
+.scout-report-label-meanings { margin-top: 8px; font-size: 0.875rem; }
+.scout-report-label-meanings summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
+.scout-report-label-meanings dl { display: grid; gap: 6px; margin: 4px 0 0; }
+.scout-report-label-meanings dt { font-weight: 700; }
+.scout-report-label-meanings dd { margin: 0; color: var(--text-secondary); }

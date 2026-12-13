@@ -1,10 +1,6 @@
 import { EmptyState, MetricCard, PrimaryButton, SecondaryButton, SectionHeader, StatusBadge } from "../../components/operations/OperationsUI.jsx";
 import { isArchived, manualStageLabel, providerLabel } from "./tracking.js";
-
-function dateLabel(value) {
-  if (!value || !Number.isFinite(Date.parse(value))) return "Not recorded";
-  return new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
-}
+import { dateLabel } from "./labels.js";
 
 export default function BotTrackingOverview({ tracking, onOpen, onTrack }) {
   const tasks = tracking.tasks.filter((row) => !isArchived(row.task));

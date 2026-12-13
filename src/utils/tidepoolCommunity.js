@@ -1,4 +1,5 @@
 import { publicUsernameLabelFromRecord } from "./publicIdentity.js";
+import { redactPrivateDetails } from "./privateDetailRedaction.mjs";
 
 export const TIDEPOOL_POST_CATEGORIES = [
   "Community Update",
@@ -57,7 +58,6 @@ export function tidepoolPendingReviewCopy(post = {}) {
     ? `Held for a closer look (${post.safetyReviewReason || post.flagReason || "safety check"}). ${TIDEPOOL_REVIEW_EXPECTATION}`
     : `Saved on this device: it passed the automatic safety check. ${TIDEPOOL_REVIEW_EXPECTATION}`;
 }
-export const TIDEPOOL_PUBLIC_POST_STATUS = "Published";
 
 const CATEGORY_ALIASES = new Map([
   ["general_post", "Community Update"],
@@ -194,7 +194,21 @@ export function detectTidepoolSafetyReviewReason(form = {}) {
   if (/\b(guaranteed restock|100%\s+restock|confirmed stock everywhere|fake receipt|replica cards?|counterfeit)\b/i.test(text)) {
     return "Possible misleading restock or product claim.";
   }
+  // #66 (Nov 29 2026): a link that hides where it goes waits for review.
+  if (unsafeCommunityLink(text)) return "Link needs review: shortened or unsafe links are checked first.";
   return "";
+}
+
+const LINK_SHORTENERS = /\b(?:bit\.ly|tinyurl\.com|t\.co|goo\.gl|is\.gd|cutt\.ly|rb\.gy|ow\.ly|tiny\.cc|shorturl\.at|buff\.ly|rebrand\.ly|s\.id)\/\S/i;
+
+/** True for script or data links, shortened links, and links with a user name or raw IP address. */
+export function unsafeCommunityLink(text = "") {
+  const value = String(text || "");
+  if (/\b(?:javascript|vbscript):/i.test(value)) return true;
+  if (/\bdata:[a-z]+\/[a-z0-9.+-]+[;,]/i.test(value)) return true;
+  if (LINK_SHORTENERS.test(value)) return true;
+  if (/\bhttps?:\/\/[^\s/]*@/i.test(value)) return true;
+  return /\bhttps?:\/\/\d{1,3}(?:\.\d{1,3}){3}\b/i.test(value);
 }
 
 export function tidepoolStatusVisibility(status = "Pending Review") {
@@ -356,13 +370,17 @@ export function tidepoolPostNeedsModeration(post = {}) {
 
 export function publicTidepoolPostSummary(post = {}) {
   const status = normalizeTidepoolPostStatus(post);
+  // #62: previews hide contact details, addresses and children's names/schools; the saved post is unchanged.
+  const title = redactPrivateDetails(post.title || "");
+  const body = redactPrivateDetails(post.body || "");
   return {
     postId: post.postId || post.id || "",
     category: normalizeTidepoolPostCategory(post.category || post.postType),
     status,
     visibility: post.visibility || tidepoolStatusVisibility(status),
-    title: post.title || "",
-    bodyPreview: String(post.body || "").slice(0, 180),
+    title: title.text,
+    bodyPreview: body.text.slice(0, 180),
+    hiddenDetails: [...new Set([...title.removed, ...body.removed])],
     author: publicUsernameLabelFromRecord(post, "community"),
     flagCount: Number(post.flagCount || (Array.isArray(post.flags) ? post.flags.length : 0) || 0),
   };

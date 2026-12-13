@@ -134,18 +134,6 @@ export function calculateRatioBasisPoints(numerator, denominator, field = "ratio
   return numeric;
 }
 
-export function minimumMoney(values, field = "money") {
-  const present = values.map((value, index) => assertMoney(value, { field: `${field}[${index}]`, allowNegative: true }));
-  const currency = assertSameCurrency(present, field);
-  return createMoney(Math.min(...present.map((value) => value.minorUnits)), currency, { allowNegative: true, field });
-}
-
-export function maximumMoney(values, field = "money") {
-  const present = values.map((value, index) => assertMoney(value, { field: `${field}[${index}]`, allowNegative: true }));
-  const currency = assertSameCurrency(present, field);
-  return createMoney(Math.max(...present.map((value) => value.minorUnits)), currency, { allowNegative: true, field });
-}
-
 export function minorUnitsToMajorString(value, field = "minorUnits") {
   assertSafeMinorUnits(value, field, true);
   const minorUnits = BigInt(value);

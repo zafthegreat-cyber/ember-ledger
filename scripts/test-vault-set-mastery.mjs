@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   buildSetCardRows,
   classifyItemAsSingleOrSealed,
@@ -284,5 +285,24 @@ const crown = fullLibrary.find((row) => row.name === "Crown Zenith");
 assert.equal(crown.trackedItemCount, 0);
 assert.equal(crown.completionLabel, "0 tracked");
 assert.equal(crown.missingSupported, false);
+
+// Dec 12 2026 (speeds): text sorting uses one shared collator instead of localeCompare with options on
+// every call. The order must stay exactly what localeCompare gives with the same options.
+const nameTitles = ["Pikachu 10", "pikachu 9", "Éclair", "eclair", "Zubat", "abra", "Abra 2", "Mew ex", "mew EX", "Pokémon Center", "Pokemon Center 1", "TG10", "TG01", "SV-P 001", ""];
+const nameRows = nameTitles.map((cardName, index) => ({ id: `name-${index}`, cardName }));
+const localeOrder = (rows) => [...rows].sort((a, b) => String(a.cardName || "").localeCompare(String(b.cardName || ""), undefined, { numeric: true, sensitivity: "base" })).map((row) => row.id);
+assert.deepEqual([...nameRows].sort((a, b) => compareSetMasteryRows(a, b, "name")).map((row) => row.id), localeOrder(nameRows));
+const rarityRows = ["Rare", "rare", "Illustration Rare", "Double Rare", "Special Illustration Rare", "Common"].map((rarity, index) => ({ id: `rarity-${index}`, rarity, cardNumber: `${10 - index}/100` }));
+assert.deepEqual(
+  [...rarityRows].sort((a, b) => compareSetMasteryRows(a, b, "rarity")).map((row) => row.id),
+  [...rarityRows].sort((a, b) => a.rarity.localeCompare(b.rarity, undefined, { numeric: true, sensitivity: "base" }) || compareSetMasteryRows(a, b, "cardNumber")).map((row) => row.id),
+);
+
+// Dec 12 2026 (speeds): with an empty collection, the catalog lookup switches as Collect or Business opens and
+// closes. The collection and wants lists must stay the same empty list then, or the set summary is rebuilt on
+// every screen move.
+const appSource = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+assert.match(appSource, /const vaultItems = useMemo\(\s*\(\) => \(rawVaultItems\.length\s*\?[\s\S]{0,200}?: rawVaultItems\),\s*\[rawVaultItems, vaultCatalogLookup\]/, "empty collection keeps the same list");
+assert.match(appSource, /const wishlistItems = useMemo\(\s*\(\) => \(rawWishlistItems\.length\s*\?[\s\S]{0,200}?: rawWishlistItems\),\s*\[rawWishlistItems, vaultCatalogLookup\]/, "empty wants list keeps the same list");
 
 console.log("Vault Set Mastery tests passed.");

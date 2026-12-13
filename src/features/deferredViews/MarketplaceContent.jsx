@@ -552,7 +552,7 @@ export default function MarketplaceContent({ scope }) {
                 adaptiveSellerToolsVisible ? (
                   <button type="button" className="secondary-button" onClick={() => openProductAddFlow({ product: selectedListingCatalogProduct, source: "marketplace-detail-forge", destinations: { forge: true } })}>Add to Business</button>
                 ) : (
-                  <button type="button" className="secondary-button" onClick={() => openProductAddFlow({ product: selectedListingCatalogProduct, source: "marketplace-detail-vault", destinations: { vault: true } })}>Add to Vault</button>
+                  <button type="button" className="secondary-button" onClick={() => openProductAddFlow({ product: selectedListingCatalogProduct, source: "marketplace-detail-vault", destinations: { vault: true } })}>Add to Collection</button>
                 )
               ) : null}
               <button type="button" className="secondary-button" disabled>Make Offer Later</button>

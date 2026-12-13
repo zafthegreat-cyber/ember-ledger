@@ -113,3 +113,22 @@ test('actual wrapper Closer view allocates enough height for its registered1.846
  assert.ok(height>=width*dimensions.height/dimensions.width+39,'actual viewer passes dimensions into stage sizing');
  for(const viewport of [320,390,768,1440]){const size=inspectionDetailSize(viewport,'pack',dimensions);assert.ok(size.height>=size.width*dimensions.height/dimensions.width+39,`fits ${viewport}px`);}
 }));
+test('a card tile casts its own shadow and leans toward the mouse, but never for touch or reduced motion',async()=>environment(async({dom,render,imageEvent})=>{
+ const source='https://images.pokemontcg.io/base1/58.png';
+ await render('Tile',{id:'holo',catalogType:'card',name:'Pikachu',game:'Pokemon',language:'English',setName:'Base Set',finish:'Holofoil',imageUrl:source});
+ const host=document.querySelector('.catalog-item-display'),surface=host.querySelector('.catalog-item-display__surface'),shadow=host.querySelector('.catalog-item-display__shadow');
+ assert.ok(shadow,'a card tile has a shadow apart from its clipped card');assert.equal(shadow.getAttribute('aria-hidden'),'true');
+ assert.equal(shadow.dataset.ready,'false','no shadow until the card picture is ready');await imageEvent(surface.querySelector('img'),'load',[630,880]);assert.equal(shadow.dataset.ready,'true');
+ assert.ok(parseFloat(surface.style.width)>0);assert.equal(shadow.style.width,surface.style.width);assert.equal(shadow.style.height,surface.style.height);
+ host.getBoundingClientRect=()=>({left:0,top:0,width:240,height:240,right:240,bottom:240});
+ const send=(type,pointerType,x,y)=>act(async()=>{const e=new dom.window.Event(type,{bubbles:true});for(const[k,v]of Object.entries({pointerType,clientX:x,clientY:y,relatedTarget:null}))Object.defineProperty(e,k,{value:v});host.dispatchEvent(e);});
+ const turn=()=>({yaw:parseFloat(surface.style.getPropertyValue('--item-yaw')||'0'),pitch:parseFloat(surface.style.getPropertyValue('--item-pitch')||'0')});
+ await send('pointermove','touch',240,120);assert.deepEqual(turn(),{yaw:0,pitch:0},'touch never turns a tile; phone tilt does that');
+ await send('pointermove','mouse',240,120);assert.equal(turn().yaw,14,'the side under the mouse dips away');assert.equal(surface.dataset.pointerTurn,'true');
+ assert.ok(parseFloat(surface.style.getPropertyValue('--tile-light-x'))>100,'the light follows the mouse across the foil');
+ await send('pointermove','mouse',120,0);assert.ok(turn().pitch>10&&Math.abs(turn().yaw)<.001,'the top edge tips away');
+ await send('pointerout','mouse',300,300);assert.deepEqual(turn(),{yaw:0,pitch:0},'leaving settles the tile');assert.equal(surface.style.getPropertyValue('--tile-light-x'),'50%');
+ dom.window.matchMedia=query=>({matches:/reduce/.test(query),addEventListener(){},removeEventListener(){}});
+ await send('pointermove','mouse',240,120);assert.deepEqual(turn(),{yaw:0,pitch:0},'reduced motion keeps the tile still');
+ await render('Tile',pack);assert.equal(document.querySelector('.catalog-item-display__shadow'),null,'boxes and packs keep their own drop shadow');
+}));

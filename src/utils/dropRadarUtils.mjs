@@ -1,32 +1,4 @@
-export const DROP_RADAR_RESET_OPTIONS = [
-  {
-    key: "predictionCache",
-    label: "Clear prediction cache only",
-    clears: ["dropRadarPredictionCache", "dropRadarPredictions"],
-  },
-  {
-    key: "generatedPredictions",
-    label: "Clear generated restock predictions only",
-    clears: ["restockPatterns", "predictions", "forecastWindows"],
-  },
-  {
-    key: "historicalBackfill",
-    label: "Clear imported/backfilled historical restock data",
-    clears: ["restockIntel historical/backfill rows"],
-  },
-  {
-    key: "manualTraining",
-    label: "Clear manually entered training restocks",
-    clears: ["manualRestockTraining", "restockIntel manual training rows"],
-  },
-  {
-    key: "full",
-    label: "Full Drop Radar reset",
-    clears: ["all Drop Radar prediction, backfill, and training data"],
-  },
-];
 
-export const DROP_RADAR_CONFIRMATION_TEXT = "RESET DROP RADAR";
 export const MIN_SCOUT_POINTS_FOR_GUESS = 20;
 // How points are earned, in one place so every "needs N points" message can say so.
 export const SCOUT_POINTS_EXPLAINER =

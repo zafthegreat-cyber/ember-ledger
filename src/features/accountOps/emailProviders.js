@@ -56,10 +56,3 @@ export const LOCAL_EMAIL_METADATA_PROVIDER = createEmailProviderAdapter({
   mode: EMAIL_DOMAIN_MODES.LOCAL_METADATA_ONLY,
 });
 
-export function emailProviderForDomain(domain = {}) {
-  return createEmailProviderAdapter({
-    providerId: domain.providerId || (domain.mode === EMAIL_DOMAIN_MODES.CATCH_ALL ? "owner-catch-all" : "local-metadata"),
-    displayName: domain.mode === EMAIL_DOMAIN_MODES.CATCH_ALL ? "Owner-confirmed catch-all" : "Local alias metadata",
-    mode: domain.mode,
-  });
-}

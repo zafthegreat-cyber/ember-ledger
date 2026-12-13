@@ -68,11 +68,13 @@ import {
   storeRegionsForState,
   storeStateForRegion,
   storeStateName,
+  storeStatesNear,
 } from "../data/storeStates";
 import { BEST_BUY_ALERT_TYPES, BEST_BUY_NIGHTLY_DEFAULTS, BEST_BUY_STOCK_STATUSES } from "../data/bestBuyStockSeed";
 import { SCOUT_CONFIDENCE_LEVELS, SCOUT_HISTORICAL_INTEL_SEED, SCOUT_SOURCE_TYPES, SCOUT_STORE_ALIASES, SCOUT_VISIBILITY_COPY, buildScoutRestockPatterns } from "../data/scoutRestockIntelSeed";
 import { DROP_RADAR_GUESS_LOCKED_MESSAGE, MIN_SCOUT_POINTS_FOR_GUESS, canSubmitScoutGuess, getScoutPoints, shouldUseDropRadarSeed } from "../utils/dropRadarUtils.mjs";
 import { matchesRegionalAreaFilters, normalizeCityLabel } from "../utils/regionalBrowsingUtils.js";
+import { ALERT_DELIVERY_NOTE, quantityBand, reportTimeLabel } from "../utils/restockNotices.mjs";
 const MISSING_STORE_STATES = [...STORE_DIRECTORY_STATES.map((state) => state.name), "Other"];
 import {
   cacheBestBuyStockResult,
@@ -194,6 +196,12 @@ const BEST_BUY_API_ENV_VARS = [
   "BEST_BUY_STOCK_SYNC_ENABLED",
 ];
 const SCOUT_LIST_PAGE_SIZE = 12;
+
+// A store's town for display: its city, or "Near <town>" when the directory only knows
+// the nearest ZIP's town (OpenStreetMap left the city out).
+function storeTownLabel(store = {}) {
+  return store.city || (store.nearCity ? `Near ${store.nearCity}` : "");
+}
 
 function scoutPageCount(totalCount, pageSize = SCOUT_LIST_PAGE_SIZE) {
   return Math.max(1, Math.ceil(Number(totalCount || 0) / Math.max(1, Number(pageSize || SCOUT_LIST_PAGE_SIZE))));
@@ -617,11 +625,11 @@ const styles = {
     gap: "clamp(14px, 1.55vw, 22px)",
   },
   hero: {
-    background: "linear-gradient(135deg, #2a2522 0%, #7c2d12 50%, #0f766e 100%)",
+    background: "linear-gradient(135deg, #2a2522 0%, #7c2d12 50%, #49295b 100%)",
     color: "#fff",
     borderRadius: "20px",
     padding: "18px",
-    boxShadow: "0 20px 50px rgba(15, 23, 42, 0.18)",
+    boxShadow: "0 20px 50px rgba(31, 17, 39, 0.18)",
   },
   heroTitle: {
     margin: 0,
@@ -928,7 +936,7 @@ const styles = {
     borderRadius: "16px",
     padding: "12px",
     border: "1px solid #e5e7eb",
-    boxShadow: "0 12px 32px rgba(15, 23, 42, 0.08)",
+    boxShadow: "0 12px 32px rgba(31, 17, 39, 0.08)",
     display: "grid",
     gap: "10px",
   },
@@ -939,7 +947,7 @@ const styles = {
     display: "grid",
     placeItems: "center",
     padding: "16px",
-    background: "rgba(15, 23, 42, 0.46)",
+    background: "rgba(31, 17, 39, 0.46)",
   },
   modalCard: {
     width: "min(100%, 460px)",
@@ -949,7 +957,7 @@ const styles = {
     border: "1px solid #e5e7eb",
     borderRadius: "18px",
     padding: "16px",
-    boxShadow: "0 24px 60px rgba(15, 23, 42, 0.22)",
+    boxShadow: "0 24px 60px rgba(31, 17, 39, 0.22)",
     display: "grid",
     gap: "12px",
   },
@@ -1143,7 +1151,8 @@ function normalizeReportItemsForForm(source = {}) {
 function summarizeReportItem(item = {}, money = formatScoutMoney) {
   const parts = [
     item.productName || "No item details added",
-    item.quantity ? `Qty ${item.quantity}` : "Qty unknown",
+    // #47 (Nov 29 2026): a range, not an exact count, so a store's stock levels aren't published.
+    quantityBand(item.quantity) || "Amount not added",
     Number(item.price || 0) > 0 ? money(item.price) : "",
   ].filter(Boolean);
   return parts.join(" - ");
@@ -1457,7 +1466,6 @@ export default function Scout({
   const [intelImportText, setIntelImportText] = useState("");
   const [intelImportPreview, setIntelImportPreview] = useState([]);
   const [restockIntel, setRestockIntel] = useState([]);
-  const [, setRestockPatterns] = useState([]);
 
   const [storeForm, setStoreForm] = useState(createBlankStoreForm);
   const targetSubTabKey = typeof targetSubTab === "string" ? targetSubTab : targetSubTab?.tab;
@@ -1856,7 +1864,6 @@ export default function Scout({
       setScoutProfile(savedScoutProfile);
       setAlertSettings(savedAlertSettings);
       setRestockIntel(savedRestockIntel);
-      setRestockPatterns(savedRestockPatterns);
       setRoutes(saved.routes || []);
       setError(storageError ? "Saved restock data could not be loaded or updated. Existing data was left unchanged; the public store directory is still available." : "");
       setLoading(false);
@@ -1920,6 +1927,17 @@ export default function Scout({
     loadedDirectoryStatesRef.current.add(code);
     loadStores();
   }, [selectedState]);
+
+  // Load the states around the area chosen in Restocks ("near Austin, TX" needs
+  // Texas even when home is Virginia), the first time that area is chosen.
+  useEffect(() => {
+    const area = nearbyPreference.mode === 'nearby' ? nearbyPreference.area : null;
+    if (!area) return;
+    const missing = storeStatesNear(area.lat, area.lng, nearbyPreference.radius).filter((code) => !loadedDirectoryStatesRef.current.has(code));
+    if (!missing.length) return;
+    missing.forEach((code) => loadedDirectoryStatesRef.current.add(code));
+    loadStores();
+  }, [nearbyPreference]);
 
   useEffect(() => {
     if (selectedStoreId) {
@@ -3450,7 +3468,6 @@ async function handleUpdateStore(e) {
       storeAliases: SCOUT_STORE_ALIASES,
     });
     setRestockIntel(nextIntel);
-    setRestockPatterns(nextPatterns);
     setIntelImportPreview([]);
     setIntelImportText("");
     setError("Restock intel saved private from public map for admin review.");
@@ -3914,7 +3931,7 @@ async function handleUpdateStore(e) {
           eventFriendly,
           donationPartner,
           pricingFriendly,
-          locationLabel: [normalized.city || "Unknown area", normalizeStoreRegion(normalized.region || "") || normalizeStateLabel(normalized.state || homeStateName)].filter(Boolean).join(" / "),
+          locationLabel: [storeTownLabel(normalized) || "Unknown area", normalizeStoreRegion(normalized.region || "") || normalizeStateLabel(normalized.state || homeStateName)].filter(Boolean).join(" / "),
         };
       })
       .sort((a, b) => {
@@ -4440,6 +4457,8 @@ async function handleUpdateStore(e) {
           : report.productName || report.product_name || report.note || report.notes || stockStatus || "Store signal needs details",
         status: stockStatus || scoutReportStatusLabel(report),
         freshness: scoutFreshnessLabel(report),
+        // #41 (Nov 29 2026): the label comes with a readable time.
+        seenAt: reportTimeLabel(restockReportObservedTimestamp(report) || ""),
         confidenceScore,
         confidenceLabel: scoutSignalConfidenceLabel(confidenceScore),
         confidenceTone: scoutSignalTone(confidenceScore),
@@ -4507,7 +4526,7 @@ async function handleUpdateStore(e) {
         id: store.id,
         store,
         watchlisted: true,
-        area: [store.city, normalizeStoreRegion(store.region)].filter(Boolean).join(" / "),
+        area: [storeTownLabel(store), normalizeStoreRegion(store.region)].filter(Boolean).join(" / "),
       })),
       mapTopProfile ? addMapRow(mapTopProfile.store, {
         id: mapTopProfile.store.id,
@@ -4529,7 +4548,7 @@ async function handleUpdateStore(e) {
       ...mapDirectoryRows.slice(0, 16).map((store) => addMapRow(store, {
         id: store.id,
         store,
-        area: [store.city, normalizeStoreRegion(store.region)].filter(Boolean).join(" / "),
+        area: [storeTownLabel(store), normalizeStoreRegion(store.region)].filter(Boolean).join(" / "),
       })),
     ].filter(Boolean);
     return candidateRows
@@ -5128,7 +5147,7 @@ async function handleUpdateStore(e) {
                     <strong>{report.storeName}</strong>
                     <span>{report.area || report.retailer}</span>
                   </span>
-                  <b>{report.freshness}</b>
+                  <b>{report.freshness}{report.seenAt ? <small className="scout-report-seen-at"> · {report.seenAt}</small> : null}</b>
                 </div>
                 <p className="scout-overview-report-summary">{report.summary}</p>
                 <div className="scout-command-confidence-row" title={`Confidence comes from how many people confirmed this report and how recent it is${report.verifiedByCount != null ? ` (${report.verifiedByCount} confirmation${Number(report.verifiedByCount) === 1 ? "" : "s"})` : ""}.`}>
@@ -5791,7 +5810,7 @@ async function handleUpdateStore(e) {
                             <div className="scout-report-store-main">
                               <div>
                                 <strong>{getStoreDisplayName(store)}</strong>
-                                <p>{store.city || "City not added"}{store.address ? ` | ${store.address}` : ""}</p>
+                                <p>{storeTownLabel(store) || "City not added"}{store.address ? ` | ${store.address}` : ""}</p>
                                 {renderStoreExpansionBadges(store, { compact: true })}
                               </div>
                               <span className={`scout-store-temperature scout-store-temperature-${entry.status.toLowerCase().replace(/\s+/g, "-")}`}>{entry.status}</span>
@@ -6161,6 +6180,7 @@ async function handleUpdateStore(e) {
             <details style={{ ...styles.card, boxShadow: "none", marginTop: "14px", padding: "14px" }}>
               <summary style={{ cursor: "pointer", fontWeight: 800 }}>Alert Preferences</summary>
               <div style={{ marginTop: "10px" }}>
+                <p className="scout-alert-delivery-note" data-alert-delivery="true">{ALERT_DELIVERY_NOTE}</p>
                 {alertPreferenceRows.map((row) => {
                   const active = Boolean(alertSettings[row.key]);
                   return (

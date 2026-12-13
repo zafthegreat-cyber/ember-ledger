@@ -104,17 +104,6 @@ export const ALERT_TYPE_OPTIONS = [
   { key: "localTidepoolPost", label: "Local Community post", description: "Nearby trade, ISO, donation, or deal-check posts." },
 ];
 
-export const SCANNER_INTAKE_TYPES = [
-  { key: "upc", label: "UPC / barcode", status: "Active" },
-  { key: "sku", label: "SKU / retailer ID", status: "Active" },
-  { key: "card_image", label: "Card image", status: "Beta text/manual" },
-  { key: "sealed_image", label: "Sealed product image", status: "Beta picture lookup" },
-  { key: "slab_label", label: "Slab label", status: "Foundation" },
-  { key: "receipt", label: "Receipt", status: "Foundation" },
-  { key: "shelf_photo", label: "Shelf photo", status: "Restocks photo report" },
-  { key: "marketplace_screenshot", label: "Marketplace screenshot", status: "Deal Finder foundation" },
-];
-
 export const DEAL_SCORE_BANDS = [
   { min: 90, label: "Buy now", recommendation: "Buy", description: "Strong upside versus market after risk." },
   { min: 75, label: "Good deal", recommendation: "Buy", description: "Good for resale or collection if condition checks out." },

@@ -1,0 +1,21 @@
+/* Dec 6 2026 (simpler app): the full edit form's section headers are full-width rows with the
+   title on the left and Show/Hide on the right. They used to run together ("Basic InfoHide"). */
+.vault-edit-form .vault-section-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+}
+
+.vault-edit-form .vault-section-toggle + * {
+  margin-top: 12px;
+}
+
+.vault-edit-form .vault-section-toggle > b {
+  flex: none;
+  font-weight: 600;
+  color: var(--text-secondary);
+}

@@ -93,3 +93,40 @@ test("with a chosen area, only nearby stores show, nearest first, followed store
   assert.equal(buildRestockMapRows({ stores: [stores[0]], area: austin }).length, 0, "nothing nearby gives an empty map, not far-away pins");
   assert.equal(buildRestockMapRows({ stores: [stores[0]] }).length, 1, "with no area chosen every store can show");
 });
+
+test("with no area, the map keeps to the Restocks state, so states viewed earlier never crowd it out", () => {
+  const stores = [
+    { id: "va", name: "Norfolk Target", city: "Norfolk", stateCode: "VA", state: "Virginia", latitude: 36.85, longitude: -76.28 },
+    { id: "tx", name: "Austin Walmart", city: "Austin", stateCode: "TX", state: "Texas", latitude: 30.3, longitude: -97.74 },
+    { id: "tx-followed", name: "Dallas Best Buy", city: "Dallas", state: "TX", latitude: 32.78, longitude: -96.8 },
+    { id: "unknown", name: "Saved shop", city: "Somewhere", latitude: 37, longitude: -77 },
+  ];
+  const isFollowed = (store) => store.id === "tx-followed";
+  const ids = buildRestockMapRows({ stores, isFollowed, stateCode: "VA", maxPins: 50 }).map((row) => row.id);
+  assert.deepEqual(ids.sort(), ["tx-followed", "unknown", "va"], "other states' stores stay off; followed stores and stores with no state stay on");
+  assert.equal(buildRestockMapRows({ stores, stateCode: "va", maxPins: 50 }).length, 2, "the state code is not case-sensitive");
+  const austin = { lat: 30.2672, lng: -97.7431, city: "Austin", state: "TX" };
+  assert.deepEqual(buildRestockMapRows({ stores, area: austin, stateCode: "VA", maxPins: 50 }).map((row) => row.id), ["tx"], "a chosen area wins over the state: nearby stores in any state show");
+  // 7,000 stores in two states: the cut never drops the picked state's stores.
+  const many = [
+    ...Array.from({ length: 4000 }, (_, i) => ({ id: `t${i}`, name: `A Texas store ${i}`, city: "Austin", state: "TX", latitude: 30.3, longitude: -97.7 })),
+    ...Array.from({ length: 3000 }, (_, i) => ({ id: `v${i}`, name: `Z Virginia store ${i}`, city: "Norfolk", state: "VA", latitude: 36.8, longitude: -76.3 })),
+  ];
+  const picked = buildRestockMapRows({ stores: many, stateCode: "VA", maxPins: 6000 });
+  assert.equal(picked.length, 3000);
+  assert.ok(picked.every((row) => row.id.startsWith("v")));
+});
+
+test("a store with no city shows the nearby town as \"Near <town>\", never as its city", async () => {
+  const { storeAreaLabel } = await import("../src/features/restocks/restockMapRows.js");
+  assert.equal(storeAreaLabel({ city: "Mesa", state: "AZ", nearCity: "Gilbert" }), "Mesa, AZ");
+  assert.equal(storeAreaLabel({ state: "AZ", nearCity: "Gilbert" }), "Near Gilbert, AZ");
+  assert.equal(storeAreaLabel({ state: "AZ" }), "AZ");
+  const [row] = buildRestockMapRows({ stores: [{ id: "g", name: "Target", state: "AZ", nearCity: "Gilbert", latitude: 33.35, longitude: -111.79 }] });
+  assert.equal(row.area, "Near Gilbert, AZ");
+  assert.equal(row.city, "", "the row's city stays empty");
+  const { readFileSync } = await import("node:fs");
+  const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+  assert.match(read("src/features/flipScout/screens/RestocksScreen.jsx"), /stateCode=\{restockMap\.stateCode/);
+  assert.match(read("src/App.jsx"), /stateCode: storeDirectoryState \}/);
+});

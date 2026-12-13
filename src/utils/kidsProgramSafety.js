@@ -23,12 +23,6 @@ const SPARK_STATUS_LABELS = {
 };
 
 const AGE_RANGE_VALUES = new Set(["under_6", "6_8", "9_12", "13_17"]);
-export const SPARK_AGE_RANGES = [
-  { value: "under_6", label: "Under 6" },
-  { value: "6_8", label: "6-8" },
-  { value: "9_12", label: "9-12" },
-  { value: "13_17", label: "13-17" },
-];
 
 // #24: accept the ways people actually type an age range ("6-8", "6 to 8",
 // "ages 9–12", "under 6", "13+", or a single age like "7") and map them to the

@@ -68,7 +68,7 @@ const { default: viteConfig } = await import(pathToFileURL(resolve(root, "vite.c
 const metadataPlugin = viteConfig.plugins.find(plugin => plugin.name === "business-hub-brand-metadata");
 assert.equal(metadataPlugin.transformIndexHtml.order, "pre", "Brand placeholders must resolve before Vite rewrites HTML asset URLs");
 const brandedHtml = metadataPlugin.transformIndexHtml.handler(read("index.html"));
-assert.ok(brandedHtml.includes(`src="${BRAND_CONFIG.logoReference}"`));
+assert.ok(brandedHtml.includes(`src="${BRAND_CONFIG.logoDisplayReference}"`), "The loading screen shows the scaled emblem copy");
 assert.ok(!brandedHtml.includes("__BRAND_") && !/\b(?:src|href)="\/\/assets\//.test(brandedHtml), "Brand artwork must stay on the app origin");
 let devManifest;
 metadataPlugin.configureServer({
@@ -143,6 +143,13 @@ inspectPng("public/icon-maskable-192.png", 192, 192, { opaque: true });
 for (const [imagePath, width, height] of [[BRAND_CONFIG.wordmarkReference, 2172, 724], [BRAND_CONFIG.wordmarkOnDarkReference, 2172, 724], [BRAND_CONFIG.bannerReference, 2171, 724]]) {
   inspectPng(`public${imagePath}`, width, height);
 }
+// Speed (Nov 29 2026): screens show scaled copies of the same artwork, made by
+// scripts/export-code3-display-artwork.mjs, instead of the 1.9 MB and 0.9 MB originals.
+for (const [imagePath, width, height, original] of [[BRAND_CONFIG.logoDisplayReference, 256, 256, BRAND_CONFIG.logoReference], [BRAND_CONFIG.wordmarkDisplayReference, 760, 253, BRAND_CONFIG.wordmarkReference], [BRAND_CONFIG.wordmarkOnDarkDisplayReference, 760, 253, BRAND_CONFIG.wordmarkOnDarkReference]]) {
+  assert.ok(imagePath.startsWith("/assets/brand-system/display/v1/code3-"), `${imagePath} is a versioned display copy`);
+  inspectPng(`public${imagePath}`, width, height);
+  assert.ok(readFileSync(resolve(root, `public${imagePath}`)).length * 4 < readFileSync(resolve(root, `public${original}`)).length, `${imagePath} must be much smaller than ${original}`);
+}
 const nativeConfig = JSON.parse(read("capacitor.config.json"));
 assert.equal(nativeConfig.appId, "app.code3tcg.mobile", "Updating icons must preserve the native app identity");
 assert.equal(nativeConfig.appName, "Code 3 TCG");
@@ -156,21 +163,17 @@ for (const [density, size, foregroundSize] of [["mdpi", 48, 108], ["hdpi", 72, 1
 assert.match(read("android/app/src/main/AndroidManifest.xml"), /android:icon="@mipmap\/ic_launcher"/);
 assert.match(read("android/app/src/main/AndroidManifest.xml"), /android:roundIcon="@mipmap\/ic_launcher_round"/);
 const { BRAND_ASSETS } = await import(pathToFileURL(resolve(root, "src/brand/code3TcgBrand.js")));
-assert.equal(BRAND_ASSETS.mark, BRAND_CONFIG.logoReference);
+assert.equal(BRAND_ASSETS.mark, BRAND_CONFIG.logoDisplayReference);
 assert.equal(BRAND_ASSETS.logo, BRAND_CONFIG.wordmarkReference);
 assert.equal(BRAND_ASSETS.promoHero, BRAND_CONFIG.bannerReference);
 assert.equal(BRAND_ASSETS.linkBioHeader, BRAND_CONFIG.bannerReference);
 assert.match(read("src/components/operations/OperationsUI.jsx"), /<BrandIdentity variant="wordmark" onDark\s*\/>/);
-assert.match(read("src/components/brand/BrandIdentity.jsx"), /src=\{onDark \? BRAND_CONFIG\.wordmarkOnDarkReference : BRAND_CONFIG\.wordmarkReference\}/);
-assert.match(read("src/components/AppLoadFallback.jsx"), /<img src=\{BRAND_CONFIG\.logoReference\}/);
-assert.match(read("src/mobileScreenSetApp.jsx"), /<img src=\{BRAND_CONFIG\.logoReference\} alt=\{BRAND_CONFIG\.accessibleLogoText\}/);
+assert.match(read("src/components/brand/BrandIdentity.jsx"), /src=\{onDark \? BRAND_CONFIG\.wordmarkOnDarkDisplayReference : BRAND_CONFIG\.wordmarkDisplayReference\}/);
+assert.match(read("src/components/AppLoadFallback.jsx"), /<img src=\{BRAND_CONFIG\.logoDisplayReference\}/);
 
 const runtimeBrandSources = [
   "src/config/brand.js",
   "src/brand/code3TcgBrand.js",
-  "src/mobileScreenSet.jsx",
-  "src/mobileScreenSetApp.jsx",
-  "screen-set.html",
   "index.html",
   "public/manifest.webmanifest",
   "public/offline.html",
@@ -179,7 +182,6 @@ const runtimeBrandSources = [
 
 assert.ok(!runtimeBrandSources.includes("Private Business Hub"), "Temporary development branding must not remain");
 assert.ok(!runtimeBrandSources.includes("Ember & Tide"), "Retired visible branding must not remain in runtime brand surfaces");
-assert.match(read("src/mobileScreenSetApp.jsx"), /BRAND_CONFIG\.applicationDisplayName/);
 assert.match(read("src/brand/code3TcgBrand.js"), /name:\s*BRAND_CONFIG\.applicationDisplayName/);
 assert.match(read("public/manifest.webmanifest"), /"name": "__BRAND_PWA_NAME__"/);
 assert.match(read("public/manifest.webmanifest"), /"short_name": "__BRAND_PWA_SHORT_NAME__"/);
@@ -190,7 +192,7 @@ assert.match(read("public/sw.js"), /ember-tide-pwa-v5/, "The icon release must i
 assert.match(read("public/sw.js"), /key\.startsWith\("ember-tide-"\)/, "Old application caches must remain eligible for cleanup");
 
 if (process.env.CODE3_VERIFY_DIST === "1") {
-  for (const path of ["dist/index.html", "dist/screen-set.html", "dist/manifest.webmanifest", "dist/offline.html", "dist/sw.js"]) {
+  for (const path of ["dist/index.html", "dist/manifest.webmanifest", "dist/offline.html", "dist/sw.js"]) {
     assert.ok(existsSync(resolve(root, path)), `${path} must exist after the production build`);
   }
   const manifest = JSON.parse(read("dist/manifest.webmanifest"));
@@ -213,10 +215,9 @@ if (process.env.CODE3_VERIFY_DIST === "1") {
   assert.ok(read("dist/index.html").includes(`rel="icon" href="${BRAND_CONFIG.faviconReference}" type="image/png" sizes="32x32"`));
   assert.ok(!read("dist/manifest.webmanifest").includes("__BRAND_"), "Install metadata must be resolved");
   assert.match(read("dist/index.html"), /<title>Code 3 TCG<\/title>/);
-  assert.match(read("dist/screen-set.html"), /<title>Code 3 TCG Mobile Screen Set<\/title>/);
   assert.match(read("dist/offline.html"), /<title>Code 3 TCG — Offline<\/title>/);
   assert.match(read("dist/offline.html"), /alt="Code 3 TCG"/);
-  assert.ok(read("dist/sw.js").includes(JSON.stringify(BRAND_CONFIG.logoReference)));
+  assert.ok(read("dist/sw.js").includes(JSON.stringify(BRAND_CONFIG.logoDisplayReference)));
   for (const { src } of manifest.icons) assert.ok(read("dist/sw.js").includes(JSON.stringify(src)), `${src} must be present in the updated offline shell`);
   assert.ok(!read("dist/offline.html").includes("__BRAND_"), "Offline build metadata must be resolved");
   assert.ok(!read("dist/sw.js").includes("__BRAND_"), "Service-worker brand metadata must be resolved");

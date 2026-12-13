@@ -26,7 +26,3 @@ export default function ListSkeleton({ rows = 3, variant = "row", label = "Loadi
   );
 }
 
-/** Inline helper for pages that already branch on a loading flag. */
-export function LoadingOr({ loading, rows = 3, variant = "row", label, children }) {
-  return loading ? <ListSkeleton rows={rows} variant={variant} label={label} /> : children;
-}

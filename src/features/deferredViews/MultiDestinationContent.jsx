@@ -3,7 +3,7 @@ import "./multi-destination.css";
 import { useId, useRef, useState } from "react";
 import { PrivateStorageImage } from "../../components/PrivateReceipt.jsx";
 import { knownStorageLocations } from "../../utils/storageLocations.mjs";
-import { cardLanguageBadge, cardLanguageChoices, cardLanguagePriceRule, normalizeCardLanguage } from "../../utils/cardLanguage.mjs";
+import { cardLanguageBadge, cardLanguageChoices, cardLanguagePriceLine, cardLanguagePriceRule, normalizeCardLanguage } from "../../utils/cardLanguage.mjs";
 // App owns state, authority and handlers; only this existing renderer is deferred.
 export default function MultiDestinationContent({ scope }) {
   const barcodeId = useId();
@@ -36,6 +36,7 @@ export default function MultiDestinationContent({ scope }) {
     buildAiCatalogMatchSummary,
     catalogExpansionName,
     catalogImage,
+    catalogPickerSearch = { loading: false },
     catalogProductTypeLabel,
     catalogProducts,
     catalogTitle,
@@ -97,7 +98,6 @@ export default function MultiDestinationContent({ scope }) {
     startMultiDestinationManualEntry,
     submitMultiDestinationAdd,
     supabase,
-    supabaseCatalogStatus,
     updateMultiDestinationField,
     updateMultiDestinationSection,
     updateMultiDestinationToggle,
@@ -110,9 +110,15 @@ export default function MultiDestinationContent({ scope }) {
   function renderMultiDestinationAddFlowContent() {
     const selectedCatalog = catalogProducts.find((product) => String(product.id) === String(multiDestinationForm.catalogProductId));
     const catalogFinishChoices = [...new Set([
-      ...(Array.isArray(selectedCatalog?.versions) ? selectedCatalog.versions : []),
-      ...(Array.isArray(selectedCatalog?.variants) ? selectedCatalog.variants : []),
-    ].map(version => version.variant || version.variantName || version.finish || version.label).filter(Boolean))];
+      ...(Array.isArray(multiDestinationForm.printingChoices) ? multiDestinationForm.printingChoices : []),
+      ...[
+        ...(Array.isArray(selectedCatalog?.versions) ? selectedCatalog.versions : []),
+        ...(Array.isArray(selectedCatalog?.variants) ? selectedCatalog.variants : []),
+      ].map(version => version.variant || version.variantName || version.finish || version.label),
+    ].filter(Boolean))];
+    // #29: a card with several known printings asks for the person's pick up front, outside
+    // the collapsed details, and the add cannot be saved until one is chosen.
+    const printingAsked = Boolean(multiDestinationForm.printingChoiceNeeded && multiDestinationForm.catalogProductId);
     const marketAddFlowActive = isMarketAddFlowSource(activeFlowModal?.source);
     const itemTypeText = [
       multiDestinationForm.productType,
@@ -348,7 +354,7 @@ export default function MultiDestinationContent({ scope }) {
             </div>
             {multiDestinationStep === "destination" ? (
               <div className="market-add-inline-destination-actions" aria-label="Market add destination choices">
-                <button type="button" className={multiDestinationForm.destinations.vault && !multiDestinationForm.destinations.forge && !multiDestinationForm.destinations.wishlist ? "active" : ""} onClick={() => applyDestinationPreset("vault")}>Add to Vault</button>
+                <button type="button" className={multiDestinationForm.destinations.vault && !multiDestinationForm.destinations.forge && !multiDestinationForm.destinations.wishlist ? "active" : ""} onClick={() => applyDestinationPreset("vault")}>Add to Collection</button>
                 <button type="button" className={multiDestinationForm.destinations.forge && !multiDestinationForm.destinations.vault ? "active" : ""} disabled={!activeForgeWorkspace} onClick={() => applyDestinationPreset("forge")}>Add to Business</button>
                 <button type="button" className={multiDestinationForm.destinations.vault && multiDestinationForm.destinations.forge ? "active" : ""} disabled={!activeForgeWorkspace} onClick={() => applyDestinationPreset("both")}>Add to both</button>
               </div>
@@ -541,13 +547,13 @@ export default function MultiDestinationContent({ scope }) {
                       </div>
                     </div>
                   ) : null}
-                  {itemSearchQuery && supabaseCatalogStatus.loading ? (
+                  {itemSearchQuery && catalogPickerSearch.loading ? (
                     <div className="small-empty-state add-item-search-status">
                       <strong>Searching Market Watch...</strong>
                       <span>Looking for product names, sets, UPCs, SKUs, and sealed-product terms.</span>
                     </div>
                   ) : null}
-                  {itemSearchQuery && !supabaseCatalogStatus.loading && !itemSearchResults.length ? (
+                  {itemSearchQuery && !catalogPickerSearch.loading && !itemSearchResults.length ? (
                     <div className="empty-state small-empty-state add-item-no-results">
                       <h3>{quickSave ? "Can't find it?" : "Can't find item?"}</h3>
                       <p>{quickSave ? "Try fewer words, like just the card's name. Still not there? Type it in yourself." : "Try a shorter search like ETB, tin, booster bundle, a set name, UPC, or SKU. If it still is not there, add it manually now or suggest it for admin catalog review."}</p>
@@ -586,7 +592,7 @@ export default function MultiDestinationContent({ scope }) {
                       }));
                       setMultiDestinationMatchSearchOpen(false);
                     }}>
-                      Add wishlist item
+                     Add wants list item
                     </button>
                     <button type="button" className="secondary-button" onClick={() => {
                       const query = String(multiDestinationCatalogQuery || multiDestinationForm.itemName || multiDestinationForm.upcSku || "").trim();
@@ -616,6 +622,13 @@ export default function MultiDestinationContent({ scope }) {
               )}
             </div>
             {quickTypedHidden ? <button type="button" className="ghost-button quick-add-type-it-in" onClick={() => setQuickTypedOpen(true)}>Can't find it? Type it in</button> : null}
+            {addFlowIsCard && printingAsked ? (
+              <div className={`add-item-printing-choice${fieldError("printing") ? " has-error" : ""}`} data-validation-field="printing">
+                <p className="compact-subtitle">This card comes in {multiDestinationForm.printingChoices?.length || "several"} printings. Pick the one you have.</p>
+                <PrintingPicker value={multiDestinationForm.variant} catalogNames={catalogFinishChoices} onChange={(value) => updateMultiDestinationField("variant", value)} />
+                {fieldError("printing") ? <span className="field-error" role="alert">{fieldError("printing")}</span> : null}
+              </div>
+            ) : null}
             {quickSave && (selectedCatalog || quickTypedHidden) ? null : <details className="add-item-identification" key={selectedCatalog?.id || "manual"} open={!selectedCatalog || Boolean(fieldError("item-name"))}>
               <summary>{selectedCatalog ? "Edit item details" : "Item details"}</summary><div className="flow-form-grid">
             <Field label="Item name" fieldId="item-name" error={fieldError("item-name")}>
@@ -640,14 +653,15 @@ export default function MultiDestinationContent({ scope }) {
                 placeholder="Prismatic Evolutions, 151, Surging Sparks..."
               />
             </Field>
-            {addFlowIsCard && !quickSave ? (
+            {addFlowIsCard && !quickSave && !printingAsked ? (
               <PrintingPicker value={multiDestinationForm.variant} catalogNames={catalogFinishChoices} onChange={(value) => updateMultiDestinationField("variant", value)} />
             ) : null}
-            {/* Nov 27 2026 (non-English cards): the copy's language. A Korean or Chinese copy has no
-                catalog price, so the price is cleared to be typed if known. */}
+            {/* Nov 27 2026 (non-English cards): the copy's language. A Simplified Chinese copy has no
+                catalog price, so the price is cleared to be typed if known. Nov 29 2026: a Korean or
+                Traditional Chinese copy shows the Japanese card's price, labelled. */}
             {quickSave ? null : (() => {
               const language = normalizeCardLanguage(multiDestinationForm.language);
-              const note = cardLanguagePriceRule(language).note;
+              const note = cardLanguagePriceLine(language);
               return (
                 <Field label="Language">
                   <select value={language} onChange={(event) => {
@@ -656,7 +670,7 @@ export default function MultiDestinationContent({ scope }) {
                   }}>
                     {cardLanguageChoices(language).map((choice) => <option key={choice} value={choice}>{choice}</option>)}
                   </select>
-                  {note ? <small>{note === "English card's price" ? "Shows the English card's price." : `${note}.`}</small> : null}
+                  {note ? <small>{note}</small> : null}
                 </Field>
               );
             })()}
@@ -774,10 +788,10 @@ export default function MultiDestinationContent({ scope }) {
           ) : null}
           {marketAddFlowActive ? (
             <div className="market-add-destination-presets" aria-label="Common Market add destinations">
-              <button type="button" className={multiDestinationForm.destinations.vault && !multiDestinationForm.destinations.forge && !multiDestinationForm.destinations.wishlist ? "active" : ""} onClick={() => applyDestinationPreset("vault")}>Add to Vault</button>
+              <button type="button" className={multiDestinationForm.destinations.vault && !multiDestinationForm.destinations.forge && !multiDestinationForm.destinations.wishlist ? "active" : ""} onClick={() => applyDestinationPreset("vault")}>Add to Collection</button>
               <button type="button" className={multiDestinationForm.destinations.forge && !multiDestinationForm.destinations.vault ? "active" : ""} disabled={!activeForgeWorkspace} onClick={() => applyDestinationPreset("forge")}>Add to Business</button>
               <button type="button" className={multiDestinationForm.destinations.vault && multiDestinationForm.destinations.forge ? "active" : ""} disabled={!activeForgeWorkspace} onClick={() => applyDestinationPreset("both")}>Add to both</button>
-              <button type="button" className={multiDestinationForm.destinations.wishlist || multiDestinationForm.destinations.tidetradr ? "active" : ""} onClick={() => applyDestinationPreset("watch")}>Wishlist / Watch</button>
+              <button type="button" className={multiDestinationForm.destinations.wishlist || multiDestinationForm.destinations.tidetradr ? "active" : ""} onClick={() => applyDestinationPreset("watch")}>Wants / Watch</button>
             </div>
           ) : null}
           <div className={`destination-checkbox-grid ${fieldError("destination") ? "has-error" : ""}`}>
@@ -801,7 +815,7 @@ export default function MultiDestinationContent({ scope }) {
         <>
         {multiDestinationForm.destinations.vault ? (
           <section className="flow-form-section destination-settings">
-            <h3>Vault Settings</h3>
+            <h3>Collection Settings</h3>
             <div className="flow-form-grid">
               {renderDestinationWorkspaceField("vault", "Vault Workspace")}
               <Field label="Quantity for Vault" fieldId="vault-quantity" error={fieldError("vault-quantity")}>
@@ -848,9 +862,9 @@ export default function MultiDestinationContent({ scope }) {
 
         {multiDestinationForm.destinations.wishlist ? (
           <section className="flow-form-section destination-settings">
-            <h3>Wishlist Settings</h3>
+            <h3>Wants Settings</h3>
             <p className="compact-subtitle">
-              Wishlist quantity is wanted quantity only. It does not count as owned Vault inventory or collection value.
+             Wants quantity is wanted quantity only. It does not count as owned Vault inventory or collection value.
             </p>
             <div className="flow-form-grid">
               {renderDestinationWorkspaceField("wishlist", "Wishlist Workspace")}
@@ -1005,7 +1019,7 @@ export default function MultiDestinationContent({ scope }) {
         {!selectedDestinationOptions.length ? (
           <section className="flow-form-section destination-settings">
             <h3>No destination selected</h3>
-            <p className="compact-subtitle">Go back to Choose Where and select Business, Vault, Wishlist, or Market Watch before adding details.</p>
+            <p className="compact-subtitle">Go back to Choose Where and select Business, Vault, Wants, or Product Research before adding details.</p>
           </section>
         ) : null}
         </>
@@ -1084,14 +1098,14 @@ export default function MultiDestinationContent({ scope }) {
               ) : null}
               {multiDestinationForm.destinations.vault ? (
                 <div className="wizard-summary-card">
-                  <span>Vault</span>
+                  <span>Collection</span>
                   <strong>Qty {multiDestinationForm.vault.quantity || 1}</strong>
                   <small>{[vaultStatusLabel(multiDestinationForm.vault.vaultStatus), multiDestinationForm.vault.purchaserName ? `Owner ${multiDestinationForm.vault.purchaserName}` : "", multiDestinationForm.vault.storageLocation, multiDestinationForm.vault.unitCost ? `Cost ${money(Number(multiDestinationForm.vault.unitCost))}` : ""].filter(Boolean).join(" | ")}</small>
                 </div>
               ) : null}
               {multiDestinationForm.destinations.wishlist ? (
                 <div className="wizard-summary-card">
-                  <span>Wishlist</span>
+                  <span>Wants</span>
                   <strong>{multiDestinationForm.wishlist.priority || "Medium"} priority</strong>
                   <small>{[multiDestinationForm.wishlist.quantity ? `Wanted ${multiDestinationForm.wishlist.quantity}` : "", multiDestinationForm.wishlist.targetPrice ? `Target ${money(Number(multiDestinationForm.wishlist.targetPrice))}` : "", multiDestinationForm.wishlist.desiredCondition || "Any condition"].filter(Boolean).join(" | ")}</small>
                 </div>

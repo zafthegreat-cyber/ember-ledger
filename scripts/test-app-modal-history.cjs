@@ -80,9 +80,11 @@ for (const marker of markers) {
     f.cleanup(); assert.equal(f.window.history.state, replacement); assert.equal(f.calls.length, callCount);
     assert.equal(f.listeners.size, 0);
   });
+  // #54 (Nov 29 2026): Back on a form goes through closeFlowModal({fromBack:true}), which asks
+  // before unsaved changes are thrown away and puts the history entry back on Cancel.
   check(`${marker}: Back invokes the existing close action`, () => {
     const f = fixture(marker); f.listeners.get('popstate')();
-    const expected = marker === 'emberTideFlowModal' ? ['closeFlow', {force:true}] : marker === 'emberTideScanner' ? ['closeScanner'] : ['closeReceipt'];
+    const expected = marker === 'emberTideFlowModal' ? ['closeFlow', {fromBack:true}] : marker === 'emberTideScanner' ? ['closeScanner'] : ['closeReceipt'];
     assert.deepEqual(f.calls.at(-1), expected);
   });
 }

@@ -9,8 +9,24 @@ import { resolveSetArtwork } from "./setArtwork.mjs";
 // card-number denominators are never promoted into official set metadata.
 function text(value) { return typeof value === "string" || typeof value === "number" ? String(value).trim() : ""; }
 function first(source, fields) { return fields.map((field) => text(source?.[field])).find(Boolean) || ""; }
+// Dec 12 2026 (speeds): building the Sets list cleans the same few hundred texts (set names, product
+// types, card numbers) for every catalog product, which was about a third of each build. Cleaned text is
+// remembered; the cache is emptied when it grows past NORMALIZED_CACHE_LIMIT entries.
+const NORMALIZED_CACHE_LIMIT = 20000;
+const normalizedCache = new Map();
 function normalized(value) {
-  return text(value).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, " and ").replace(/[’']/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+  const raw = text(value);
+  const cached = normalizedCache.get(raw);
+  if (cached !== undefined) return cached;
+  const clean = raw.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, " and ").replace(/[’']/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+  if (normalizedCache.size >= NORMALIZED_CACHE_LIMIT) normalizedCache.clear();
+  normalizedCache.set(raw, clean);
+  return clean;
+}
+// One shared collator: localeCompare with options builds a new one on every comparison. Same order.
+const setNameCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+function compareSetRowNames(left, right) {
+  return setNameCollator.compare(left.name, right.name) || left.key.localeCompare(right.key);
 }
 function nameKey(value, game = "pokemon") {
   return normalized(game === "pokemon" ? text(value).replace(/^(?:sv\d*(?:\.\d+)?|swsh\d*|sm\d*|xy\d*|bw\d*|me\d*)\s*[:–—-]\s*/i, "") : value);
@@ -194,8 +210,11 @@ export function buildCollectionSetRows({ items = [], knownSets = [], catalogProd
       progressLabel: !languageProgressAvailable ? `${uniqueCardCount} recorded card identities · Mixed or unrecorded languages` : totalCards !== null ? `${uniqueCardCount}/${totalCards} unique cards recorded` : `${uniqueCardCount} unique cards · Checklist unavailable`,
       languages, hasUnknownLanguage: [...group.ownedItems, ...group.catalogRecords].some((item) => !language(item)), languageProgressAvailable,
     };
-  }).sort((left, right) => left.name.localeCompare(right.name, undefined, { numeric: true, sensitivity: "base" }) || left.key.localeCompare(right.key));
+  }).sort(compareSetRowNames);
 }
+
+// #27 (Nov 29 2026): what set progress counts, said once where a set is open.
+export const SET_PROGRESS_RULE = "Progress counts each card number once in one language. Holo, reverse holo and other printings of the same number count once, and sealed products don't count. To track every printing, open Missing checklist & completion.";
 
 export function filterCollectionSetRows(rows = [], { query = "", scope = "all", sort = "name", language: selectedLanguage = "all", game = "all" } = {}) {
   const needle = normalized(query);
@@ -211,6 +230,6 @@ export function filterCollectionSetRows(rows = [], { query = "", scope = "all", 
     if (sort === "newest") { const dated = (right.releaseDate || "").localeCompare(left.releaseDate || ""); if (dated) return dated; }
     if (sort === "value") { const value = (right.knownValueCount && right.totalValue !== null ? right.totalValue : -1) - (left.knownValueCount && left.totalValue !== null ? left.totalValue : -1); if (value) return value; }
     if (sort === "progress") { const progress = (right.progressPercent ?? -1) - (left.progressPercent ?? -1); if (progress) return progress; }
-    return left.name.localeCompare(right.name, undefined, { numeric: true, sensitivity: "base" }) || left.key.localeCompare(right.key);
+    return compareSetRowNames(left, right);
   });
 }

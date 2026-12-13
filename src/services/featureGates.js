@@ -54,10 +54,6 @@ export const PUBLIC_TIER_ORDER = [
   PLAN_IDS.SHOP,
 ];
 
-export const TIER_ORDER = PUBLIC_TIER_ORDER;
-
-export const SUBSCRIPTION_STATUSES = ["active", "inactive", "trialing", "canceled", "past_due"];
-
 export const PLAN_LABELS = {
   [PLAN_IDS.FREE]: "Free",
   [PLAN_IDS.COLLECTOR]: "Collector",
@@ -438,8 +434,6 @@ export const FEATURE_GATES = {
   admin_tools: ADMIN_PLANS,
 };
 
-export const FEATURE_ACCESS = FEATURE_GATES;
-
 export const FEATURE_LABELS = {
   vault_basic: "Basic Vault",
   catalog_basic_search: "Basic Catalog Search",
@@ -686,48 +680,6 @@ export const FEATURE_MIN_TIER_LABELS = Object.fromEntries(
   Object.entries(FEATURE_TIERS).map(([featureKey, planId]) => [featureKey, PLAN_LABELS[planId] || "Paid"])
 );
 
-export const PLAN_FEATURE_GROUPS = [
-  {
-    id: PLAN_IDS.FREE,
-    label: PLAN_LABELS[PLAN_IDS.FREE],
-    features: ["vault_basic", "catalog_basic_search", "scanner_search_limited", "manual_add", "wishlist_basic", "scout_reports_basic", "marketplace_draft_basic"],
-  },
-  {
-    id: PLAN_IDS.COLLECTOR,
-    label: PLAN_LABELS[PLAN_IDS.COLLECTOR],
-    features: ["unlimited_vault", "set_completion", "portfolio_value", "price_history", "wishlist_alerts", "variants", "collection_export", "saved_market_searches", "scout_current_details"],
-  },
-  {
-    id: PLAN_IDS.FAMILY,
-    label: PLAN_LABELS[PLAN_IDS.FAMILY],
-    features: ["family_vault", "kid_profiles", "kid_safe_vault", "kid_wishlists", "spark_family_reminders", "shared_workspace"],
-  },
-  {
-    id: PLAN_IDS.SELLER,
-    label: PLAN_LABELS[PLAN_IDS.SELLER],
-    features: ["forge_inventory", "sales_tracking", "expenses", "mileage", "receipt_scan_review", "profit_loss", "deal_finder", "marketplace_exports", "listing_prep", "business_reports"],
-  },
-  {
-    id: PLAN_IDS.SHOP,
-    label: PLAN_LABELS[PLAN_IDS.SHOP],
-    features: ["shop_profile_tools", "shop_directory_profile", "shop_event_support", "shop_featured_placement"],
-  },
-];
-
-export const PAID_HOME_STATS = [
-  "monthly_profit_loss",
-  "market_roi",
-  "planned_roi",
-  "forge_planned_sales",
-  "planned_profit",
-  "forge_sales_revenue",
-  "forge_profit",
-  "expenses",
-  "profit_after_expenses",
-  "business_miles",
-  "total_vehicle_cost",
-];
-
 export const PROTECTED_SUBSCRIPTION_FIELDS = [
   "subscription_plan",
   "subscriptionPlan",
@@ -893,10 +845,6 @@ export function getTierAddOns() {
   return TIER_ADD_ONS;
 }
 
-export function getTierPricingCard(tier = PLAN_IDS.FREE) {
-  return TIER_PRICING[normalizeTier(tier)] || TIER_PRICING[PLAN_IDS.FREE];
-}
-
 function isProtectedScoutFeature(featureKey = "") {
   return SCOUT_PROTECTED_FEATURES.has(featureKey);
 }
@@ -938,13 +886,6 @@ export function isScoutEarnedFeature(featureKey = "") {
   return SCOUT_EARNED_FEATURES.has(featureKey);
 }
 
-export function describeScoutEarnedUnlock(profile = {}, options = {}) {
-  const points = readScoutPoints(profile, options);
-  const need = Math.max(0, SCOUT_EARNED_UNLOCK_POINTS - points);
-  if (need === 0) return `Unlocked by your ${points} Restock points.`;
-  return `${need} more restock point${need === 1 ? "" : "s"} unlocks this for free (you have ${points} of ${SCOUT_EARNED_UNLOCK_POINTS}). Submit restock reports with a photo or receipt to earn them.`;
-}
-
 export function canUseFeature(userPlan = PLAN_IDS.FREE, featureKey, options = {}) {
   if (options.admin || runtimeQaUnlock(options)) return true;
   const localBetaUnlock = Boolean(options.localBeta) && !isProtectedScoutFeature(featureKey);
@@ -971,19 +912,6 @@ export function hasPlanAccess(profile = {}, featureKey, options = {}) {
   if (plan === PLAN_IDS.ADMIN) return true;
   if (!["active", "trialing"].includes(status) && !(profile.lifetimeAccess || profile.lifetime_access)) return false;
   return canUseFeature(plan, featureKey, options);
-}
-
-export function getUnlockedFeatures(userPlan = PLAN_IDS.FREE, options = {}) {
-  return Object.keys(FEATURE_GATES).filter((featureKey) => canUseFeature(userPlan, featureKey, options));
-}
-
-export function getLockedFeatures(userPlan = PLAN_IDS.FREE, options = {}) {
-  return Object.keys(FEATURE_GATES).filter((featureKey) => !canUseFeature(userPlan, featureKey, options));
-}
-
-export function isPaidUser(profile = {}) {
-  if (isAdminUser(profile)) return true;
-  return PUBLIC_TIER_ORDER.indexOf(getUserTier(profile)) > PUBLIC_TIER_ORDER.indexOf(PLAN_IDS.FREE);
 }
 
 export function getLockedFeatureMessage(featureKey) {

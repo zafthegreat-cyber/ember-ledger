@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { PrivateStorageImage } from "./PrivateReceipt.jsx";
 import { preserveLegacyReportZeros } from "../utils/restockDetailItems.mjs";
+import { RESTOCK_LABEL_MEANINGS, quantityBand } from "../utils/restockNotices.mjs";
 import "./restock-report-details.css";
 
 import RestockObservationTools from './RestockObservationTools.jsx';
@@ -63,7 +64,7 @@ function ItemDetails({ item, index, money }) {
         <strong>{name}</strong>
         {productType ? <span className="scout-report-details__muted">{productType}</span> : null}
         <dl className="scout-report-details__item-facts">
-          <div><dt>Quantity reported</dt><dd>{quantity || "Not added"}</dd></div>
+          <div><dt>Amount seen</dt><dd>{quantityBand(quantity) || quantity || "Not added"}</dd></div>
           <div><dt>Price reported</dt><dd>{price}</dd></div>
         </dl>
         {note ? <p className="scout-report-details__saved-note">{note}</p> : null}
@@ -164,6 +165,8 @@ export default function RestockReportDetails({
           <div><dt>Observed</dt><dd>{observation}{savedText(report.timezone) ? <small> · Report time zone: {report.timezone}</small> : null}</dd></div>
           <div><dt>Trust</dt><dd>{trustLabel}</dd></div>
         </dl>
+        {/* #42 (Nov 29 2026): what Fresh, Aging, Old and the trust labels mean. */}
+        <details className="scout-report-label-meanings" data-label-meanings="true"><summary>What these labels mean</summary><dl>{RESTOCK_LABEL_MEANINGS.map((row) => <div key={row.term}><dt>{row.term}</dt><dd>{row.meaning}</dd></div>)}</dl></details>
       </div>
       <div className="scout-report-detail-breakdown">
         <details className="scout-report-detail-section" open>

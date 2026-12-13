@@ -8,7 +8,8 @@ function cancelled(signal) {
 }
 
 function failed() {
-  return new Error("This saved file could not be opened with your current account. Sign in to an account with access, then retry.");
+  // #37 (Nov 29 2026): the file may be gone; the record that points to it is kept either way.
+  return new Error("This saved file couldn't be opened. It may have been removed, or this account can't see it. The record itself is kept. Sign in to an account with access, then retry.");
 }
 
 function originOf(projectUrl) {

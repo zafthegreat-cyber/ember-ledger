@@ -2,12 +2,15 @@ import SaleSavedReceipt from '../components/SaleSavedReceipt.jsx';
 import { createCollectionLifecycleActions } from '../features/manualLifecycles/collectionActions.js';
 import { OWNER_SESSION_STATES } from '../services/ownerSession.js';
 import useRecordConfirmation from '../components/useRecordConfirmation.jsx';
-import { Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createRestockDetailsHistory } from "../utils/restockDetailsHistory.mjs";
 import WorkspaceTabs, { WorkspaceTabPanel } from "../components/operations/WorkspaceTabs.jsx";
 import { businessRecordMatchesQuery } from "../utils/businessInventorySearch.mjs";
 import { presentAmount } from "../utils/recordPresentation.mjs";
 import { STORAGE_LOCATION_LIST_ID, canonicalStorageLocation, knownStorageLocations } from "../utils/storageLocations.mjs";
 import { availableQuantity, projectedResaleTotal, projectedResaleTotalNote, quantityLabel, remainingStockCost, unitsOnHandTotal } from "../utils/businessInventoryTotals.mjs";
+import { inventoryStatusStep, isReturnedToSeller, lotSplitTotalLine, profitCostNotice } from "../utils/sellNotices.mjs";
+import { PrivateReceiptLink } from "../components/PrivateReceipt.jsx";
 import {
   BottomSheet,
   EmptyState,
@@ -70,9 +73,10 @@ import { recordNotePresentation } from "../utils/recordNotes.mjs";
 import { buildCatalogMatchDraft, catalogMatchIdentityPatch } from "../utils/collectionBrowse.mjs";
 import { applyReviewedCatalogMatch } from "../utils/catalogMatchSave.mjs";
 import { reviewedStorageState } from "../utils/inventoryStorageReview.mjs";
+import { lotAllocationPreview, previewLines } from "../utils/bulkChangePreview.mjs";
 import SaleFormFields from "../components/SaleFormFields.jsx";
 import InventoryBrowser from "../components/InventoryBrowser.jsx";
-import { filterSalesHistory, inventoryStockLabel, saleInventoryChoices } from "../utils/inventoryBrowse.mjs";
+import { filterSalesHistory, saleInventoryChoices } from "../utils/inventoryBrowse.mjs";
 import "./everyday-workspaces.css";
 
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
@@ -120,8 +124,22 @@ function acquisitionCost(record = {}, sales = []) {
 
 // F12: honors quantity aliases and keeps an unknown quantity unknown (null)
 // instead of reading it as 0 / sold out.
+// #34 (Nov 29 2026): an item sent back to the seller is out of stock, whatever quantity it lists.
+const REQUIRED_FIELD_MESSAGE = "Complete the required field before saving.";
+const REQUIRED_FIELD_LABELS = { purchase: "Purchase title", lot: "Lot title", collection: "Item name", inventory: "Item name", sale: "Inventory item", expense: "Description", mileage: "Purpose" };
+
 function availableInventoryQuantity(record = {}, sales = []) {
+  if (isReturnedToSeller(record)) return 0;
   return availableQuantity(record, soldQuantityForInventory(record.id, sales));
+}
+
+// #37 (Nov 29 2026): a saved receipt link is opened through the private check, so a removed
+// file says so (with Retry) while the expense stays as it is. A written note stays text.
+function ExpenseReceipt({ reference }) {
+  const value = String(reference || "").trim();
+  if (!value) return "Missing";
+  if (!/^(?:https?:\/\/|blob:|data:image\/)/i.test(value)) return value;
+  return <PrivateReceiptLink href={value}>View receipt</PrivateReceiptLink>;
 }
 
 const REVEAL_STEP = 24;
@@ -229,6 +247,24 @@ function useBusinessRepository() {
   const allocateLot = useCallback(async (lot, method) => {
     const lotItems = state.inventory.filter((item) => item.lotId === lot.id);
     const allocated = allocateLotCost({ totalCost: lot.totalLotCost, items: lotItems, method });
+    // #77 (Nov 29 2026): show each item's cost before and after, and how to change it again,
+    // before the split is written to every item in the lot.
+    const changes = lotAllocationPreview({ items: lotItems, allocated, money: (value) => currency.format(value), titleFor: recordTitle });
+    // #35: say that the rounded costs add up to the lot total before anything is written.
+    const splitTotal = lotSplitTotalLine(reconcileLotAllocations(lot.totalLotCost, allocated), (value) => currency.format(value));
+    if (changes.length) {
+      const { lines, more } = previewLines(changes);
+      const ok = await confirm({
+        title: "Apply this cost split?",
+        message: `${changes.length} item${changes.length === 1 ? "" : "s"} in ${recordTitle(lot)} will get a new cost (${String(method || "manual").replaceAll("_", " ")}).${splitTotal ? ` ${splitTotal}` : ""}`,
+        details: lines,
+        more,
+        recovery: "To change it later, apply a different method or edit an item's cost. Sales already recorded keep the cost they were saved with.",
+        tone: "primary",
+        confirmLabel: `Apply to ${changes.length} item${changes.length === 1 ? "" : "s"}`,
+      });
+      if (!ok) return;
+    }
     const byId = new Map(allocated.map((item) => [item.id, item]));
     const result = await repository.runLocked(() => {
       const current = repository.load();
@@ -236,7 +272,7 @@ function useBusinessRepository() {
     });
     setState(result.state);
     setError(result.error);
-  }, [repository, state]);
+  }, [repository, state, confirm]);
 
   const saveStorage = useCallback(async (changes) => {
     const result = await repository.runLocked(() => repository.save(reviewedStorageState(repository.load(), changes)));
@@ -252,6 +288,11 @@ function usePreservedDraft(key, initialValue) {
   const [value, setValue] = useState(() => {
     try { return { ...initialValue, ...JSON.parse(sessionStorage.getItem(storageKey) || "null") }; } catch { return initialValue; }
   });
+  // #73 (Nov 29 2026): say when a form opens with a draft kept from earlier in this tab, and let it be
+  // discarded. Drafts are already kept per account (switchSessionDraftOwner); the stored bytes are unchanged.
+  const [restored, setRestored] = useState(() => {
+    try { const saved = JSON.parse(sessionStorage.getItem(storageKey) || "null"); return Boolean(saved && typeof saved === "object") && JSON.stringify({ ...initialValue, ...saved }) !== JSON.stringify(initialValue); } catch { return false; }
+  });
   const [persistence, setPersistence] = useState({ value: null, status: "saving" });
   useEffect(() => {
     let canceled = false; let status = "saved";
@@ -262,7 +303,8 @@ function usePreservedDraft(key, initialValue) {
   const clear = () => {
     try { sessionStorage.removeItem(storageKey); } catch { /* Ignore unavailable session storage. */ }
   };
-  return [value, setValue, clear, persistence.value === value ? persistence.status : "saving"];
+  const discard = () => { clear(); setValue(initialValue); setRestored(false); };
+  return [value, setValue, clear, persistence.value === value ? persistence.status : "saving", restored, discard];
 }
 
 function WorkspaceMoreMenu({ label = "More", items, active, onChange }) {
@@ -358,7 +400,7 @@ function RecordForm({ type, seed = {}, draftScope = "", state, onSave, onCancel,
   const config = FORM_CONFIG[type];
   const [step, setStep] = useState(initialStep);
   const [inventoryQuery, setInventoryQuery] = useState("");
-  const [form, setForm, clearDraft, draftStatus] = usePreservedDraft(`${type}.${draftScope || seed.id || "new"}`, blankForm(type, seed));
+  const [form, setForm, clearDraft, draftStatus, draftRestored, discardDraft] = usePreservedDraft(`${type}.${draftScope || seed.id || "new"}`, blankForm(type, seed));
   const [error, setError] = useState("");
   const saveInFlightRef = useRef(false);
   const [saving, setSaving] = useState(false);
@@ -379,6 +421,11 @@ function RecordForm({ type, seed = {}, draftScope = "", state, onSave, onCancel,
   const saleResult = calculateSaleResults({ ...form, allocatedCostOfGoodsSold: authoritativeCogs });
   const requiredValue = type === "purchase" ? form.title : type === "lot" ? form.title : ["collection", "inventory"].includes(type) ? form.name : type === "sale" ? form.inventoryItemId : type === "expense" ? form.description || form.merchant : form.purpose;
   const canContinue = (step > 0 || Boolean(String(requiredValue || "").trim())) && (type !== "sale" || quantityCheck.valid);
+  // #40 (Nov 29 2026): what blocks this form, each with a link to its field.
+  const problems = [
+    ...(error === REQUIRED_FIELD_MESSAGE && !String(requiredValue || "").trim() ? [{ label: REQUIRED_FIELD_LABELS[type] || "Required field", message: "This is required.", step: 0 }] : []),
+    ...(quantityError ? [{ label: "Quantity sold", message: quantityError, step: 0 }] : []),
+  ];
 
   const cancel = () => {
     if (saveInFlightRef.current) return;
@@ -387,7 +434,7 @@ function RecordForm({ type, seed = {}, draftScope = "", state, onSave, onCancel,
     onCancel();
   };
   const submit = async () => {
-    if (!String(requiredValue || "").trim()) return setError("Complete the required field before saving.");
+    if (!String(requiredValue || "").trim()) return setError(REQUIRED_FIELD_MESSAGE);
     if (type === "sale" && !quantityCheck.valid) return setError(quantityCheck.message);
     if (saveInFlightRef.current) return;
     saveInFlightRef.current = true;
@@ -415,8 +462,9 @@ function RecordForm({ type, seed = {}, draftScope = "", state, onSave, onCancel,
     }
   };
 
-  return <GuidedFormPage title={config.title} description={config.description} steps={config.steps} activeStep={step} onStepChange={setStep} onCancel={cancel} onSubmit={submit} canContinue={canContinue && !saving} submitLabel={saving ? "Saving…" : seed.id ? "Save changes" : config.submit} draftLabel={draftStatus === "saved" ? "Draft saved in this tab" : draftStatus === "failed" ? "Draft could not be kept" : "Saving draft…"} error={error}>
+  return <GuidedFormPage title={config.title} description={config.description} steps={config.steps} activeStep={step} onStepChange={setStep} onCancel={cancel} onSubmit={submit} canContinue={canContinue && !saving} submitLabel={saving ? "Saving…" : seed.id ? "Save changes" : config.submit} draftLabel={draftStatus === "saved" ? "Draft saved in this tab" : draftStatus === "failed" ? "Draft could not be kept" : "Saving draft…"} error={error === REQUIRED_FIELD_MESSAGE && problems.length ? "" : error} problems={problems}>
     {draftStatus === "failed" ? <p role="alert" className="ops-form-error">This browser could not keep a recovery draft. Keep this tab open until you save or copy the details you need.</p> : null}
+    {draftRestored ? <p className="everyday-draft-restored" role="status" data-draft-restored="true">This form has a draft you started earlier in this tab. <QuietButton onClick={discardDraft}>Discard draft</QuietButton></p> : null}
     <div className="ops-form-group"><header><h2>{config.steps[step]}</h2><p>Required fields are marked. Additional detail can be added later.</p></header><div className="ops-form-grid">
       {(["collection", "inventory"].includes(type) && step === 0) ? <><TextField label="Item name" required value={form.name} onChange={set("name")} error={!form.name && error ? "Item name is required." : ""} /><SelectField label="Trading card game" value={getRecordGame(form)} onChange={changeGame} options={[...COLLECTIBLE_GAMES.map((game) => ({ value: game.id, label: game.name })), { value: "unspecified", label: "Unspecified / other" }]} />{seed.id && (form.tcgGameAssignmentHistory?.length || 0) > (seed.tcgGameAssignmentHistory?.length || 0) ? <p className="collection-game-filter-note">Saving will change the game label to {getRecordGameLabel(form)}. Previous game labels are kept in the record's history.</p> : null}<TextField label="Quantity" type="number" inputMode="numeric" min="1" value={form.quantity} onChange={set("quantity")} /><SelectField label="Product classification" value={form.productClassification} onChange={set("productClassification")} options={PRODUCT_CLASSIFICATIONS} /><TextField label={getRecordGame(form) === "pokemon" ? "Pokémon" : "Character or subject"} value={form.pokemonName} onChange={set("pokemonName")} /><TextField label="Set" value={form.setName} onChange={set("setName")} /><TextField label="Card number" value={form.cardNumber} onChange={set("cardNumber")} /><TextField label="Condition" value={form.condition} onChange={set("condition")} /></> : null}
 {(["collection", "inventory"].includes(type) && !seed.id && step === 0 && (isGradedCopy(form) || /card|single|graded|slab/i.test(form.productClassification || "") || form.cardNumber)) ? <GradingFields record={form} disabled={saving} onChange={patch => { setForm(current => ({...current,...patch})); setError(""); }} /> : null}
@@ -514,7 +562,7 @@ export function CollectionWorkspace({ mapCatalogRow = sameCatalogRow, catalogCli
   }
   const allItems = useMemo(() => mergeRecords(state.inventory, items).map(normalizeOwnedItem), [items, state.inventory]);
   const visible = useMemo(() => allItems.filter((item) => (!query || businessRecordMatchesQuery(item, query)) && (!conditionFilter || item.condition === conditionFilter)), [allItems, conditionFilter, query]);
-  const collectionItems = visible.filter((item) => isCollectionCopy(item) && matchesRecordGame(item, collectionGame));
+  const collectionItems = useMemo(() => visible.filter((item) => isCollectionCopy(item) && matchesRecordGame(item, collectionGame)), [visible, collectionGame]);
   const collectionPortfolioItems = useMemo(() => allItems.filter(isCollectionCopy), [allItems]);
   const personalCollectionItems = useMemo(() => allItems.filter((item) => item.ownedItemPurpose === OWNED_ITEM_PURPOSES.PERSONAL_COLLECTION), [allItems]);
   const selectedProductGroup = useMemo(() => {
@@ -616,6 +664,44 @@ export function CollectionWorkspace({ mapCatalogRow = sameCatalogRow, catalogCli
     setNavigationRef.current = controller;
     return () => { controller.destroy(); setNavigationRef.current = null; };
   }, [view, portfolioScope]);
+  // #55 (Nov 29 2026): a card or copy opened from Collect gets a browser history entry, so the
+  // browser's Back (and the phone's) returns to the list where it was instead of leaving Collect.
+  // Sets keeps its own history (collectionSetsNavigation); in-page Back buttons still go back one step.
+  const collectionDetailOpen = view !== "sets" && Boolean(selected || selectedProduct);
+  const collectionDetailHistoryRef = useRef(null);
+  const collectionDetailDismissRef = useRef(false);
+  const onCollectionDetailHistoryClose = useEffectEvent(() => {
+    if (collectionDetailDismissRef.current) {
+      // The entry was removed because an in-page Back closed the detail. A card opened while
+      // that was happening still gets its own entry.
+      collectionDetailDismissRef.current = false;
+      if (collectionDetailOpen) collectionDetailHistoryRef.current?.open({ type: "collection-detail" });
+      return;
+    }
+    if (!selected && !selectedProduct) return;
+    if (selectedProduct) collectionNavigationRef.current = { kind: "grid-return" };
+    setSelected(null);
+    setSelectedProduct(null);
+  });
+  useEffect(() => {
+    if (view === "sets" || typeof window === "undefined") return undefined;
+    const controller = createRestockDetailsHistory({
+      target: window,
+      historyKey: "code3CollectionDetail",
+      resolveReport: (payload) => (payload?.type === "collection-detail" ? payload : null),
+      onOpen: () => {},
+      onClose: () => onCollectionDetailHistoryClose(),
+    });
+    collectionDetailHistoryRef.current = controller;
+    return () => { controller.destroy(); collectionDetailHistoryRef.current = null; };
+  }, [view]);
+  useEffect(() => {
+    const controller = collectionDetailHistoryRef.current;
+    if (!controller) return;
+    if (collectionDetailOpen) { controller.open({ type: "collection-detail" }); return; }
+    collectionDetailDismissRef.current = true;
+    if (!controller.dismiss()) collectionDetailDismissRef.current = false;
+  }, [collectionDetailOpen]);
   const secondaryDestinations = [{ key: "sets", label: "Sets & Binders" }, { key: "wishlist", label: "Wishlist" }, featureControls.grading !== false ? { key: "grading", label: "Grading" } : null].filter(Boolean);
   const collectionMoreItems = [...secondaryDestinations, ...(unassigned.length ? [{ key: "unassigned", label: `Unassigned Review (${unassigned.length})` }] : [])];
   const changeView = (next) => { setSelected(null); setSelectedProduct(null); setGradingEdit(null); setSetBrowserState((current) => ({ ...current, selectedId: "" })); setView(next); onViewChange?.(next); };
@@ -749,11 +835,13 @@ function BusinessDetail({ type, record, state, onBack, backLabel, onEdit, onDele
   const result = sale ? calculateSaleResults(record) : null;
   const saleReporting = sale ? getSaleReportingProjection(record, state) : null;
   const reconciliation = lot ? reconcileLotAllocations(record.totalLotCost, linkedInventory) : null;
+  // #34: one status label and the next step that makes sense for this item.
+  const inventoryStep = inventory ? inventoryStatusStep(record, availableInventoryQuantity(record, linkedSales)) : null;
   const summary = purchase ? [{ label: "Purchase cost", value: money(record.totalPurchaseCost), numeric: true }, { label: "Lots", value: linkedLots.length }, { label: "Inventory items", value: linkedInventory.length }, { label: "Date", value: dateLabel(record.purchaseDate) }]
     : lot ? [{ label: "Lot cost", value: money(reconciliation.totalCost), numeric: true }, { label: "Allocated", value: money(reconciliation.allocatedCost), numeric: true }, { label: "Unallocated", value: money(reconciliation.unallocatedCost), numeric: true }, { label: "Items", value: linkedInventory.length }]
-      : inventory ? [{ label: "Quantity available", value: quantityLabel(availableInventoryQuantity(record, linkedSales)) }, { label: "Available cost", value: money(acquisitionCost(record, linkedSales)), numeric: true }, { label: "Projected resale (per unit)", value: money(record.projectedResaleMid), numeric: true }, { label: "Sales", value: linkedSales.length }]
+      : inventory ? [{ label: "Quantity available", value: quantityLabel(availableInventoryQuantity(record, linkedSales)), helper: inventoryStep.next }, { label: "Available cost", value: money(acquisitionCost(record, linkedSales)), numeric: true }, { label: "Projected resale (per unit)", value: money(record.projectedResaleMid), numeric: true }, { label: "Sales", value: linkedSales.length }]
         : sale ? [{ label: "Gross", value: money(record.grossSalePrice), numeric: true }, { label: "Net proceeds", value: money(saleReporting?.effectiveNetProceeds ?? record.netProceeds ?? result.netProceeds), numeric: true }, { label: "Realized profit", value: money(saleReporting?.effectiveProfit ?? record.realizedProfit ?? result.realizedProfit), numeric: true }, { label: "Realized ROI", value: roi(saleReporting ? saleReporting.effectiveRoi : record.realizedRoi ?? result.realizedRoi), numeric: true }]
-          : expense ? [{ label: "Amount", value: money(record.amount), numeric: true }, { label: "Business estimate", value: `${number(record.businessPercentage)}%` }, { label: "Date", value: dateLabel(record.date) }, { label: "Receipt", value: record.receiptReference || "Missing" }]
+          : expense ? [{ label: "Amount", value: money(record.amount), numeric: true }, { label: "Business estimate", value: `${number(record.businessPercentage)}%` }, { label: "Date", value: dateLabel(record.date) }, { label: "Receipt", value: <ExpenseReceipt reference={record.receiptReference} /> }]
             : [{ label: "Miles", value: `${number(record.miles)} mi`, numeric: true }, { label: "Date", value: dateLabel(record.date) }, { label: "Start", value: record.startLocation || "Not recorded" }, { label: "Destination", value: record.destination || "Not recorded" }];
   const details = purchase ? [{ label: "Source", value: record.source }, { label: "Original listing", value: record.originalListing }, { label: "Notes", value: record.notes }]
     : lot ? [{ label: "Allocation method", value: COST_ALLOCATION_METHODS.find((method) => method.value === record.allocationMethod)?.label || record.allocationMethod }, { label: "Reconciliation", value: reconciliation.reconciled ? "Reconciled" : reconciliation.warning }, { label: "Notes", value: record.notes }]
@@ -774,7 +862,7 @@ function BusinessDetail({ type, record, state, onBack, backLabel, onEdit, onDele
   );
   const managed = record.provenanceManaged === true || managedSale || Boolean(record.returnApplications?.length || record.returnSaleAllocation);
   const primaryIsEdit = !inventory && !canApplyAllocation;
-  return <RecordDetailPage eyebrow={typeLabel} title={sale ? record.title || record.itemName || `${recordTitle(state.inventory.find((item) => item.id === record.inventoryItemId) || record)} sale` : recordTitle(record)} status={lot ? reconciliation.reconciled ? "Reconciled" : "Needs allocation" : inventory ? inventoryStockLabel([record], row => availableInventoryQuantity(row, linkedSales)) : record.status || "Recorded"} statusTone={lot && !reconciliation.reconciled ? "warning" : "neutral"} image={resolveItemImage(record)} imageProduct={inventory ? record : null} identity={inventory ? [record.productClassification, record.setName, record.cardNumber].filter(Boolean).join(" · ") : record.source || record.salesChannel || record.merchant || record.purpose || "Business record"} summary={summary} primaryAction={inventory ? <PrimaryButton disabled={!(availableInventoryQuantity(record, linkedSales) > 0)} onClick={() => onRecordSale(record)}>Record sale</PrimaryButton> : managed ? null : canApplyAllocation ? <PrimaryButton onClick={() => onAllocate(record, record.allocationMethod)}>Apply Allocation</PrimaryButton> : <PrimaryButton onClick={() => onEdit(type, record)}>Edit</PrimaryButton>} secondaryActions={managed ? null : <>{inventory ? <QuietButton onClick={() => onMoveToCollection(record)}>Move to Collection</QuietButton> : null}{!primaryIsEdit && onEdit ? <QuietButton onClick={() => onEdit(type, record)}>Edit</QuietButton> : null}{record._recordOrigin !== "legacy" ? <QuietButton className="ops-button--danger" onClick={() => onDelete(type, record)}>Delete</QuietButton> : null}</>} sections={inventory ? itemDetailSections(record) : [{ title: "Details", description: managed ? "Original acquisition and applied sale/return history are protected from generic editing and deletion." : "Recorded information and assumptions.", children: <DetailList items={details} /> }]} timeline={[record.updatedAt ? { id: "updated", title: "Record updated", date: dateLabel(record.updatedAt) } : null, record.createdAt ? { id: "created", title: "Record created", date: dateLabel(record.createdAt) } : null].filter(Boolean)} related={relatedRows.length ? <div className="related-record-list">{relatedRows.map((row) => <QuietButton key={`${row._type}-${row.id}`} onClick={() => onOpenRelated(row._type, row)}>{recordTitle(row)}</QuietButton>)}</div> : null} backLabel={backLabel} onBack={onBack} />;
+  return <RecordDetailPage eyebrow={typeLabel} title={sale ? record.title || record.itemName || `${recordTitle(state.inventory.find((item) => item.id === record.inventoryItemId) || record)} sale` : recordTitle(record)} status={lot ? reconciliation.reconciled ? "Reconciled" : "Needs allocation" : inventory ? inventoryStep.label : record.status || "Recorded"} statusTone={lot && !reconciliation.reconciled ? "warning" : "neutral"} image={resolveItemImage(record)} imageProduct={inventory ? record : null} identity={inventory ? [record.productClassification, record.setName, record.cardNumber].filter(Boolean).join(" · ") : record.source || record.salesChannel || record.merchant || record.purpose || "Business record"} summary={summary} primaryAction={inventory ? <PrimaryButton disabled={!inventoryStep.canSell} onClick={() => onRecordSale(record)}>Record sale</PrimaryButton> : managed ? null : canApplyAllocation ? <PrimaryButton onClick={() => onAllocate(record, record.allocationMethod)}>Apply Allocation</PrimaryButton> : <PrimaryButton onClick={() => onEdit(type, record)}>Edit</PrimaryButton>} secondaryActions={managed ? null : <>{inventory ? <QuietButton onClick={() => onMoveToCollection(record)}>Move to Collection</QuietButton> : null}{!primaryIsEdit && onEdit ? <QuietButton onClick={() => onEdit(type, record)}>Edit</QuietButton> : null}{record._recordOrigin !== "legacy" ? <QuietButton className="ops-button--danger" onClick={() => onDelete(type, record)}>Delete</QuietButton> : null}</>} sections={inventory ? itemDetailSections(record) : [{ title: "Details", description: managed ? "Original acquisition and applied sale/return history are protected from generic editing and deletion." : "Recorded information and assumptions.", children: <DetailList items={details} /> }]} timeline={[record.updatedAt ? { id: "updated", title: "Record updated", date: dateLabel(record.updatedAt) } : null, record.createdAt ? { id: "created", title: "Record created", date: dateLabel(record.createdAt) } : null].filter(Boolean)} related={relatedRows.length ? <div className="related-record-list">{relatedRows.map((row) => <QuietButton key={`${row._type}-${row.id}`} onClick={() => onOpenRelated(row._type, row)}>{recordTitle(row)}</QuietButton>)}</div> : null} backLabel={backLabel} onBack={onBack} />;
 }
 
 export function BusinessWorkspace({ items = [], purchases = [], sales = [], expenses = [], mileage = [], initialView = "overview", initialMoneyView = "expenses", onViewChange, onMoneyViewChange, onMoveToCollection, onEditLegacyInventory, onUpdateLegacyInventoryStorage, ownerSession, experiencePresentation, resolveItemImage = recordImage }) {
@@ -871,6 +959,10 @@ export function BusinessWorkspace({ items = [], purchases = [], sales = [], expe
   const realizedCogsAdjustment = completedSaleReporting.reduce((sum, row) => sum + row.cogsAdjustment, 0);
   const unallocatedLots = state.lots.map((lot) => ({ lot, reconciliation: reconcileLotAllocations(lot.totalLotCost, state.inventory.filter((item) => item.lotId === lot.id)) })).filter((row) => !row.reconciliation.reconciled);
   const missingInventoryCost = allInventory.filter((row) => acquisitionCost(row, allSales) == null);
+  // #32 (Nov 29 2026): profit can only count recorded costs, so say when some are missing.
+  const profitNotice = profitCostNotice({ lotsNeedingSplit: unallocatedLots.length, itemsMissingCost: missingInventoryCost.length });
+  const reviewCosts = () => { if (showOperationalTools) { setMoneyView("reconciliation"); changeView("money"); } else changeView("inventory"); };
+  const profitNoticeBlock = profitNotice ? <p className="everyday-profit-notice" role="note" data-profit-cost-notice="true">{profitNotice} <QuietButton onClick={reviewCosts}>Review costs</QuietButton></p> : null;
   const draftSales = allSales.filter((row) => String(row.status || "").trim().toLowerCase() === "draft");
   const missingReceipts = allExpenses.filter((row) => !row.receiptReference);
   const businessAttention = [
@@ -902,6 +994,7 @@ export function BusinessWorkspace({ items = [], purchases = [], sales = [], expe
     {view === "sales" ? <>{saleReceipt?<SaleSavedReceipt sale={saleReceipt} item={allInventory.find(item=>item.id===saleReceipt.inventoryItemId)} remaining={(()=>{const row=allInventory.find(item=>item.id===saleReceipt.inventoryItemId);return row?browseAvailable(row):null;})()} onOpen={sale=>{openDetail('sale',sale);setSaleReceipt(null);}} onDismiss={()=>setSaleReceipt(null)}/>:null}
       {/* Nov 28 2026 (simpler app): the money totals wait for the first completed sale. */}
       {completedSales.length ? <details className="precise-section sales-summary"><summary><span><strong>Sales totals</strong><small>{completedSales.length} completed · gross sales</small></span><span className="precise-section__count">{money(grossSales)}</span></summary><div className="precise-section__body"><MetricRow items={[{ label: "Completed sales", value: completedSales.length }, { label: "Gross sales", value: money(grossSales) }, { label: "Realized profit", value: money(realizedProfit) }, { label: "Cost adjustments", value: money(realizedCogsAdjustment) }]} /><p>Drafts never remove inventory. Confirmed reconciliations adjust reporting without changing original sale records.</p></div></details> : null}
+      {completedSales.length ? profitNoticeBlock : null}
       {draftSales.length ? <details className="everyday-attention"><summary>{draftSales.length} sale draft{draftSales.length === 1 ? "" : "s"} to review</summary><div className="inventory-lots">{draftSales.map(row => <QuietButton key={row.id} onClick={() => openDetail("sale", row)}>{recordTitle(allInventory.find(item => item.id === row.inventoryItemId) || row)} · {dateLabel(row.saleDate)} · Qty {row.quantitySold}</QuietButton>)}</div></details> : null}
       <section><SectionHeader title="Sales history" description={completedSales.length ? "Search your saved sales. Totals above include all completed sales." : "Search your saved sales."} />
       <div className="sales-history-filters"><SearchField label="Search sales" value={saleFilters.query} onChange={query => setSaleFilters(current => ({ ...current, query }))} placeholder="Item, channel or reference" /></div>
@@ -909,6 +1002,6 @@ export function BusinessWorkspace({ items = [], purchases = [], sales = [], expe
       <p role="status">{visibleSales.length} of {allSales.length} sales shown</p>{Object.values(saleFilters).some(value => value && value !== "all") ? <QuietButton onClick={() => setSaleFilters({ query: "", status: "all", from: "", to: "" })}>Clear sales filters</QuietButton> : null}
       {visibleSales.length ? recordCards("sale", visibleSales, row => [{ label: "Item", value: recordTitle(allInventory.find(item => item.id === row.inventoryItemId) || row) }, { label: "Date", value: dateLabel(row.saleDate) }, { label: "Quantity", value: row.quantitySold }, { label: "Transaction total", value: money(row.grossSalePrice) }]) : <EmptyState title={allSales.length ? "No matching sales" : "No sales recorded"}>{allSales.length ? "Try another search, date range or status. Your saved sales are unchanged." : "Record a sale when an item sells."}</EmptyState>}</section>
     </> : null}
-    {view === "money" ? <><div className="everyday-money-navigation"><WorkspaceTabs id={moneyTabsId} label="Money sections" tabs={moneyTabs} active={moneyView} onChange={setMoneyView} /><WorkspaceMoreMenu label="More" items={[{ key: "reconciliation", label: "Reconciliation" }]} active={moneyView} onChange={setMoneyView} /></div><WorkspaceTabPanel id={moneyTabsId} value="expenses" active={moneyView}><section className="everyday-action-section"><SectionHeader title="Expenses" description="Business records and bookkeeping estimates, not tax conclusions." actions={<PrimaryButton onClick={() => setForm({ type: "expense", seed: {} })}>Add Expense</PrimaryButton>} /></section>{missingReceipts.length ? <section className="everyday-attention"><SectionHeader title="Needs attention" description={`${missingReceipts.length} expense${missingReceipts.length === 1 ? " is" : "s are"} missing a receipt reference.`} actions={<PrimaryButton onClick={() => openDetail("expense", missingReceipts[0])}>Review Expense</PrimaryButton>} /></section> : null}<MetricRow items={[{ label: "Expenses", value: allExpenses.length }, { label: "Recorded amount", value: money(allExpenses.reduce((sum, row) => sum + number(row.amount), 0)), numeric: true }, { label: "Missing receipts", value: missingReceipts.length }]} /><section><SectionHeader title="Recent expenses" />{allExpenses.length ? recordCards("expense", allExpenses, (row) => [{ label: "Amount", value: money(row.amount) }, { label: "Merchant", value: row.merchant || "Not recorded" }, { label: "Date", value: dateLabel(row.date) }]) : <EmptyState title="No expenses recorded" action={<PrimaryButton onClick={() => setForm({ type: "expense", seed: {} })}>Add Expense</PrimaryButton>}>Add actual business expenses and receipt references.</EmptyState>}</section></WorkspaceTabPanel><WorkspaceTabPanel id={moneyTabsId} value="mileage" active={moneyView}><section className="everyday-action-section"><SectionHeader title="Mileage" description="Factual trip records for bookkeeping review." actions={<PrimaryButton onClick={() => setForm({ type: "mileage", seed: {} })}>Add Mileage</PrimaryButton>} /></section><MetricRow items={[{ label: "Trips", value: allMileage.length }, { label: "Recorded miles", value: `${allMileage.reduce((sum, row) => sum + number(row.miles), 0).toFixed(1)} mi`, numeric: true }]} /><section><SectionHeader title="Recent trips" />{allMileage.length ? recordCards("mileage", allMileage, (row) => [{ label: "Miles", value: `${number(row.miles)} mi` }, { label: "Date", value: dateLabel(row.date) }, { label: "Destination", value: row.destination || "Not recorded" }]) : <EmptyState title="No mileage recorded" action={<PrimaryButton onClick={() => setForm({ type: "mileage", seed: {} })}>Add Mileage</PrimaryButton>}>Record sourcing, pickup, delivery, or other business trips.</EmptyState>}</section></WorkspaceTabPanel><WorkspaceTabPanel id={moneyTabsId} value="reports" active={moneyView}><section className="everyday-action-section"><SectionHeader title="Reports" description="Summaries use completed real records only." /></section><MetricRow items={[{ label: "Capital recorded", value: money(purchaseCost) }, { label: "Revenue", value: money(grossSales) }, { label: "Realized profit", value: money(realizedProfit) }, { label: "Expenses", value: money(allExpenses.reduce((sum, row) => sum + number(row.amount), 0)) }]} /><EmptyState title="Detailed reporting needs more completed records">Source and time-period reports will remain unavailable until their required records can be reconciled.</EmptyState><BoothStatement state={state} /></WorkspaceTabPanel>{moneyView === "reconciliation" ? <section className="everyday-money-region" role="region" aria-label="Reconciliation" tabIndex={0}><section className="everyday-action-section"><SectionHeader title="Reconciliation" description="Resolve cost and receipt gaps before relying on reports." /></section>{unallocatedLots.length || missingInventoryCost.length || missingReceipts.length ? <div className="reconciliation-list">{unallocatedLots.map(({ lot }) => <RecordCard key={lot.id}><h3>{lot.title}</h3><p>Lot allocation does not reconcile.</p><PrimaryButton onClick={() => openDetail("lot", lot)}>Review Lot</PrimaryButton></RecordCard>)}{missingInventoryCost.map((row) => <RecordCard key={row.id}><h3>{recordTitle(row)}</h3><p>Inventory cost is missing.</p><PrimaryButton onClick={() => openDetail("inventory", row)}>Review Item</PrimaryButton></RecordCard>)}{missingReceipts.map((row) => <RecordCard key={row.id}><h3>{recordTitle(row)}</h3><p>Receipt reference is missing.</p><PrimaryButton onClick={() => openDetail("expense", row)}>Review Expense</PrimaryButton></RecordCard>)}</div> : <EmptyState title="Nothing to reconcile">Recorded lot allocations, inventory costs, and receipt references reconcile.</EmptyState>}</section> : null}</> : null}
+    {view === "money" ? <><div className="everyday-money-navigation"><WorkspaceTabs id={moneyTabsId} label="Money sections" tabs={moneyTabs} active={moneyView} onChange={setMoneyView} /><WorkspaceMoreMenu label="More" items={[{ key: "reconciliation", label: "Reconciliation" }]} active={moneyView} onChange={setMoneyView} /></div><WorkspaceTabPanel id={moneyTabsId} value="expenses" active={moneyView}><section className="everyday-action-section"><SectionHeader title="Expenses" description="Business records and bookkeeping estimates, not tax conclusions." actions={<PrimaryButton onClick={() => setForm({ type: "expense", seed: {} })}>Add Expense</PrimaryButton>} /></section>{missingReceipts.length ? <section className="everyday-attention"><SectionHeader title="Needs attention" description={`${missingReceipts.length} expense${missingReceipts.length === 1 ? " is" : "s are"} missing a receipt reference.`} actions={<PrimaryButton onClick={() => openDetail("expense", missingReceipts[0])}>Review Expense</PrimaryButton>} /></section> : null}<MetricRow items={[{ label: "Expenses", value: allExpenses.length }, { label: "Recorded amount", value: money(allExpenses.reduce((sum, row) => sum + number(row.amount), 0)), numeric: true }, { label: "Missing receipts", value: missingReceipts.length }]} /><section><SectionHeader title="Recent expenses" />{allExpenses.length ? recordCards("expense", allExpenses, (row) => [{ label: "Amount", value: money(row.amount) }, { label: "Merchant", value: row.merchant || "Not recorded" }, { label: "Date", value: dateLabel(row.date) }]) : <EmptyState title="No expenses recorded" action={<PrimaryButton onClick={() => setForm({ type: "expense", seed: {} })}>Add Expense</PrimaryButton>}>Add actual business expenses and receipt references.</EmptyState>}</section></WorkspaceTabPanel><WorkspaceTabPanel id={moneyTabsId} value="mileage" active={moneyView}><section className="everyday-action-section"><SectionHeader title="Mileage" description="Factual trip records for bookkeeping review." actions={<PrimaryButton onClick={() => setForm({ type: "mileage", seed: {} })}>Add Mileage</PrimaryButton>} /></section><MetricRow items={[{ label: "Trips", value: allMileage.length }, { label: "Recorded miles", value: `${allMileage.reduce((sum, row) => sum + number(row.miles), 0).toFixed(1)} mi`, numeric: true }]} /><section><SectionHeader title="Recent trips" />{allMileage.length ? recordCards("mileage", allMileage, (row) => [{ label: "Miles", value: `${number(row.miles)} mi` }, { label: "Date", value: dateLabel(row.date) }, { label: "Destination", value: row.destination || "Not recorded" }]) : <EmptyState title="No mileage recorded" action={<PrimaryButton onClick={() => setForm({ type: "mileage", seed: {} })}>Add Mileage</PrimaryButton>}>Record sourcing, pickup, delivery, or other business trips.</EmptyState>}</section></WorkspaceTabPanel><WorkspaceTabPanel id={moneyTabsId} value="reports" active={moneyView}><section className="everyday-action-section"><SectionHeader title="Reports" description="Summaries use completed real records only." /></section><MetricRow items={[{ label: "Capital recorded", value: money(purchaseCost) }, { label: "Revenue", value: money(grossSales) }, { label: "Realized profit", value: money(realizedProfit) }, { label: "Expenses", value: money(allExpenses.reduce((sum, row) => sum + number(row.amount), 0)) }]} />{profitNoticeBlock}<EmptyState title="Detailed reporting needs more completed records">Source and time-period reports will remain unavailable until their required records can be reconciled.</EmptyState><BoothStatement state={state} /></WorkspaceTabPanel>{moneyView === "reconciliation" ? <section className="everyday-money-region" role="region" aria-label="Reconciliation" tabIndex={0}><section className="everyday-action-section"><SectionHeader title="Reconciliation" description="Resolve cost and receipt gaps before relying on reports." /></section>{unallocatedLots.length || missingInventoryCost.length || missingReceipts.length ? <div className="reconciliation-list">{unallocatedLots.map(({ lot }) => <RecordCard key={lot.id}><h3>{lot.title}</h3><p>Lot allocation does not reconcile.</p><PrimaryButton onClick={() => openDetail("lot", lot)}>Review Lot</PrimaryButton></RecordCard>)}{missingInventoryCost.map((row) => <RecordCard key={row.id}><h3>{recordTitle(row)}</h3><p>Inventory cost is missing.</p><PrimaryButton onClick={() => openDetail("inventory", row)}>Review Item</PrimaryButton></RecordCard>)}{missingReceipts.map((row) => <RecordCard key={row.id}><h3>{recordTitle(row)}</h3><p>Receipt reference is missing.</p><PrimaryButton onClick={() => openDetail("expense", row)}>Review Expense</PrimaryButton></RecordCard>)}</div> : <EmptyState title="Nothing to reconcile">Recorded lot allocations, inventory costs, and receipt references reconcile.</EmptyState>}</section> : null}</> : null}
   </main>;
 }

@@ -53,8 +53,9 @@ async function loadGeneratedVirginiaStores() {
   return generatedVirginiaStoresPromise;
 }
 
+// Compact rows (scripts/import-state-stores.cjs) carry no confidence of their own.
 function normalizeGeneratedVirginiaStores(rows = []) {
-  return normalizeImportedStoreBatch(rows, {
+  return normalizeImportedStoreBatch(rows.map((row) => ({ confidence: "directory_match", ...row })), {
   region: "Virginia statewide",
   state: VIRGINIA_STORE_STATE,
   source: "openstreetmap-overpass-cache",

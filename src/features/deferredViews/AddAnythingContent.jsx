@@ -9,6 +9,7 @@ import { PrivateReceiptImage, PrivateStorageImage } from "../../components/Priva
 import { rankAdaptivePageItems } from "../../utils/adaptivePageItems";
 import { resolveExperiencePresentation } from "../../utils/experiencePresentation.js";
 import { createFlipScoutRepository } from "../flipScout/storageRepository";
+import { addDestinationNote } from "../../utils/addDestination.mjs";
 
 // App owns state, authority and handlers; only this existing renderer is deferred.
 export default function AddAnythingContent({ scope }) {
@@ -105,6 +106,12 @@ export default function AddAnythingContent({ scope }) {
     const searchResults = searchQuery ? getCatalogPickerResults(searchQuery, 8) : [];
     const upcResults = upcQuery ? findCatalogProductsByBarcode(catalogProducts, upcQuery).slice(0, 24) : [];
     const sellerQuickAddActive = quickAddSellerToolsEnabled();
+    // #58 (Nov 29 2026): say which workspace this adds to and where new items go.
+    const destinationLine = (
+      <p className="add-anything-destination" data-add-destination="true">
+        {addDestinationNote({ workspaceName: activeWorkspace?.name, businessName: activeForgeWorkspace?.name, sellerTools: sellerQuickAddActive && Boolean(activeForgeWorkspace) })}
+      </p>
+    );
     const presentation = experiencePresentation || resolveExperiencePresentation();
     const familyVisible = presentation.showAdminTools || (typeof showFamilyExperience === "boolean" ? showFamilyExperience : presentation.showFamilyTools);
     const destinationOptions = [
@@ -133,12 +140,14 @@ export default function AddAnythingContent({ scope }) {
       updateQuickAddWizard({ query, message: "" });
       const normalizedCode = normalizeBarcodeValue(query);
       const exactIdentifier = isLikelyBarcodeValue(query) || /^\d{6,}$/.test(normalizedCode);
+      // #16 (Dec 12 2026): the picker's own search, with none of the Market's filters, kept apart from it.
       void loadImportedPokemonCatalog(query, {
         page: 1,
         pageSize: Math.min(24, catalogPageSize || 24),
         mode: exactIdentifier ? "barcode" : "general",
         barcode: exactIdentifier ? normalizedCode || query : "",
         forceSearch: true,
+        scope: "picker",
       });
     };
     const runUpcLookup = () => {
@@ -537,6 +546,7 @@ export default function AddAnythingContent({ scope }) {
       return (
         <div className="add-anything-flow add-anything-card-page-review">
           {renderFlowHeader("Scan cards", "Scan one card or a whole stack. Each card is matched with its price. Check the list, then tap Save.")}
+          {destinationLine}
           {scanLookupStale ? (
             <div className="flow-inline-message is-warning" role="alert">
               <p>Code 3 TCG was updated while this page was open, so it can't look cards up. Refresh to keep scanning.</p>
@@ -587,7 +597,7 @@ export default function AddAnythingContent({ scope }) {
                   </div>
                 </div>
                 {row.matchedFor === `${row.cardName}|${row.cardNumber}` && row.matchState === "matched" ? (
-                  <p className="quick-add-card-scan-match">Matched: {row.matchedLabel}{row.matchedValue ? ` · ${money(row.matchedValue)}` : ""}{(() => { const rule = cardLanguagePriceRule(row.language); return rule.source === "none" || (rule.source === "english" && row.matchedValue) ? ` · ${rule.note}` : ""; })()}{row.matchedBy === "clues" ? " · The number was hard to read, so check this is your card" : row.matchedBy === "numberOnly" ? " · The name was hard to read, so check this is your card" : row.matchedBy === "signals" && row.matchedAgreed ? ` · Checked by ${row.matchedAgreed}` : ""}{row.matchedOthers ? ` · ${row.matchedOthers} other printing${row.matchedOthers === 1 ? "" : "s"}: tap Change to pick another` : ""}</p>
+                  <p className="quick-add-card-scan-match">Matched: {row.matchedLabel}{row.matchedValue ? ` · ${money(row.matchedValue)}` : ""}{(() => { const rule = cardLanguagePriceRule(row.language); return rule.source === "none" || (rule.source !== "own" && row.matchedValue) ? ` · ${rule.note}` : ""; })()}{row.matchedBy === "clues" ? " · The number was hard to read, so check this is your card" : row.matchedBy === "numberOnly" ? " · The name was hard to read, so check this is your card" : row.matchedBy === "signals" && row.matchedAgreed ? ` · Checked by ${row.matchedAgreed}` : ""}{row.matchedOthers ? ` · ${row.matchedOthers} other printing${row.matchedOthers === 1 ? "" : "s"}: tap Change to pick another` : ""}</p>
                 ) : row.matchedFor === `${row.cardName}|${row.cardNumber}` && row.matchState === "review" ? (
                   Array.isArray(row.matchedChoices) && row.matchedChoices.some((choice) => choice?.product) ? (
                     <div className="quick-add-card-scan-choices">
@@ -1016,6 +1026,7 @@ export default function AddAnythingContent({ scope }) {
 
     return (
       <div className="add-anything-flow add-anything-entry" data-collector-short-list={collectorShortList ? "true" : undefined}>
+        {destinationLine}
         {collectorShortList ? null : reportRestockChoice}
         <div className="add-anything-option-grid">
           {entryOptions.map((option) => (

@@ -3,7 +3,7 @@ import FaceArtwork from "./ProductFaceArtwork.jsx";
 import WrapperArtwork from "./WrapperArtwork.jsx";
 import PackagingHeader from "./PackagingHeader.jsx";
 import PhoneMotionControl from "./PhoneMotionControl.jsx";
-import { getCatalogMotionState, subscribeCatalogMotionState, subscribeCatalogTilt } from "../utils/catalogMotion.mjs";
+import { getCatalogMotionState, PHONE_CARD_MOTION, phoneItemMotion, subscribeCatalogMotionState, subscribeCatalogTilt } from "../utils/catalogMotion.mjs";
 import faces from "../data/productInspectionFaces.json";
 
 import { INSPECTION_FACE_NAMES, inspectionDrag, inspectionFace, inspectionGeometry, inspectionPose, productInspectionProfile, resolveInspectionArtwork, validInspectionQuad } from "../utils/productInspection.mjs";
@@ -54,7 +54,9 @@ function Inspection({ profile, src, title, imageProduct, canExpand = true, onRet
   const initialPitch = 0;
   const pose = useRef({ yaw: initialYaw, pitch: initialPitch });
   const drawnPose = useRef({ yaw: initialYaw, pitch: initialPitch });
-  const phonePose = useRef({yaw:0,pitch:0});
+  // Phone tilt: how the item turns and slides, and (separately) the angle the light sees.
+  const phonePose = useRef({yaw:0,pitch:0,driftX:0,driftY:0});
+  const phoneLight = useRef({yaw:0,pitch:0});
   const motion = useRef(null);
   const motionAllowed = useRef(false);
   const lastPaint = useRef(null);
@@ -115,8 +117,10 @@ function Inspection({ profile, src, title, imageProduct, canExpand = true, onRet
     const displayPose = inspectionPose(drawnPose.current.yaw + phonePose.current.yaw, drawnPose.current.pitch + phonePose.current.pitch, 90);
     node.style.setProperty("--inspect-yaw", `${displayPose.yaw}deg`);
     node.style.setProperty("--inspect-pitch", `${displayPose.pitch}deg`);
+    node.style.setProperty("--inspect-drift-x", `${phonePose.current.driftX}px`);
+    node.style.setProperty("--inspect-drift-y", `${phonePose.current.driftY}px`);
     node.dataset.moving = String(Boolean(motion.current));
-    const lightingPose = displayPose;
+    const lightingPose = inspectionPose(drawnPose.current.yaw + phoneLight.current.yaw, drawnPose.current.pitch + phoneLight.current.pitch, 90);
     for (const [property, value] of Object.entries(lightingStyle(lightingPose.yaw, lightingPose.pitch, light.current, geometry))) node.style.setProperty(property, String(value));
     if (geometry === "box") {
       const shadow = boxShadow(lightingPose.yaw, lightingPose.pitch, profile.dimensions);
@@ -141,15 +145,18 @@ function Inspection({ profile, src, title, imageProduct, canExpand = true, onRet
   }, []);
 
   useEffect(() => {
-    if (!tiltEnabled || expanded || !onScreen) { phonePose.current={yaw:0,pitch:0}; schedulePaint(); return; }
-    // Tilting turns the card; the fixed light then slides across the foil.
+    if (!tiltEnabled || expanded || !onScreen) { phonePose.current={yaw:0,pitch:0,driftX:0,driftY:0}; phoneLight.current={yaw:0,pitch:0}; schedulePaint(); return; }
+    // Tilting turns the card; the fixed light then slides across the foil. A card
+    // turns and slides like one held in the hand; boxes and photos turn gently.
+    const handHeld = isCard && geometry !== "photo";
     return subscribeCatalogTilt(next => {
       if (drag.current) return;
-      if (phonePose.current.yaw === next.yaw && phonePose.current.pitch === next.pitch) return;
-      phonePose.current={yaw:next.yaw,pitch:next.pitch};
+      if (phoneLight.current.yaw === next.yaw && phoneLight.current.pitch === next.pitch) return;
+      phonePose.current = handHeld ? phoneItemMotion(next, PHONE_CARD_MOTION) : {yaw:next.yaw,pitch:next.pitch,driftX:0,driftY:0};
+      phoneLight.current = {yaw:next.yaw,pitch:next.pitch};
       schedulePaint();
     });
-  }, [tiltEnabled,expanded,onScreen,schedulePaint]);
+  }, [tiltEnabled,expanded,onScreen,schedulePaint,isCard,geometry]);
 
   useEffect(() => {
     if (geometry !== "photo") return;
@@ -293,6 +300,7 @@ function Inspection({ profile, src, title, imageProduct, canExpand = true, onRet
     <div ref={stage} className="product-inspect__stage" tabIndex={0} role="group" aria-label={`Rotate ${title}`} aria-describedby={`${id}-help`} data-interactive={tiltEnabled} data-detail={detail} data-shape={geometry} style={geometry === "box" ? {"--box-shadow-span":shadow.span,"--box-shadow-bottom":shadow.bottom} : undefined} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerLeave={pointerLeave} onPointerUp={stopDrag} onPointerCancel={stopDrag} onLostPointerCapture={stopDrag} onKeyDown={keyDown}>
       {geometry === "box" ? <span className="product-inspect__box-shadow" aria-hidden="true"/> : null}
       <div ref={object} className="product-inspect__object" data-shape={geometry} style={{"--inspect-yaw":`${initialYaw}deg`,"--inspect-pitch":`${initialPitch}deg`,"--photo-aspect":galleryAspect || photoAspect,...lightingStyle(initialYaw, initialPitch, { x: 42, y: 38 }, geometry),"--foil-mask":cardFoilMask(profile.surface, cardFinish),"--ink-mask":profile.inkMask ? `url('${profile.inkMask}')` : "none",...(profile.dimensions ? {"--box-height":profile.dimensions.height/profile.dimensions.width,"--box-depth":profile.dimensions.depth/profile.dimensions.width,"--surface-color":profile.surfaceColor} : {})}} data-has-back={Boolean(profile.faces.back)} data-finish={cardFinish} data-foil-motion={foilMotion}data-foil-area={fullArt ? "full" : "artwork"} data-foil-layout={profile.surface.layout} data-foil-pattern={profile.surface.pattern} data-art-ready={artReady} data-back-ready={backReady} data-moving="false">
+        {geometry === "card" ? <span className="product-inspect__card-shadow" aria-hidden="true"/> : null}
         {geometry === "pack" ? <WrapperArtwork faces={profile.faces} dimensions={profile.dimensions} title={title} onReady={(face,ready)=>{if(face === "front")setArtReady(ready);else setBackReady(ready);faceReady(face,ready);}} /> : <>
         <div className="product-inspect__face product-inspect__front"><FaceArtwork key={`${geometry}:${currentPhoto}`} texture={failedFaces.includes(currentPhoto) ? undefined : frontTexture} src={src} product={imageProduct} title={title} face={currentPhoto} onReady={(ready, size) => { setArtReady(ready); faceReady(currentPhoto, ready); if (geometry === "photo" && size?.width > 0 && size?.height > 0) setPhotoAspect(Math.max(.5, Math.min(2, size.height / size.width))); }} fit={isCard ? "card" : undefined} /><span className="product-inspect__foil-shade" aria-hidden="true"><span className="product-inspect__material"/></span><span className="product-inspect__foil" aria-hidden="true"><span className="product-inspect__material"><span className="product-inspect__diffraction"/><span className="product-inspect__metal"/><span className="product-inspect__grain"/></span></span><span className="product-inspect__glint" aria-hidden="true"/><span className="product-inspect__glare" aria-hidden="true" /><BoxMaterial face="front" enabled={geometry === "box"}/></div>
         {geometry !== "photo" ? <>

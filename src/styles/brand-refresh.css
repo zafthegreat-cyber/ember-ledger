@@ -3,7 +3,6 @@ html body .app[data-theme] { font-family:var(--c3-font-body); }
 html body .app[data-theme] :is(h1,h2,h3) { font-family:var(--c3-font-heading) !important; font-weight:600; letter-spacing:-.025em; }
 html body .app[data-theme] :is(button,input,select,textarea) { font-family:var(--c3-font-body); }
 html body .app.app-command-shell[data-theme] .home-layout .home-restock-hero { border-top-color:var(--c3-gold); border-radius:var(--c3-radius-lg); grid-template-columns:minmax(0,1fr); }
-html body .app.app-command-shell[data-theme] .home-restock-art { display:none; }
 html body .app.app-command-shell[data-theme] .everyday-record-card { grid-template-columns:84px minmax(0,1fr) auto; }
 html body .app.app-command-shell[data-theme] .everyday-record-card > img { width:84px; height:102px; object-fit:contain; background:var(--c3-cream); border:1px solid var(--border-subtle); border-radius:6px; }
 html body .app.app-command-shell[data-theme] .topbar-brand-mark.ops-brand-mark { padding:0; border:0; border-radius:8px; background:transparent !important; box-shadow:none; }
@@ -14,8 +13,6 @@ html body .app[data-theme] :is(.ops-record-card,.ops-home-section,.ops-data-tabl
 html body .app[data-theme] :is(.ops-button,.ops-mobile-nav button,.ops-desktop-sidebar nav button,input,select) { min-height:44px; }
 html body .app[data-theme] :is(button,a,input,select,textarea,summary):focus-visible { outline:3px solid var(--c3-focus) !important; outline-offset:3px; }
 html body .app[data-theme] :is(.landing-brand-mark,.auth-brand-mark,.auth-card-brand-mark) { visibility:visible; object-fit:contain; border-radius:8px; background:transparent; box-shadow:none; }
-html body .app[data-theme] .hearth-logo-mark { background:transparent; border-radius:8px; box-shadow:none; }
-html body .app[data-theme] .home-collectible-motif { display:none; }
 
 /* App-only brand roles: shared palette and data/status semantics remain intact. */
 :root:has(.app[data-theme="dark"]),
@@ -175,7 +172,6 @@ html body .app.app-command-shell[data-theme] .everyday-record-card { border-radi
 html body .app.app-command-shell[data-theme] .everyday-record-card h3 { font-size:17px; line-height:1.4; }
 html body .app.app-command-shell[data-theme] .everyday-record-card__heading span { font-size:13px; }
 html body .app.app-command-shell[data-theme] .everyday-record-card :is(dt,dd) { font-size:14px; line-height:1.45; }
-html body .app.app-command-shell[data-theme] .ops-data-table :is(th,td) { font-size:14px; line-height:1.5; padding:12px 16px; }
 
 /* Reference refinement: charcoal data surfaces, larger saved artwork and gold decisions.
    These app-only roles leave shared tokens, record state and semantic status colors intact. */

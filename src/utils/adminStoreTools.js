@@ -56,10 +56,6 @@ function normalizeKey(value = "") {
     .trim();
 }
 
-function slug(value = "") {
-  return normalizeKey(value).replace(/\s+/g, "-") || "store";
-}
-
 function firstValue(...values) {
   return values.find((value) => value !== undefined && value !== null && String(value).trim() !== "") || "";
 }
@@ -321,32 +317,3 @@ export function getAdminStoreManagementSummary(stores = [], suggestions = []) {
   };
 }
 
-export function storeSchemaNeededForCloudPersistence() {
-  return [
-    "id",
-    "display_name/name",
-    "chain/retailer",
-    "store_type",
-    "nickname",
-    "city",
-    "state",
-    "region/area",
-    "active",
-    "reportable",
-    "family_friendly_approved",
-    "supports_kids_access",
-    "supports_msrp_or_reasonable_pricing",
-    "featured_partner",
-    "advertising_partner",
-    "public_notes",
-    "kids_fair_access_notes",
-    "partner_notes",
-    "review_status",
-    "updated_at",
-  ];
-}
-
-export function makeAdminStoreId(input = {}) {
-  const draft = normalizeAdminStoreDraft(input);
-  return `${slug(draft.chain)}-${slug(draft.displayName)}-${slug(draft.city || draft.region || draft.state)}`;
-}

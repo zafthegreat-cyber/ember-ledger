@@ -10,19 +10,20 @@ import OverflowMenu from "../../components/OverflowMenu";
 import ExternalWebLink from "../../components/ExternalWebLink.jsx";
 import { gradingDetails } from "../../utils/gradedCopies.mjs";
 import GradingFields from "../../components/GradingFields.jsx";
-import { cardLanguageBadge, cardLanguageChoices, cardLanguagePriceRule, languageForCatalogCard, normalizeCardLanguage } from "../../utils/cardLanguage.mjs";
+import "./vault-edit-form.css";
+import { cardLanguageBadge, cardLanguageChoices, cardLanguagePriceLine, cardLanguagePriceRule, languageForCatalogCard, normalizeCardLanguage } from "../../utils/cardLanguage.mjs";
 import { MASTER_CARD_VARIANT_LABELS, MASTER_CARD_CONDITION_LABELS, INFO_TOOLTIP_COPY, PURCHASER_NAME_MAX_LENGTH, PERSON_TYPE_OPTIONS, normalizeCollectorShowcaseKind, COLLECTOR_SHOWCASE_KIND_LABELS, sealedProductFrameMeta, collectorShowcaseRarityLabel, collectorShowcaseRarityTone, collectorShowcaseInitials, COLLECTOR_SHOWCASE_RARITY_HELPER, inventoryGroupEntries, summarizeBreakdownRows, itemPurchaserName, hasValue, money, inventoryEntryLabel, shortDate, vaultItemDisplayImage, forgePhysicalLocationLabel, getCatalogImage, statusClass, gradeAssistRecordKey, loadGradeAssistDraft, isWishlistLikeVaultItem, vaultItemSetLabel, vaultItemTypeLabel, vaultItemLocationLabel, friendlyInventoryLabel, vaultCardNumberLabel, vaultVariantLabel, collectorVisualTypeLabel, detectCollectorItemVisualType, vaultStatusLabel, normalizeVaultStatus, vaultItemLastUpdatedLabel, gradeAssistValueComparison, saveGradeAssistDraft, isInventorySealedProduct, inferMasterCardVariantType, renderGenericProductImageFallback, getImageSourceLabel, VAULT_STATUS_OPTIONS, CATEGORIES, VAULT_CONDITIONS, VAULT_STORAGE_LOCATIONS, STATUSES, FORGE_PHYSICAL_LOCATION_OPTIONS, isCatalogCardProduct } from "./vaultItemHelpers.jsx";
 
 // Nov 27 2026 (non-English cards): the copy's language, picked the way its condition is.
 function CardLanguageField({ value, onChange }) {
   const language = normalizeCardLanguage(value);
-  const note = cardLanguagePriceRule(language).note;
+  const note = cardLanguagePriceLine(language);
   return (
     <Field label="Language">
       <select value={language} onChange={(event) => onChange(event.target.value)}>
         {cardLanguageChoices(language).map((choice) => <option key={choice} value={choice}>{choice}</option>)}
       </select>
-      {note ? <small>{note === "English card's price" ? "Shows the English card's price." : `${note}.`}</small> : null}
+      {note ? <small>{note}</small> : null}
     </Field>
   );
 }
@@ -151,7 +152,7 @@ function PurchaserSelect({
   onCreatePurchaser,
   onManagePurchasers,
   help = "",
-  emptyCopy = "No purchasers yet. Add one to track who paid. People you add here are reusable across Vault, Business, receipts, mileage, sales, and Payout Assist.",
+  emptyCopy = "No purchasers yet. Add one to track who paid. Anyone you add can be picked again on sales, receipts and mileage.",
   addLabel = "Add person",
   manageLabel = "Manage People",
 }) {
@@ -881,7 +882,7 @@ function VaultSetCardRow({ row, onOpen, onAddOwned, onAddWishlist, onOpenMarket 
         <p>{[`#${row.cardNumber || "?"}`, row.rarity || "", row.setName || ""].filter(Boolean).join(" - ")}</p>
         <div className="vault-card-facts vault-set-card-row-facts">
           <p><span>Owned</span><strong>{row.ownedQuantity || 0}</strong></p>
-          <p><span>Wishlist</span><strong>{row.wishlistQuantity || 0}</strong></p>
+          <p><span>Wants</span><strong>{row.wishlistQuantity || 0}</strong></p>
           <p><span>Variants</span><strong>{variantCopy}</strong></p>
         </div>
       </div>
@@ -920,18 +921,18 @@ function VaultGroupedCardDetail({ cardGroup, setSummary, onClose, onViewSet, onA
           <div className="inventory-detail-metrics">
             <div><span>Variants</span><strong>{cardGroup.variantCount || 0}</strong></div>
             <div><span>Owned variants</span><strong>{cardGroup.variantOwnedCount || 0}</strong></div>
-            <div><span>Wishlist</span><strong>{cardGroup.variantWishlistCount || 0}</strong></div>
+            <div><span>Wants</span><strong>{cardGroup.variantWishlistCount || 0}</strong></div>
           </div>
         </div>
       </div>
       <div className="vault-master-detail-note">
         <strong>Master card model</strong>
-        <span>This is the card identity. Exact variants, duplicates, graded copies, and wishlist wants are listed below so families do not have to hunt through scattered records.</span>
+        <span>This is the card identity. Exact variants, duplicates, graded copies, and wants list wants are listed below so families do not have to hunt through scattered records.</span>
       </div>
       <div className="vault-detail-primary-actions">
         {setSummary ? <button type="button" className="secondary-button" onClick={() => onViewSet?.(setSummary)}>View Set</button> : null}
         <button type="button" onClick={() => onAddVariant?.(cardGroup)}>Add another variant</button>
-        <button type="button" className="secondary-button" onClick={() => onAddWishlist?.(cardGroup)}>Add to wishlist</button>
+        <button type="button" className="secondary-button" onClick={() => onAddWishlist?.(cardGroup)}>Add to Wants</button>
         <button type="button" className="secondary-button" onClick={() => onOpenMarket?.(primaryRecord)}>Open Market Watch</button>
       </div>
       <div className="vault-variant-list">
@@ -1339,7 +1340,7 @@ function VaultItemDetailContent({ item, marketItem, masterCard, setSummary, link
           className="inventory-detail-image-frame"
         />
         <div className="inventory-detail-summary">
-          <span className="trust-badge trust-badge--verified">Vault collection</span>
+          <span className="trust-badge trust-badge--verified">Collection</span>
           <h4>{item.name}</h4>
           <p>{[setLabel, itemType, itemIsWishlist ? "Tracked wishlist item" : ""].filter(Boolean).join(" - ") || "Collection item"}</p>
           <div className="inventory-detail-metrics">
@@ -1381,7 +1382,7 @@ function VaultItemDetailContent({ item, marketItem, masterCard, setSummary, link
           </div>
         </div>
       </div>
-      <section className="vault-item-intelligence-board" aria-label="Vault item intelligence">
+      <section className="vault-item-intelligence-board" aria-label="collection item intelligence">
         <div className="vault-item-intelligence-heading">
           <div>
             <span className="trust-badge trust-badge--verified">Vault Intelligence</span>
@@ -1400,7 +1401,7 @@ function VaultItemDetailContent({ item, marketItem, masterCard, setSummary, link
             <span className="section-kicker">Hold / Sell / Trade</span>
             <h4>{profileDecisionShortLabel}</h4>
             <p>{profileDecision.detail}</p>
-            <div className="vault-profile-value-ribbon" aria-label="Vault item value range">
+            <div className="vault-profile-value-ribbon" aria-label="collection item value range">
               <span>Low {profileValueRange.low}</span>
               <span>Fair {profileValueRange.fair}</span>
               <span>High {profileValueRange.high}</span>
@@ -2121,6 +2122,15 @@ function CompactInventoryCard({
   );
 }
 
+// Dec 6 2026 (simpler app): plain names in the edit form's Status list. Only the shown text changes:
+// saved records keep the stored names (vaultStatusLabel), which the app matches by name when it
+// reads a record back.
+const VAULT_STATUS_SHOWN = { wishlist: "Wanted", ready_for_forge: "Ready to sell", moved_to_forge: "Moved to selling" };
+function vaultStatusShown(status = {}) {
+  const label = String(VAULT_STATUS_SHOWN[status.value] || status.label || status.value || "");
+  return label.charAt(0).toUpperCase() + label.slice(1).toLowerCase();
+}
+
 function VaultEditForm({
   form,
   setForm,
@@ -2180,7 +2190,7 @@ function VaultEditForm({
   function renderSection(key, title, children) {
     return (
       <div className="vault-form-section" key={key}>
-        <button type="button" className="vault-section-toggle" onClick={() => toggle(key)}>
+        <button type="button" className="vault-section-toggle" aria-expanded={Boolean(sections[key])} onClick={() => toggle(key)}>
           <span>{title}</span>
           <b>{sections[key] ? "Hide" : "Show"}</b>
         </button>
@@ -2193,8 +2203,10 @@ function VaultEditForm({
     <section className="panel vault-edit-panel">
       <div className="compact-card-header">
         <div>
-          <h2>Edit Vault Item</h2>
-          <p>Vault is for personal collection and held items. Move to Business when it becomes selling inventory.</p>
+          {/* Nov 29 2026 (simpler app): plain words; the app's areas are Collect, Find and Sell. The status
+              names below stay as they are because saved records store them. */}
+          <h2>Edit item</h2>
+          <p>Cards and products you're keeping. Move one to selling when you plan to sell it.</p>
         </div>
       </div>
 
@@ -2205,16 +2217,16 @@ function VaultEditForm({
           if (event.key === "Enter" && event.target.tagName !== "TEXTAREA") event.preventDefault();
         }}
       >
-        {renderSection("basic", "Basic Info", (
+        {renderSection("basic", "Basic info", (
           <div className="form vault-form-grid">
-            <Field label="Vault Status">
+            <Field label="Status">
               <select value={form.vaultStatus || normalizeVaultStatus(form)} onChange={(event) => setVaultStatus(event.target.value)}>
                 {VAULT_STATUS_OPTIONS.map((status) => (
-                  <option key={status.value} value={status.value}>{status.label}</option>
+                  <option key={status.value} value={status.value}>{vaultStatusShown(status)}</option>
                 ))}
               </select>
             </Field>
-            <Field label="Item Name">
+            <Field label="Item name">
               <input value={form.name || ""} onChange={(event) => setForm("name", event.target.value)} />
             </Field>
             <Field label="Category">
@@ -2222,10 +2234,10 @@ function VaultEditForm({
                 {CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
               </select>
             </Field>
-            <Field label="Product Type">
+            <Field label="Product type">
               <input value={form.productType || ""} onChange={(event) => setForm("productType", event.target.value)} />
             </Field>
-            <Field label="Set / Collection">
+            <Field label="Set / collection">
               <input value={form.expansion || form.setName || ""} onChange={(event) => setCollection(event.target.value)} />
             </Field>
             <Field label="Quantity">
@@ -2234,7 +2246,7 @@ function VaultEditForm({
             <Field label="Barcode / UPC">
               <input value={form.barcode || form.upc || ""} onChange={(event) => { setForm("barcode", event.target.value); setForm("upc", event.target.value); }} />
             </Field>
-            <Field label="Store / Source">
+            <Field label="Store / source">
               <input value={form.store || ""} onChange={(event) => setForm("store", event.target.value)} />
             </Field>
             <PurchaserSelect
@@ -2251,38 +2263,38 @@ function VaultEditForm({
 
         {renderSection("pricing", "Pricing", (
           <div className="form vault-form-grid">
-            <Field label="Unit Cost">
+            <Field label="Cost each">
               <input type="number" step="0.01" value={form.unitCost || ""} onChange={(event) => setForm("unitCost", event.target.value)} />
             </Field>
             <Field label="MSRP">
               <input type="number" step="0.01" value={form.msrpPrice || ""} onChange={(event) => setForm("msrpPrice", event.target.value)} />
             </Field>
-            <Field label="Market Price">
+            <Field label="Market price">
               <input type="number" step="0.01" value={form.marketPrice || ""} onChange={(event) => setForm("marketPrice", event.target.value)} />
             </Field>
-            <Field label="Planned Sale Price">
+            <Field label="Planned sale price">
               <input type="number" step="0.01" value={form.salePrice || ""} onChange={(event) => setForm("salePrice", event.target.value)} />
             </Field>
             <div className="profit-preview vault-profit-preview">
-              <h3>Profit Preview</h3>
+              <h3>Profit preview</h3>
               <div className="preview-grid">
-                <div><span>Total Paid</span><strong>{money(totalPaid)}</strong></div>
-                <div><span>Total Market</span><strong>{money(totalMarket)}</strong></div>
-                <div><span>Market Profit</span><strong>{money(estimatedMarketProfit)}</strong></div>
-                <div><span>Planned Profit</span><strong>{money(estimatedPlannedProfit)}</strong></div>
-                <div><span>Planned Sale Total</span><strong>{money(totalPlannedSale)}</strong></div>
-                <div><span>MSRP Each</span><strong>{money(msrpPrice)}</strong></div>
+                <div><span>Total paid</span><strong>{money(totalPaid)}</strong></div>
+                <div><span>Total market</span><strong>{money(totalMarket)}</strong></div>
+                <div><span>Market profit</span><strong>{money(estimatedMarketProfit)}</strong></div>
+                <div><span>Planned profit</span><strong>{money(estimatedPlannedProfit)}</strong></div>
+                <div><span>Planned sale total</span><strong>{money(totalPlannedSale)}</strong></div>
+                <div><span>MSRP each</span><strong>{money(msrpPrice)}</strong></div>
               </div>
             </div>
           </div>
         ))}
 
-        {renderSection("market", "Market Data", (
+        {renderSection("market", "Market data", (
           <div className="form vault-form-grid">
-            <Field label="Market Source">
+            <Field label="Market source">
               <input value={form.marketSource || form.sourceType || "Manual"} onChange={(event) => setForm("marketSource", event.target.value)} />
             </Field>
-            <Field label="Market Last Updated">
+            <Field label="Market last updated">
               <input value={form.marketLastUpdated || form.lastPriceChecked || "Unknown"} readOnly />
             </Field>
             <div className="small-empty-state">
@@ -2293,7 +2305,7 @@ function VaultEditForm({
 
         {renderSection("photos", "Photos", (
           <div className="form vault-form-grid">
-            <Field label="Product Photo">
+            <Field label="Product photo">
               <input type="file" accept="image/*" onChange={(event) => handleImageUpload(event, (url) => {
                 setForm("itemImage", url);
                 setForm("itemImageSource", "user");
@@ -2301,7 +2313,7 @@ function VaultEditForm({
                 setForm("itemImageLastUpdated", new Date().toISOString());
               }, "vault-items")} />
             </Field>
-            <Field label="Manual Image URL">
+            <Field label="Image link">
               <input value={form.itemImage || ""} onChange={(event) => {
                 setForm("itemImage", event.target.value);
                 setForm("itemImageSource", event.target.value ? "manual" : "placeholder");
@@ -2310,42 +2322,42 @@ function VaultEditForm({
             </Field>
             {form.itemImage ? (
               <div className="receipt-preview">
-                <p>Product Photo</p>
+                <p>Product photo</p>
                 <PrivateStorageImage src={form.itemImage} alt="Product" />
-                <button type="button" className="secondary-button" onClick={() => setForm("itemImage", "")}>Remove Product Photo</button>
+                <button type="button" className="secondary-button" onClick={() => setForm("itemImage", "")}>Remove product photo</button>
               </div>
             ) : null}
-            <Field label="Receipt / Screenshot">
+            <Field label="Receipt or screenshot">
               <input type="file" accept="image/*" onChange={(event) => handleImageUpload(event, (url) => setForm("receiptImage", url), "vault-receipts")} />
             </Field>
             {form.receiptImage ? (
               <div className="receipt-preview">
-                <p>Receipt / Screenshot</p>
+                <p>Receipt or screenshot</p>
                 <PrivateReceiptImage src={form.receiptImage} alt="Receipt" />
-                <button type="button" className="secondary-button" onClick={() => setForm("receiptImage", "")}>Remove Receipt</button>
+                <button type="button" className="secondary-button" onClick={() => setForm("receiptImage", "")}>Remove receipt</button>
               </div>
             ) : null}
           </div>
         ))}
 
-        {renderSection("forge", "Selling / Business", (
+        {renderSection("forge", "Selling", (
           <div className="form vault-form-grid">
-            <Field label="Planned Sale Price">
+            <Field label="Planned sale price">
               <input type="number" step="0.01" value={form.salePrice || ""} onChange={(event) => setForm("salePrice", event.target.value)} />
             </Field>
-            <Field label="Listing Platform">
+            <Field label="Listing site">
               <input value={form.listingPlatform || ""} onChange={(event) => setForm("listingPlatform", event.target.value)} />
             </Field>
-            <Field label="Listing URL">
+            <Field label="Listing link">
               <input value={form.listingUrl || ""} onChange={(event) => setForm("listingUrl", event.target.value)} />
             </Field>
-            <Field label="Listed Price">
+            <Field label="Listed price">
               <input type="number" step="0.01" value={form.listedPrice || ""} onChange={(event) => setForm("listedPrice", event.target.value)} />
             </Field>
-            <Field label="Action Notes">
+            <Field label="Action notes">
               <input value={form.actionNotes || ""} onChange={(event) => setForm("actionNotes", event.target.value)} />
             </Field>
-            <button type="button" className="secondary-button" disabled={!item} onClick={() => item && onMoveToForge(item)}>Move to Business</button>
+            <button type="button" className="secondary-button" disabled={!item} onClick={() => item && onMoveToForge(item)}>Move to selling</button>
           </div>
         ))}
 
@@ -2355,7 +2367,7 @@ function VaultEditForm({
               <strong>Manual collector note</strong>
               <span>Not a professional grade. Condition can affect price; verify before trading or buying.</span>
             </div>
-            <Field label="Personal Notes">
+            <Field label="Personal notes">
               <textarea value={form.notes || ""} onChange={(event) => setForm("notes", event.target.value)} />
             </Field>
             <Field label="Manual condition">
@@ -2367,7 +2379,7 @@ function VaultEditForm({
               </select>
             </Field>
             <CardLanguageField value={form.language} onChange={(language) => setForm("language", language)} />
-            <Field label="Condition Notes">
+            <Field label="Condition notes">
               <textarea value={form.conditionNotes || ""} onChange={(event) => setForm("conditionNotes", event.target.value)} placeholder="Corner wear, box dents, whitening, wrap condition, or anything to review manually." />
             </Field>
             <Field label="Sleeve / toploader / storage notes">
@@ -2376,12 +2388,12 @@ function VaultEditForm({
             <Field label="Date checked">
               <input type="date" value={form.conditionCheckedAt || ""} onChange={(event) => setForm("conditionCheckedAt", event.target.value)} />
             </Field>
-            <Field label="Storage Location">
+            <Field label="Storage location">
               <select value={form.storageLocation || ""} onChange={(event) => setForm("storageLocation", event.target.value)}>
                 {VAULT_STORAGE_LOCATIONS.map((location) => <option key={location || "blank"} value={location}>{location || "Not set"}</option>)}
               </select>
             </Field>
-            <Field label="Sealed Condition">
+            <Field label="Sealed condition">
               <select value={form.sealedCondition || ""} onChange={(event) => setForm("sealedCondition", event.target.value)}>
                 {VAULT_CONDITIONS.map((condition) => <option key={condition || "blank"} value={condition}>{condition || "Not set"}</option>)}
               </select>
@@ -2391,28 +2403,28 @@ function VaultEditForm({
 
         {renderSection("advanced", "Advanced", (
           <div className="form vault-form-grid">
-            <Field label="Market Watch Product ID">
+            <Field label="Market watch product ID">
               <input value={form.externalProductId || form.tideTradrProductId || ""} onChange={(event) => { setForm("externalProductId", event.target.value); setForm("tideTradrProductId", event.target.value); }} />
             </Field>
-            <Field label="Market Source URL">
+            <Field label="Market source link">
               <input value={form.tideTradrUrl || ""} onChange={(event) => setForm("tideTradrUrl", event.target.value)} />
             </Field>
-            <Field label="Product Line">
+            <Field label="Product line">
               <input value={form.productLine || ""} onChange={(event) => setForm("productLine", event.target.value)} />
             </Field>
             <Field label="Expansion">
               <input value={form.expansion || ""} onChange={(event) => setForm("expansion", event.target.value)} />
             </Field>
-            <Field label="Pack Count">
+            <Field label="Pack count">
               <input type="number" min="0" value={form.packCount || ""} onChange={(event) => setForm("packCount", event.target.value)} />
             </Field>
-            <Field label="Low Price">
+            <Field label="Low price">
               <input type="number" step="0.01" value={form.lowPrice || ""} onChange={(event) => setForm("lowPrice", event.target.value)} />
             </Field>
-            <Field label="Mid Price">
+            <Field label="Mid price">
               <input type="number" step="0.01" value={form.midPrice || ""} onChange={(event) => setForm("midPrice", event.target.value)} />
             </Field>
-            <Field label="High Price">
+            <Field label="High price">
               <input type="number" step="0.01" value={form.highPrice || ""} onChange={(event) => setForm("highPrice", event.target.value)} />
             </Field>
           </div>

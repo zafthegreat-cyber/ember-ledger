@@ -297,7 +297,7 @@ button.account-ops-row { width: 100%; cursor: pointer; }
 .account-ops-select > span { min-width: 0; }
 .account-ops-table-select { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; cursor: pointer; }
 html[data-theme="dark"] .app.app-command-shell .account-ops .ops-button--primary {
-  color: #102e28 !important;
+  color: #1a0f12 !important;
 }
 .account-ops-select input,
 .account-ops-desktop-table input[type="checkbox"] {

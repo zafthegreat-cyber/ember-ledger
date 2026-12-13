@@ -144,7 +144,6 @@ test("A82/A83/A85/A88/A90–A95/A99/A102–A109/A113 copy and UI guards are in p
   assert.match(src("src/pages/Scout.jsx"), /function storeFact\(label, value\)/);
   assert.match(src("src/services/featureGates.js"), /Patterns are not shown to anyone/);
   assert.match(src("src/App.jsx"), /confidence · \$\{row\.trainingCount \|\| 0\} confirmed restock/);
-  assert.match(src("src/mobileScreenSetApp.jsx"), /<small>Recent reports<\/small>/);
   assert.match(src("src/App.jsx"), /Proof type not recorded/);
   assert.match(src("src/components/EbaySoldPriceComparison.jsx"), /owner-only beta/);
   assert.match(src("src/services/pokemonCatalogSearch.js"), /image_small\.not\.is\.null/);

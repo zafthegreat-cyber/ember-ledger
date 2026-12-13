@@ -20,7 +20,7 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: node scripts/prepare-scout-ocr.mjs
-      - run: node scripts/prepare-store-directory.mjs --check
+      - run: node scripts/prepare-store-directory.mjs --check --every-state
       - run: npm run test:nationwide-restocks
       - run: node --no-warnings --test scripts/test-national-launch.mjs
       - run: node --no-warnings --test scripts/test-native-ocr-assets.mjs scripts/test-scout-screenshot-ocr.mjs

@@ -3,7 +3,7 @@
 // local reader returns for real cards, including common misreads.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findCardNumbers, findCardName, parseCardPhotoText } from "../src/utils/cardPhotoText.mjs";
+import { findCardNumbers, findCardName, parseCardPhotoText, voteCardNumbers } from "../src/utils/cardPhotoText.mjs";
 import { enhanceForText, findCardBounds, stageOneIsEnough } from "../src/utils/cardPhotoReader.mjs";
 
 const numbers = (text) => findCardNumbers(text).map((n) => n.value);
@@ -126,8 +126,64 @@ test("a chosen photo whose card the straight-on finder misses is looked at with 
   const has = (piece, why) => assert.ok(reader.includes(piece), `${why}: missing "${piece}"`);
   // Owner's photos of one card lying on a mat, turned 2 to 21 degrees, often sideways.
   assert.equal(CARD_PHOTO_READER.photoMaxTilt, 20);
-  has("const lying = framed || jam || found ? null : findLyingCard(grey, thumb.width, thumbHeight);", "only when the straight-on finder found nothing");
+  has("const lying = framed || jam || found ? null : findLyingCard(grey, thumbWidth, thumbHeight);", "only when the straight-on finder found nothing");
   has("const cut = captureRect({ padded: whole, frame: whole, card: view });", "cut with the camera's own margin and slant");
   has("const sideways = Boolean(found?.sideways || lying?.sideways);", "a card found lying sideways is read both ways up");
   has("const upright = uprightCard(source, card, turn, S.uprightMaxSide);", "the strips are cut from the straightened card");
+});
+
+test("the bottom of the card is read three ways and the reads vote on the number (Dec 6 2026)", async () => {
+  // Real reads of the owner's scans drawn as phone photos: the corners as scattered words, the
+  // strip as a block of lines, the strip as scattered words (C-0206, Greedent 132/159).
+  const corners = "-\n\nWJ\n\nT\n\n0/160 152/89 J\n\n-\n\nP";
+  const block = "TP\nSJ                                                 S\n0/160 132/159                   IS";
+  const strip = "This Pokémon makes off with heaps of fallen\n\nWus. Jerky\n\nberries by wrapping them in its tail, which\n\nOf 160} 132/159";
+  assert.equal(voteCardNumbers([corners, block, strip])[0].value, "132/159", "two reads agree on 132/159");
+  assert.deepEqual(numbers("0/160 132/159"), ["132/159"], "no card is number 0");
+  assert.deepEqual(numbers("0/088"), [], "a stray 0 beside the total is not a number");
+  // W-0012 (Rowlet 010/088): only the block read the whole number.
+  assert.equal(voteCardNumbers(["ED\n\n0/088\n\n3", "MA - OW\n010/088         SRGOF", ""])[0].value, "010/088");
+  // K-0248 (Koffing 091/159): the block's own misread loses to the corners.
+  assert.equal(voteCardNumbers(["MR\n\nTOX 8\n\n0 091/159\n\nA", "EEA\nHR    T-\n0768991/150", ""])[0].value, "091/159");
+  // A tie goes to the read listed first; one read counts a number once.
+  assert.equal(voteCardNumbers(["125/197", "126/197"])[0].value, "125/197");
+  assert.equal(voteCardNumbers(["120/198 120/198", "128/198", "128/198"])[0].value, "128/198");
+  assert.deepEqual(voteCardNumbers(["", "  "]), []);
+  // parseCardPhotoText takes the reads as a list.
+  const parsed = parseCardPhotoText({ nameText: "STAGE 1\nGreedent 120 HP", numberReads: [corners, block, strip] });
+  assert.equal(parsed.number, "132/159");
+  assert.equal(parsed.certainty, "name-and-number");
+  assert.equal(parseCardPhotoText({ nameText: "Greedent", numberReads: ["Illus. Jerky", "weakness"] }).certainty, "name-only", "reads with no number leave the number empty");
+  // The reader asks for the three reads in its first look.
+  const { readFileSync } = await import("node:fs");
+  const reader = readFileSync(new URL("../src/utils/cardPhotoReader.mjs", import.meta.url), "utf8").replace(/\s+/g, " ");
+  const has = (piece, why) => assert.ok(reader.includes(piece), `${why}: missing "${piece}"`);
+  has('{ key: "numberLeft0", psm: "11", whitelist: NUMBER_CHARACTERS, stage: 1,', "a corner is read as scattered words, not one line");
+  has('{ key: "numberRight0", psm: "11", whitelist: NUMBER_CHARACTERS, stage: 1,', "both corners");
+  has('{ key: "numberBlock0", psm: "6", whitelist: NUMBER_CHARACTERS, stage: 1,', "the strip as a block of lines, in the first look");
+  has('psm: "11", stage: index === 0 ? 1 : later,', "the strip as words, in the first look");
+  has("const firstNumberReads = () => [corners(), byKey.numberBlock0, byKey.number0, byKey.number1];", "the reads vote in this order");
+  has("numberReads: firstNumberReads()", "the first look votes");
+  has("numberReads: everyNumber", "the last look votes too");
+});
+
+test("capital letters stuck to the front of a number are dropped, and a clean read still wins (Dec 12 2026)", () => {
+  // Real reads of the owner's scans drawn as phone photos.
+  assert.deepEqual(numbers("Y MTB U A106/131 SS AF"), ["106/131"], "Q-0318 Eneporter: a stray A");
+  assert.deepEqual(numbers("LV23WI4 CGAMEREACDINWE33/102"), ["33/102"], "D-0086 Kakuna: the copyright line runs into the number");
+  assert.deepEqual(numbers("WTN E V/EEX020/088"), ["020/088"], "W-0008 Staryu, read upside down");
+  assert.deepEqual(numbers("BY0 E26/198"), ["26/198"], "G-0792 Scorbunny, read upside down");
+  // A letter that looks like a digit may be part of the number, so the read is not trusted.
+  assert.deepEqual(numbers("MD150/189"), [], "D is often a 0 (K-0566 is 159/189)");
+  assert.deepEqual(numbers("T68/189"), [], "T is often a 7 or a 1 (K-1062 is 168/189)");
+  assert.deepEqual(numbers("KS49/236"), [], "S is often a 5");
+  assert.deepEqual(numbers("pa3/189"), [], "lower-case smudges are not trusted (M-0226 is 043/189)");
+  assert.deepEqual(numbers("ED122/1510"), [], "the total must end the word");
+  assert.deepEqual(numbers("TG04/TG30 GG35/GG70"), ["TG04/TG30", "GG35/GG70"], "known prefixes read as before");
+  // Clean reads come first and win the vote, even with fewer votes (J-0884 is 151/159).
+  assert.deepEqual(numbers("ITY157/150 151/159"), ["151/159", "157/150"]);
+  assert.equal(voteCardNumbers(["ITY157/150", "ITY157/150", "151/159"])[0].value, "151/159");
+  assert.equal(voteCardNumbers(["A106/131", "", "Illus. Toyste Beach"])[0].value, "106/131", "with no clean read, the stuck one is used");
+  assert.equal(voteCardNumbers(["A106/131", "106/131", "107/131", "107/131"])[0].value, "106/131", "read cleanly once, it counts as clean");
+  assert.equal(parseCardPhotoText({ nameText: "Staryu", numberText: "WTN E V/EEX020/088" }).number, "020/088", "the upside-down corners give the number");
 });

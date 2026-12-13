@@ -1,5 +1,6 @@
 import { PrivateStorageImage } from "../../components/PrivateReceipt.jsx";
 import { tidepoolPendingReviewCopy } from "../../utils/tidepoolCommunity.js";
+import { publicSafeText } from "../../utils/privateDetailRedaction.mjs";
 import { blockUser, canBlockAuthor, useBlockedUsers, withoutBlockedAuthors } from "../../utils/blockedUsers.js";
 // Rendering is deferred; the owning App retains record state and action handlers.
 export default function CommunityContent({ scope }) {
@@ -84,7 +85,7 @@ export default function CommunityContent({ scope }) {
       const postCategory = normalizeTidepoolPostCategory(post.postType || post.category);
       if (isOfficialCommunityUsername(postUsername)) badges.push("Official Code 3 TCG Admin");
       if (normalizeTidepoolPostStatus(post) === "Published") badges.push("Published");
-      if (/giveaway|donation|kid|family/i.test(`${post.postType || ""} ${post.title || ""}`)) badges.push("Parent-Approved");
+      if (/giveaway|donation|kid|family/i.test(`${post.postType || ""} ${post.title || ""}`)) badges.push("Family topic");
       if (post.sourceType === "admin" || post.sourceType === "official") badges.push("Community Helper");
       if (postCategory === "Marketplace Tip") badges.push("Marketplace Tip");
       return badges;
@@ -443,7 +444,7 @@ export default function CommunityContent({ scope }) {
               const avatarInitial = usernameLabel.replace(/^@/, "").slice(0, 1).toUpperCase() || "C";
               const trustBadges = trustBadgesForPost(post);
               if (post.photoUrl) trustBadges.push("Proof attached");
-              if (post.commentCount > 0) trustBadges.push("Community confirmed");
+              if (post.commentCount > 0) trustBadges.push("Has replies");
               const currentUserId = currentUserProfile.userId || "local-beta";
               const canHidePost = post.userId === currentUserId || adminToolsVisible;
               const showStatusToViewer = adminToolsVisible || post.userId === currentUserId || postStatus !== "Published";
@@ -491,14 +492,14 @@ export default function CommunityContent({ scope }) {
                     {post.sourceType !== "user" ? <span className={statusClass(sourceBadge)}>{sourceBadge}</span> : null}
                   </div>
                   <div className="tidepool-post-copy">
-                    <h3>{post.title || postCategory}</h3>
+                    <h3>{publicSummary.title || postCategory}</h3>
                     <p className="tidepool-post-meta">
                       <span>{locationLabel}</span>
                       <span>No private address shown</span>
                     </p>
                     <p>{preview}</p>
                     {post.storeReference || post.productReference ? (
-                      <p className="compact-subtitle">{[post.storeReference, post.productReference].filter(Boolean).join(" | ")}</p>
+                      <p className="compact-subtitle">{publicSafeText([post.storeReference, post.productReference].filter(Boolean).join(" | "))}</p>
                     ) : null}
                     {showStatusToViewer && postStatus === "Pending Review" ? (
                       <p className="compact-subtitle">{tidepoolPendingReviewCopy(post)}</p>
@@ -544,9 +545,9 @@ export default function CommunityContent({ scope }) {
                             const replies = withoutBlockedAuthors(tidepoolComments, blockedUsers).filter((reply) => reply.parentCommentId === comment.commentId && reply.status !== "removed");
                             return (
                               <div className="tidepool-comment" key={comment.commentId}>
-                                <p><strong>{publicUsernameLabelFromRecord(comment, "community")}</strong>: {comment.body}</p>
+                                <p><strong>{publicUsernameLabelFromRecord(comment, "community")}</strong>: {publicSafeText(comment.body)}</p>
                                 {replies.slice(0, 2).map((reply) => (
-                                  <p className="compact-subtitle tidepool-reply" key={reply.commentId}><strong>{publicUsernameLabelFromRecord(reply, "community")}</strong>: {reply.body}</p>
+                                  <p className="compact-subtitle tidepool-reply" key={reply.commentId}><strong>{publicUsernameLabelFromRecord(reply, "community")}</strong>: {publicSafeText(reply.body)}</p>
                                 ))}
                               </div>
                             );

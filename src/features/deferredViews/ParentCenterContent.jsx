@@ -1,3 +1,5 @@
+import { PARENT_CONTROLS, PARENT_CONTROL_STATUS } from "../../utils/parentControls.mjs";
+
 // Rendering is deferred; the owning App retains record state and action handlers.
 export default function ParentCenterContent({ scope, args = [] }) {
   const {
@@ -15,17 +17,13 @@ export default function ParentCenterContent({ scope, args = [] }) {
       { name: "Young collector", age: "8-10", visibility: "Private to family workspace", status: "Parent managed", focus: "Binder goals and safe trades" },
       { name: "Teen collector", age: "11-13", visibility: "Wishlist hidden from public spaces", status: "Setup preview", focus: "Deck lists and missing cards" },
     ];
-    const safetyRows = [
-      { title: "Child privacy default", body: "Kid profiles begin private. Names, ages, notes, and wishlists are not shown in public surfaces.", status: "Private" },
-      { title: "Trade approval", body: "Kid trades are treated as parent-review decisions before anything changes hands.", status: "Approval first" },
-      { title: "Community restrictions", body: "Community remains adult-guided and moderated. No unmoderated kid messaging is connected.", status: "Restricted" },
-      { title: "Purchase reminders", body: "Market and Restocks guide fair value and planning, not rush buying, checkout, or guaranteed stock.", status: "Fair pace" },
-    ];
+    // #61: each control says whether it works now, is guidance only, or isn't built yet.
+    const safetyRows = PARENT_CONTROLS.map((control) => ({ ...control, availability: control.status, status: PARENT_CONTROL_STATUS[control.status] }));
     const approvalRows = [
-      { title: "Trade review", body: "Check exact variants, condition, value range, and who receives each card.", status: "Parent approval" },
-      { title: "Restocks trip decision", body: "Use Worth the Trip and proof confidence without exposing harmful restock patterns.", status: "Current signals" },
-      { title: "Spark participation", body: parentCenterKidsApplication ? `Latest request: ${statusLabel(parentCenterKidsApplication.status || "pending")}.` : "Requests are reviewed before a child-sensitive program action is counted.", status: "Review queue" },
-      { title: "Purchase pause", body: "Add a reminder to compare budget, fair range, and family rules before buying.", status: "Reminder" },
+      { title: "Trade review", body: "Check exact variants, condition, value range, and who receives each card.", status: PARENT_CONTROL_STATUS.guidance },
+      { title: "Restocks trip decision", body: "Use Worth the Trip and proof confidence without exposing harmful restock patterns.", status: PARENT_CONTROL_STATUS.guidance },
+      { title: "Spark participation", body: parentCenterKidsApplication ? `Latest request: ${statusLabel(parentCenterKidsApplication.status || "pending")}.` : "Requests are reviewed before a child-sensitive program action is counted.", status: PARENT_CONTROL_STATUS.works },
+      { title: "Purchase pause", body: "A reminder to compare budget, fair range, and family rules before buying.", status: PARENT_CONTROL_STATUS.guidance },
     ];
     const participationRows = [
       { title: "The Spark", body: parentCenterKidsApplication ? `Request status: ${statusLabel(parentCenterKidsApplication.status || "pending")}. No child details are shared publicly.` : "Parent-approved Spark requests can start from The Spark without public child details.", action: "Open The Spark", onClick: () => setActiveTab("kidsProgram") },
@@ -48,14 +46,14 @@ export default function ParentCenterContent({ scope, args = [] }) {
             <div>
               <p className="section-kicker">Family safety</p>
               <h3>Parent-guided collecting, private by default.</h3>
-              <p className="compact-subtitle">Parent Center is a mock-only safety shell for child privacy defaults, trade approvals, community restrictions, purchase reminders, and Spark participation. No child account backend, messaging, or auth change is connected.</p>
+              <p className="compact-subtitle" data-parent-controls-legend="true">Each control below says if it works now, is guidance only (a checklist or reminder the app doesn't enforce), or isn't built yet. There are no child accounts and no messaging.</p>
             </div>
             <div className="settings-section-grid compact">
               {safetyRows.map((row) => (
                 <article className="settings-section-card" key={row.title}>
                   <strong>{row.title}</strong>
                   <span>{row.body}</span>
-                  <small className="status-badge">{row.status}</small>
+                  <small className="status-badge" data-availability={row.availability}>{row.status}</small>
                 </article>
               ))}
             </div>
@@ -128,10 +126,10 @@ export default function ParentCenterContent({ scope, args = [] }) {
             <strong>Safety summary</strong>
             <p className="compact-subtitle">No live messaging, no child account backend, no payment flow, no public child identity, and no unsafe restock pattern access were added. Parent Center stays a UI shell until the safety system is explicitly approved.</p>
             <div className="settings-section-grid compact">
-              {["No unmoderated kid messaging", "Parent-reviewed trade guidance", "Private child/family details", "Spark participation is reviewed"].map((item) => (
+              {[["No kid messaging", PARENT_CONTROL_STATUS.works], ["Trade checklist", PARENT_CONTROL_STATUS.guidance], ["Private child and family details", PARENT_CONTROL_STATUS.works], ["Kid profiles and parent sign-off", PARENT_CONTROL_STATUS.planned]].map(([item, status]) => (
                 <article className="settings-section-card" key={item}>
                   <strong>{item}</strong>
-                  <span>Enabled as safety copy and mock UI only.</span>
+                  <span>{status}</span>
                 </article>
               ))}
             </div>

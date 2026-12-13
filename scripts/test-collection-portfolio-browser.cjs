@@ -131,7 +131,8 @@ async function warmCatalog(page) {
   await add.click();
   await expect.poll(() => page.evaluate(appKey => {
     const rows = JSON.parse(localStorage.getItem(appKey)).catalogProducts || [];
-    return rows.some(row => row.id === "qa-portfolio-preserved-price" && row.marketValue === 37.25) && rows.some(row => row.id === "qa-portfolio-catalog");
+    // Built-in catalog rows are never saved (Nov 29 2026); the app shell says when they are loaded.
+    return rows.some(row => row.id === "qa-portfolio-preserved-price" && row.marketValue === 37.25) && Boolean(document.querySelector('[data-catalog-seed="ready"]'));
   }, appKey), { timeout: 30000 }).toBe(true);
   await page.keyboard.press("Escape");
   await expect(page.locator('.flow-modal[data-flow="addActionSheet"]')).toHaveCount(0);

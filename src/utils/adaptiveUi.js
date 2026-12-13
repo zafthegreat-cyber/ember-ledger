@@ -6,8 +6,6 @@ export const ADAPTIVE_UI_MODES = {
   MODERATOR: "moderator",
 };
 
-export const SMART_APP_MODES = ADAPTIVE_UI_MODES;
-
 const FAMILY_MODE_KEYS = new Set(["budget", "parent", "family", "simple", "budget_parent"]);
 const SELLER_MODE_KEYS = new Set(["seller", "business", "forge"]);
 export const SMART_SETUP_PLAN_TYPES = {
@@ -193,24 +191,6 @@ export function resolveSmartRouteContext(activeRoute = "") {
   return { key: route || "hearth", label: "Current page" };
 }
 
-export function resolveSmartPermissions({
-  adminToolsVisible = false,
-  moderatorToolsVisible = false,
-  sellerToolsVisible = false,
-  canManageRoles = false,
-  canManageBeta = false,
-  canModerateReports = false,
-} = {}) {
-  return {
-    canSeeSellerTools: Boolean(sellerToolsVisible || adminToolsVisible),
-    canSeeAdminTools: Boolean(adminToolsVisible),
-    canSeeModeratorTools: Boolean(adminToolsVisible || moderatorToolsVisible),
-    canManageRoles: Boolean(adminToolsVisible && canManageRoles),
-    canManageBeta: Boolean(adminToolsVisible && canManageBeta),
-    canModerateReports: Boolean((adminToolsVisible || moderatorToolsVisible) && canModerateReports),
-  };
-}
-
 export function resolveEnabledFeatureState({
   forgeAvailable = false,
   catalogSearchAvailable = true,
@@ -387,92 +367,9 @@ export function selectSmartQuickAddActionPlan(state = {}, { forgeAvailable = fal
   return { pageKey, visibleKeys, overflowKeys, allKeys, businessTools };
 }
 
-export function selectAdaptiveQuickAddKeys(state = {}, options = {}) {
-  return selectSmartQuickAddKeys(state, options);
-}
-
-export function selectAdaptiveMenuKeys(state = {}) {
-  if (state.showAdminTools) {
-    return [
-      "admin",
-      "betaUsers",
-      "invites",
-      "reportReview",
-      "missingCatalog",
-      "feedbackInbox",
-      "moderation",
-      "settings",
-    ];
-  }
-  if (state.showModeratorTools) {
-    return ["reportReview", "moderation", "settings"];
-  }
-
-  if (state.showSellerTools) {
-    return [
-      "forge",
-      "sales",
-      "receipts",
-      "mileage",
-      "taxCenter",
-      "settings",
-    ];
-  }
-
-  return [
-    "tidepool",
-    "spark",
-    "announcements",
-    "help",
-    "settings",
-  ];
-}
-
-export function selectAdaptiveDesktopMainKeys() {
-  const base = ["home", "scout", "vault", "forge", "tideTradr", "tidepool", "spark"];
-  return base;
-}
-
-export function selectAdaptiveCommandDeskKeys(state = {}) {
-  if (state.showAdminTools) {
-    return ["admin", "betaUsers", "reportReview", "feedbackInbox", "moderation"];
-  }
-  if (state.showModeratorTools) {
-    return ["reportReview", "moderation"];
-  }
-  if (state.showSellerTools) {
-    return ["receipts", "mileage", "sales", "inventory", "taxCenter"];
-  }
-  return [];
-}
-
-export function selectAdaptiveHearthQuickActionKeys(state = {}) {
-  if (state.showAdminTools) return ["quickAdd", "scoutReport", "admin", "vault"];
-  if (state.showSellerTools) return ["quickAdd", "addSale", "addReceipt", "forge"];
-  if (state.scoutMode) return ["quickAdd", "scoutReport", "vault", "market"];
-  if (state.familyMode) return ["quickAdd", "scoutReport", "vault", "spark"];
-  return ["quickAdd", "scoutReport", "vault", "market"];
-}
-
 export function adaptiveForgeAccessMessage(state = {}) {
   if (state.showSellerTools) return "";
   return "Business is for seller and business tracking. Turn on seller tools to use inventory, expenses, mileage, and sales.";
-}
-
-export function smartLockedFeatureMessage(featureKey = "") {
-  const key = normalizedKey(featureKey);
-  const messages = {
-    forge: "Seller tools are available in Business mode.",
-    seller_tools: "Seller tools are available in Business mode.",
-    mileage: "Mileage tracking is part of business tools.",
-    receipts: "Receipt tracking is part of business tools.",
-    tax_center: "Tax support is part of business tools.",
-    admin: "Admin tools are only visible to approved admins.",
-    scout_forecast: "Not enough reports yet.",
-    scout_confirmation: "Needs more community confirmation.",
-    market_estimate: "Market data is limited. Review before acting.",
-  };
-  return messages[key] || "This tool is not available in the current mode.";
 }
 
 export function resolveHearthSmartNextAction(state = {}, data = {}) {
@@ -601,48 +498,3 @@ export function scoutTrustGuidance(report = {}, now = Date.now()) {
   return { label: "Awaiting confirmation", tone: "warning", helper: "Shown to everyone now. It becomes Community-confirmed when another person confirms it." };
 }
 
-export function marketValueGuidance(item = {}, state = {}) {
-  const source = normalizedKey(item.priceSource || item.source || item.source_type || item.sourceType || item.marketSource);
-  const estimate = Number(item.marketPrice || item.marketValue || item.estimatedValue || item.price);
-  const msrp = Number(item.msrp || item.retailPrice || item.retail);
-  const asking = Number(item.askingPrice || item.asking || item.listPrice || item.price);
-  const hasEstimate = Number.isFinite(estimate) && estimate > 0;
-  const hasMsrp = Number.isFinite(msrp) && msrp > 0;
-  const hasAsking = Number.isFinite(asking) && asking > 0;
-
-  if (!hasEstimate && !hasMsrp && !source) {
-    return { label: "Source unknown", tone: "muted", helper: "Review manually before acting." };
-  }
-  if (source.includes("manual")) {
-    return { label: "Manual entry", tone: "warning", helper: "Entered by user. Verify before acting." };
-  }
-  if (hasAsking && hasMsrp && asking <= msrp * 1.08) {
-    return { label: "Near retail", tone: "success", helper: "Asking price is close to retail." };
-  }
-  if (hasAsking && hasEstimate && asking <= estimate * 1.05) {
-    return { label: "Fair price", tone: "success", helper: "Near available market data." };
-  }
-  if (hasAsking && hasEstimate && asking > estimate * 1.2) {
-    return { label: "High price", tone: "danger", helper: "Above available market data." };
-  }
-  if (hasEstimate) {
-    return {
-      label: state.showSellerTools ? "Market comps" : "Market estimate",
-      tone: "info",
-      helper: "Based on available catalog or market data.",
-    };
-  }
-  return { label: "Catalog data", tone: "info", helper: "Catalog match available. Value may need review." };
-}
-
-export function buildAdminPendingTaskPrompts(counts = {}) {
-  return [
-    { key: "beta", label: "Beta requests", count: countValue(counts.betaRequests) },
-    { key: "invites", label: "Invite issues", count: countValue(counts.inviteIssues) },
-    { key: "scout", label: "Restocks review", count: countValue(counts.scoutReports) },
-    { key: "catalog", label: "Missing catalog", count: countValue(counts.missingCatalog) },
-    { key: "feedback", label: "Feedback inbox", count: countValue(counts.feedback) },
-    { key: "moderation", label: "Flagged content", count: countValue(counts.flaggedContent) },
-    { key: "spark", label: "The Spark", count: countValue(counts.kidsProgram) },
-  ].filter((prompt) => prompt.count > 0);
-}

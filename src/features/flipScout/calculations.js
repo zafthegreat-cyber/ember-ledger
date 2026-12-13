@@ -32,11 +32,6 @@ export function percentRate(value) {
   return Math.min(1, nonNegative(value) / 100);
 }
 
-export function roundMoney(value) {
-  const parsed = safeNumber(value, 0);
-  return Math.round((parsed + Number.EPSILON) * 100) / 100;
-}
-
 export function calculateLandedCost(input = {}) {
   return MONEY_KEYS.acquisition.reduce((total, key) => total + nonNegative(input[key]), 0);
 }

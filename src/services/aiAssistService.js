@@ -1,6 +1,5 @@
 export const AI_REVIEW_DISCLAIMER = "Suggestions may be incomplete or incorrect. Please review before saving.";
 export const AI_UPLOAD_WARNING = "Review images before uploading. Do not upload sensitive personal, payment, medical, or child information.";
-export const AI_FORECAST_DISCLAIMER = "Drop Radar predictions use confirmed restock history. Community guesses stay separate and are never guarantees.";
 export const AI_PRICE_DISCLAIMER = "Market values are estimates and may be outdated.";
 
 export const AI_FEATURE_AREAS = {
@@ -35,8 +34,6 @@ export const AI_FEATURE_AREAS = {
 };
 
 export const AI_ASSIST_AREAS = Object.values(AI_FEATURE_AREAS);
-
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 function compactText(value = "", max = 220) {
   const text = String(value || "").replace(/\s+/g, " ").trim();
@@ -100,30 +97,6 @@ export function buildAiCatalogMatchSummary({ query = "", matches = [] } = {}) {
       ? `${aiConfidenceLabel(score)}: ${firstPresent(top.item.name, top.item.productName, top.item.cardName, "Catalog match")} (${Math.min(100, Math.round(score))}%). User must choose the correct match.`
       : "We could not confidently match this item. You can search manually, add custom item, or submit it for review.",
     confidenceScore: Math.min(100, Math.round(score || 0)),
-  };
-}
-
-export function expandCatalogSearchQuery(query = "") {
-  const raw = String(query || "").trim();
-  const normalized = normalize(raw);
-  const aliases = [];
-  if (/\betb\b/.test(normalized)) aliases.push("Elite Trainer Box");
-  if (/\bpc\s*etb\b/.test(normalized)) aliases.push("Pokemon Center Elite Trainer Box");
-  if (/\bupc\b/.test(normalized)) aliases.push(/\d/.test(normalized) ? "barcode/UPC exact match" : "Ultra-Premium Collection");
-  if (/\b151\b/.test(normalized)) aliases.push("Scarlet & Violet 151");
-  if (/\bpe\b|\bpris/.test(normalized)) aliases.push("Prismatic Evolutions");
-  if (/\bssp\b|\bsurging/.test(normalized)) aliases.push("Surging Sparks");
-  if (/\bbb\b|\bbooster bundle\b/.test(normalized)) aliases.push("Booster Bundle");
-  const expanded = [...new Set([raw, ...aliases].filter(Boolean))];
-  return {
-    inputSummary: compactText(raw || "Empty catalog query"),
-    outputSummary: expanded.length > 1
-      ? `Suggested search aliases: ${expanded.join(" | ")}. These are query hints, not verified catalog facts.`
-      : raw
-        ? `No extra alias needed. Search TideTradr with: ${raw}.`
-        : "Enter a product, set, UPC, SKU, card name, or shorthand before using AI query help.",
-    confidenceScore: expanded.length > 1 ? 72 : raw ? 45 : 0,
-    expanded,
   };
 }
 
@@ -318,48 +291,6 @@ export function summarizeBusinessReport({ inventory = [], sales = [], expenses =
   };
 }
 
-export function classifyScoutReportNote({ note = "", productName = "", currentType = "" } = {}) {
-  const text = normalize(`${note} ${productName} ${currentType}`);
-  const isGuess = /usually|every|maybe|think|guess|pattern|wednesday|thursday|truck day|restock day/.test(text) && !/had|saw|bought|photo|receipt|in stock/.test(text);
-  const label = /no stock|empty|nothing/.test(text) ? "no stock" :
-    /vendor|stocking/.test(text) ? "vendor seen" :
-    /line|queue/.test(text) ? "line seen" :
-    /low|few left/.test(text) ? "low stock" :
-    isGuess ? "guess/pattern note" :
-    /had|saw|bought|available|in stock/.test(text) ? "confirmed stock" :
-    "other";
-  return {
-    inputSummary: compactText(`${productName} ${note}`),
-    outputSummary: `Suggested Restocks classification: ${label}. User must confirm before submitting. ${isGuess ? "This should stay labeled as a guess, not confirmed stock." : "Only mark confirmed if the report/proof supports it."}`,
-    confidenceScore: label === "other" ? 35 : 66,
-    label,
-    isGuess,
-  };
-}
-
-export function structureGuessFromNote({ storeName = "", note = "", day = "", window = "" } = {}) {
-  const text = `${storeName} ${note}`;
-  const dayMatch = firstPresent(day, text.match(/\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/i)?.[0]);
-  const windowMatch = firstPresent(window, text.match(/\b(morning|afternoon|evening|midday|night|open|close|\d{1,2}\s?(?:am|pm))\b/i)?.[0]);
-  return {
-    inputSummary: compactText(text || "Guess note"),
-    outputSummary: `Structured guess draft: ${storeName || "Store needs selection"}${dayMatch ? ` usually ${dayMatch}` : " needs a guessed day"}${windowMatch ? ` around ${windowMatch}` : ""}. This is a pattern-based guess and needs confirmation from future reports.`,
-    confidenceScore: dayMatch ? 62 : 35,
-    guessedDay: dayMatch,
-    guessedTimeWindow: windowMatch,
-  };
-}
-
-export function summarizeStoreHistory({ store = {}, reports = [], guesses = [] } = {}) {
-  const storeName = firstPresent(store.nickname, store.name, store.storeName, "this store");
-  const lastReport = reports[0];
-  return {
-    inputSummary: compactText(`${storeName}: ${reports.length} reports, ${guesses.length} guesses`),
-    outputSummary: `${storeName} history: ${plural(reports.length, "report")} and ${plural(guesses.length, "guess")} tracked. ${lastReport ? `Most recent report: ${compactText(firstPresent(lastReport.reportType, lastReport.reportText, lastReport.notes), 100)}.` : "No recent confirmed report is available."} Admin should verify duplicate stores, aliases, region, and stock likelihood before global changes.`,
-    confidenceScore: reports.length || guesses.length ? 66 : 30,
-  };
-}
-
 export function summarizeKidsApplication(application = {}) {
   const requested = Array.isArray(application.requestedAccess) ? application.requestedAccess.join(", ") : application.requestedAccess || "not specified";
   const missing = [];
@@ -410,18 +341,6 @@ export function draftTrustCopy({ section = "privacy", copy = "" } = {}) {
   };
 }
 
-export function suggestOnboardingNextStep({ choices = [], hasVaultItems = false, hasForgeItems = false, hasReports = false } = {}) {
-  const next = choices.includes("Track business inventory") && !hasForgeItems ? "Add your first Business inventory item." :
-    choices.includes("Watch local restocks") && !hasReports ? "Submit or browse your first restock report." :
-    choices.includes("Track my personal collection") && !hasVaultItems ? "Add your first Vault item." :
-    "Open TideTradr search and save a wishlist or watch item.";
-  return {
-    inputSummary: compactText(`Onboarding choices: ${choices.join(", ") || "none"}`),
-    outputSummary: `Suggested next step: ${next} This is optional; manual navigation still works.`,
-    confidenceScore: 64,
-  };
-}
-
 export function draftRoadmapOrChangelog({ updates = [], feedbackThemes = "" } = {}) {
   const titles = (updates || []).map((entry) => entry.title || entry).filter(Boolean).slice(0, 5);
   return {
@@ -440,50 +359,6 @@ export function summarizeBetaReadiness({ blockers = [], feedback = [], reviewCou
     inputSummary: `${blockers.length} blockers, ${feedback.length} feedback items, ${queues.length} active queues`,
     outputSummary: `Beta status summary: ${plural(blockers.length, "blocker")} tracked, including ${plural(blocking, "high-risk item")}. Active queues: ${queues.join(", ") || "none"}. AI cannot mark beta ready; admin decides launch status after QA.`,
     confidenceScore: 72,
-  };
-}
-
-export function summarizeScoutSignals({ storeName = "", reports = [], guesses = [], forecasts = [] } = {}) {
-  const confirmedReports = reports.filter((report) => /confirmed|verified/i.test(String(report.status || report.verificationStatus || report.verification_status || "")));
-  const noStockReports = reports.filter((report) => /no[_\s-]?stock|empty/i.test(String(report.reportType || report.report_type || report.stockStatus || "")));
-  const recentReport = reports[0];
-  const latestForecast = forecasts[0];
-  const dayCounts = new Map();
-  guesses.forEach((guess) => {
-    const day = firstPresent(guess.guessedDay, guess.guessed_day, guess.day, guess.forecastDay);
-    if (day) dayCounts.set(day, (dayCounts.get(day) || 0) + 1);
-  });
-  const strongestDay = [...dayCounts.entries()].sort((a, b) => b[1] - a[1])[0];
-  const parts = [];
-  if (strongestDay) parts.push(`community guesses mention ${strongestDay[0]}`);
-  if (confirmedReports.length) parts.push(`${confirmedReports.length} confirmed report${confirmedReports.length === 1 ? "" : "s"}`);
-  if (noStockReports.length) parts.push(`${noStockReports.length} no-stock report${noStockReports.length === 1 ? "" : "s"}`);
-  if (recentReport?.reportTime || recentReport?.reportedAt || recentReport?.createdAt) parts.push("recent report exists");
-  const confidenceScore = Math.min(90, confirmedReports.length * 25 + (latestForecast?.confidenceScore || 0) / 3 - noStockReports.length * 8);
-  return {
-    inputSummary: compactText(`${storeName}: ${reports.length} reports, ${guesses.length} guesses, ${forecasts.length} forecast windows`),
-    outputSummary: parts.length
-      ? `Recent restock signals for ${storeName || "this store"} suggest ${parts.join(", ")}. Confirmed reports matter more than guesses.`
-      : `There is not enough confirmed restock history for ${storeName || "this store"} yet. Add confirmed reports to improve Drop Radar.`,
-    confidenceScore: Math.max(0, Math.round(confidenceScore)),
-  };
-}
-
-export function explainForecastSignal(row = {}) {
-  const confidence = firstPresent(row.confidenceLabel, row.confidence_label, row.confidence, "low");
-  const reports = Number(row.supportingReportCount ?? row.supporting_report_count ?? 0);
-  const guesses = Number(row.supportingGuessCount ?? row.supporting_guess_count ?? 0);
-  const noStock = Number(row.noStockCount || 0);
-  const basis = firstPresent(row.basisSummary, row.basis_summary, row.reason, row.sourceText);
-  const pieces = [];
-  if (reports) pieces.push(`${reports} supporting report${reports === 1 ? "" : "s"}`);
-  if (guesses) pieces.push(`${guesses} separate community guess${guesses === 1 ? "" : "es"} not used as confirmed history`);
-  if (noStock) pieces.push(`${noStock} conflicting no-stock report${noStock === 1 ? "" : "s"}`);
-  if (basis) pieces.push(basis);
-  return {
-    inputSummary: compactText(`${row.storeName || row.store_name || "Store"} | ${row.expectedWindow || row.forecastDay || row.forecast_day || "Unknown window"}`),
-    outputSummary: `Confidence is ${normalize(confidence) || "low"} because ${pieces.length ? pieces.join(", ") : "there is limited supporting signal"}. Forecasts are estimates, not guarantees.`,
-    confidenceScore: Number(row.score || row.confidenceScore || row.confidence_score || 0),
   };
 }
 
@@ -586,8 +461,3 @@ export function summarizeAdminReviewQueue({ suggestions = [], listings = [], rep
   };
 }
 
-export function weekdayNameFromDate(value) {
-  const date = value ? new Date(value) : null;
-  if (!date || Number.isNaN(date.getTime())) return "";
-  return WEEKDAYS[date.getDay()];
-}

@@ -16,8 +16,6 @@ export const APP_ROLE_LABELS = {
 
 export const ROLE_FILTERS = ["All", "Admins", "Moderators", "Beta Users", "Users"];
 
-export const OFFICIAL_ADMIN_LABELS = ["official admin ember", "official admin tide"];
-
 const ADMIN_EMAILS = String(import.meta.env?.VITE_ADMIN_EMAILS || import.meta.env?.ADMIN_EMAILS || "")
   .split(",")
   .map((email) => email.trim().toLowerCase())

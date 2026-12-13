@@ -142,7 +142,8 @@ async function runLocal() {
         await expect(page.locator('.home-restock-hero')).toBeVisible({ timeout: 45000 });
         // Settle normal deferred catalog hydration through the existing Add UI.
         await page.getByRole('button', { name: 'Open global Add menu', exact: true }).filter({ visible: true }).first().click();
-        await expect.poll(async () => Boolean((await sources(page)).core.catalogProducts.find(row => row.id === 'sealed-pokemon-booster-box-assorted')), { timeout: 30000 }).toBe(true);
+        // Built-in catalog rows are never saved (Nov 29 2026); the app shell says when they are loaded.
+        await expect(page.locator('[data-catalog-seed="ready"]')).toHaveCount(1, { timeout: 30000 });
         await page.keyboard.press('Escape');
         // The initial local identity creates a workspace; its next normal load
         // fills empty workspace metadata defaults. Settle that bootstrap before

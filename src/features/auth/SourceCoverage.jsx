@@ -1,8 +1,5 @@
 import "./member-start.css";
 
-// A release-level capability statement, not a live stock or source-health feed.
-// Update only after the owner authorizes and verifies a source rollout.
-export const BEST_BUY_RELEASE_STATUS = "paused";
 export default function SourceCoverage({ compact = false }) {
   return <aside className="member-coverage" aria-label="Restock source coverage">
     <details open={!compact || undefined}><summary>Source coverage · Best Buy paused</summary>
