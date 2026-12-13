@@ -112,7 +112,11 @@ async function main() {
     const url = new URL("/scout", appUrl);
     url.searchParams.set("betaLocalMode", "true");
     url.searchParams.set("themeInspect", "light");
-    await page.goto(url.toString(), { waitUntil: "networkidle" });
+    // "load", not "networkidle": the street style is down, so the base map is removed while MapLibre's worker
+    // script may still be loading. Chromium never finishes that cut-off request, so a fresh dev server
+    // (the first time it serves the worker, as on a CI shard) never reaches network idle (Dec 12 2026, PR #60).
+    // The waits below are what this step needs.
+    await page.goto(url.toString(), { waitUntil: "load" });
     await page.locator(mapSelector).waitFor({ state: "visible", timeout: 15000 });
 
     const tiles = page.locator(`${mapSelector} .scout-tile-map-tile`);
@@ -121,7 +125,7 @@ async function main() {
     await expect(page.locator(mapSelector)).toHaveAttribute("data-base", "raster", { timeout: 20000 });
     await expect(tiles.first()).toBeAttached({ timeout: 10000 });
     assert(await tiles.count() > 0, "Scout map did not render OpenStreetMap tiles.");
-    assert(desktopMaps.tiles > 0, "The OSM pictures were requested.");
+    await expect.poll(() => desktopMaps.tiles, { message: "The OSM pictures were requested.", timeout: 10000 }).toBeGreaterThan(0);
     assert(await page.locator(`${mapSelector} .scout-tile-map-vector`).count() === 0, "The base map that could not draw is gone.");
     assert(await pins.count() > 0, "Scout map did not render store pins.");
     await checkCredit(page, ["© OpenStreetMap contributors"]);
