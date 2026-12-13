@@ -3005,8 +3005,9 @@ html body .app[data-theme] .spark-v4-request-panel input[type="checkbox"] {
   margin: 0;
 }
 
-.spark-v4-request-panel .spark-v4-own-request {
+.spark-v4-own-request {
   display: grid;
+  grid-column: 1 / -1;
   gap: 2px;
   margin: 0 0 12px;
   padding: 12px;
@@ -3017,12 +3018,12 @@ html body .app[data-theme] .spark-v4-request-panel input[type="checkbox"] {
   font-size: 14px;
 }
 
-.spark-v4-request-panel .spark-v4-own-request span {
+.spark-v4-own-request span {
   color: var(--cb-muted);
   font-size: 13px;
 }
 
-.spark-v4-request-panel .spark-v4-own-request strong {
+.spark-v4-own-request strong {
   font-size: 16px;
 }
 

@@ -242,7 +242,8 @@ async function main() {
     await go(family.page, "/settings");
     await openFamilyRequest("View Status");
     await expect(ownRequest).toContainText("Invited");
-    await expect(ownRequest).toBeVisible();
+    await family.page.evaluate(() => scrollTo(0, 0));
+    assert.ok((await ownRequest.boundingBox()).y < 500, "The family's answer is below the first screen");
     await family.page.screenshot({ path: path.join(out, "spark-answered.png") });
     assert.ok(!(await family.page.locator("body").innerText()).includes("Call after the weekend."));
     pass("The family sees Invited and never the private note.");

@@ -425,6 +425,13 @@ export default function SparkPage(props) {
         : undefined,
       children: (
         <div className="spark-v4-command-content">
+          {activeApplication ? (
+            <p className="spark-v4-own-request" data-spark-own-request="true">
+              <span>Your request</span>
+              <strong>{sparkRequestProgress(activeApplication).state}</strong>
+              {sparkRequestProgress(activeApplication).next}
+            </p>
+          ) : null}
           <div className="spark-v4-main-stack">
             {renderSparkFeatureStatus()}
             {renderSparkV4ImpactPanel()}
@@ -508,13 +515,6 @@ export default function SparkPage(props) {
               </div>
               <strong>{requestAccessSummary}</strong>
             </div>
-            {activeApplication ? (
-              <p className="spark-v4-own-request" data-spark-own-request="true">
-                <span>Your request</span>
-                <strong>{sparkRequestProgress(activeApplication).state}</strong>
-                {sparkRequestProgress(activeApplication).next}
-              </p>
-            ) : null}
             <div className="spark-v4-form-grid">
               <Field label="Parent/guardian name">
                 <input value={kidsProgramForm.parentName} maxLength={CONTACT_REQUEST_LIMITS.name} onChange={(event) => updateKidsProgramField("parentName", event.target.value)} placeholder="Parent or guardian" />
