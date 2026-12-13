@@ -13,7 +13,7 @@
 --   * deleting the account of the admin who answered turned every request they
 --     had answered back into "pending".
 --
--- After: nobody reads or writes the table directly. Each action is one function
+-- After: nobody sees or changes a row directly. Each action is one function
 -- that checks who is asking:
 --   submit_little_sparks_application         signed-in parent or guardian account
 --   my_little_sparks_application             the family that sent it, without notes
@@ -34,6 +34,11 @@ revoke all on public.little_sparks_applications from public, anon, authenticated
 drop policy if exists "little_sparks_user_read_own" on public.little_sparks_applications;
 drop policy if exists "little_sparks_user_insert_own" on public.little_sparks_applications;
 drop policy if exists "little_sparks_user_update_own" on public.little_sparks_applications;
+-- The phone apps carry their own copy of the app. Builds up to 40 read this table
+-- when a member opens them, together with the account's access request, and lose
+-- both if the read is refused. With the read allowed and no policy that lets a row
+-- through, they get an empty answer instead. Take this away once those builds are gone.
+grant select on public.little_sparks_applications to authenticated;
 
 -- 2. Length limits. The child's age (0 to 17) already has its own check.
 alter table public.little_sparks_applications

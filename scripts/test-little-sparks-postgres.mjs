@@ -143,9 +143,18 @@ try {
   await db.query(await migration("20261213220000_little_sparks_private_review.sql"));
   same(await stored("third"), before, "an existing request is unchanged");
 
-  // Nobody touches the table directly, admins included.
+  // Nobody sees or changes a row directly, admins included. Phone builds up to 40 still read the
+  // table when they open: they get an empty answer, not an error that would drop the rest they load.
+  same((await asOperator("select policyname from pg_policies where tablename='little_sparks_applications' and permissive='PERMISSIVE'")).rows, [], "no rule lets a row through");
+  await as("");
+  await refuses(db.query("select id from public.little_sparks_applications"), /permission denied/);
+  for (const name of ["parent", "third", "moderator", "admin"]) {
+    await as(name);
+    same((await db.query("select * from public.little_sparks_applications")).rows, [], `${name} reads no rows`);
+    await refuses(oldSend(name), /permission denied/);
+  }
   for (const name of ["", "parent", "third", "moderator", "admin"]) {
-    for (const sql of ["select id from public.little_sparks_applications", "insert into public.little_sparks_applications(user_id,guardian_name,email,child_nickname) values(gen_random_uuid(),'a','a@b.co','x')",
+    for (const sql of ["insert into public.little_sparks_applications(user_id,guardian_name,email,child_nickname) values(gen_random_uuid(),'a','a@b.co','x')",
       "update public.little_sparks_applications set status='approved'", "delete from public.little_sparks_applications", "truncate public.little_sparks_applications"]) {
       await as(name);
       await refuses(db.query(sql), /permission denied/);
