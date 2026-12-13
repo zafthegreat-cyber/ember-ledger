@@ -40,12 +40,14 @@
 .app.app-command-shell[data-theme] .collection-sets-notice strong,
 .app.app-command-shell[data-theme] .collection-sets-empty strong { color: var(--text-primary); font-weight: 600; }
 .app.app-command-shell[data-theme] .collection-sets-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; min-width: 0; padding: 0; margin: 0; list-style: none; }
-.app.app-command-shell[data-theme] .collection-sets-grid > li { display: grid; min-width: 0; }
-.app.app-command-shell[data-theme] .collection-sets-card { display: grid; grid-template-rows: auto 1fr; align-content: start; width: 100%; min-width: 0; padding: 0; overflow: hidden; border: 1px solid var(--border-subtle) !important; border-radius: 12px; background: var(--surface-primary) !important; color: var(--text-primary) !important; font: inherit; text-align: left; cursor: pointer; box-shadow: none; }
+/* Dec 13 2026 (speeds): the tile and its card are flex, not grid. Grids inside grids are measured again at every
+   level, and one layout of 24 tiles took 0.2-0.35 s on a slow phone. The boxes land in the same places. */
+.app.app-command-shell[data-theme] .collection-sets-grid > li { display: flex; min-width: 0; }
+.app.app-command-shell[data-theme] .collection-sets-card { display: flex; flex: 1 1 100%; flex-direction: column; width: 100%; min-width: 0; padding: 0; overflow: hidden; border: 1px solid var(--border-subtle) !important; border-radius: 12px; background: var(--surface-primary) !important; color: var(--text-primary) !important; font: inherit; text-align: left; cursor: pointer; box-shadow: none; }
 .app.app-command-shell[data-theme] .collection-sets-card:hover { border-color: var(--action-primary) !important; }
 .app.app-command-shell[data-theme] .collection-sets-artwork { position: relative; display: grid; grid-template-rows: minmax(0, 1fr); place-items: center; isolation: isolate; width: 100%; min-width: 0; min-height: 96px; aspect-ratio: 1.62 / 1; overflow: hidden; border: 1px solid var(--border-subtle); border-radius: 12px; background: #f7f3eb; }
 .app.app-command-shell[data-theme="dark"] .collection-sets-artwork { background: #ece7df !important; border-color: var(--border-strong); }
-.app.app-command-shell[data-theme] .collection-sets-card > .collection-sets-artwork { border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; }
+.app.app-command-shell[data-theme] .collection-sets-card > .collection-sets-artwork { flex: none; border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; }
 .app.app-command-shell[data-theme] .collection-sets-artwork[data-artwork="fallback"] { background: var(--surface-inset) !important; }
 .app.app-command-shell[data-theme] .collection-sets-artwork-fallback { display: grid; align-content: center; justify-items: center; width: 100%; min-width: 0; gap: 6px; padding: 12px 10px; color: var(--text-secondary); text-align: center; }
 .app.app-command-shell[data-theme] .collection-sets-artwork[data-has-release="true"] { grid-template-rows: minmax(0, 1fr) auto; }
@@ -54,7 +56,7 @@
 .app.app-command-shell[data-theme] .collection-sets-artwork-fallback > span { max-width: 100%; font: 400 .8125rem/1.4 var(--font-ui); overflow-wrap: anywhere; }
 .app.app-command-shell[data-theme] .collection-sets-artwork-logo { display: block; box-sizing: border-box; width: 100%; height: 100%; min-height: 0; max-height: 100%; padding: clamp(7px, 1.5vw, 12px); object-fit: contain; }
 .app.app-command-shell[data-theme] .collection-sets-release { position:static;justify-self:end;max-width:calc(100% - 12px);margin:0 6px 6px;padding:2px 6px;border:1px solid var(--border-subtle);border-radius:4px;background:var(--surface-primary);color:var(--text-secondary);font:500 .75rem/1.4 var(--font-ui);overflow-wrap:anywhere; }
-.app.app-command-shell[data-theme] .collection-sets-card-copy { display: flex; flex-direction: column; min-width: 0; gap: 6px; padding: 12px; }
+.app.app-command-shell[data-theme] .collection-sets-card-copy { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; gap: 6px; padding: 12px; }
 .app.app-command-shell[data-theme] .collection-sets-card-name { min-height: 2.8em; color: var(--text-primary); font: 600 1rem/1.4 var(--font-ui); overflow-wrap: anywhere; }
 .app.app-command-shell[data-theme] :is(.collection-sets-card-series, .collection-sets-value-coverage) { color: var(--text-secondary); font: 400 .8125rem/1.5 var(--font-ui); overflow-wrap: anywhere; }
 .app.app-command-shell[data-theme] .collection-sets-card-summary { display: grid; gap: 6px; margin-top: auto; padding-top: 4px; }

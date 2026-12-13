@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { createRequire } from "node:module";
 import { build } from "esbuild";
 import { JSDOM } from "jsdom";
@@ -91,3 +92,14 @@ test("privacy is explained once, search and scope keep their existing actions", 
   await act(async () => [...document.querySelectorAll("button")].find(button => button.textContent === "Clear search").click());
   assert.equal(patch.query, "");
 }));
+
+// Dec 13 2026 (speeds): the grid of tiles, the tile and its card were three grids inside each other, and the
+// browser measures nested grids again at every level: 0.2-0.35 s for 24 tiles on a slow phone.
+test("a set tile and its card are flex, so opening Sets is not a nested-grid layout", () => {
+  const css = fs.readFileSync(new URL("../src/components/collection-sets.css", import.meta.url), "utf8");
+  const rules = (selector) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, names]) => names.trim().endsWith(selector)).map(([, , body]) => body);
+  for (const selector of [".collection-sets-grid > li", ".collection-sets-card"]) {
+    const displays = rules(selector).flatMap((body) => [...body.matchAll(/display:\s*([a-z-]+)/g)].map((match) => match[1]));
+    assert.deepEqual(displays, ["flex"], selector);
+  }
+});
