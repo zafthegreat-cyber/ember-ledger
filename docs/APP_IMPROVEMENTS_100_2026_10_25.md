@@ -1374,3 +1374,40 @@ Nov 29 were checked again. The app's own part is fixed; the search service's par
   now use the faster sort. Largest chunk 1931.8 KB (budget 2304).
 - **Guard.** `scripts/test-vault-set-mastery.mjs` checks the sort order against `localeCompare` and that
   the empty lists stay the same list.
+
+### December 12: the Collect sets list builds in under half the time
+
+- **What was slow.** Every time Collect opens, it builds the Sets list from the bundled catalog: 3,887
+  products into 151 set rows in guest mode. Live profiles (phone screen, CPU slowed 4x) showed two costs:
+  - text clean-up (`normalized` in `src/utils/collectionSets.mjs`) took 44-58 ms per move. It cleans the
+    same few hundred set names, product types and card numbers again for every product;
+  - the name sort took 10-28 ms, using `localeCompare` with options, which builds a new collator for
+    every comparison.
+- **What changed** (`src/utils/collectionSets.mjs`):
+  - Cleaned text is remembered in a map. The map is emptied when it passes 20,000 entries.
+  - Both set-name sorts (building the list, and the Sets tab's own sorting) use one shared
+    `Intl.Collator`. The order is the same.
+- **Measured.**
+  - In Node, with the bundled catalog: the build went from 27-28 ms to 12 ms. The first build of a
+    session went from 34-45 ms to 19 ms. Sorting and searching the list went from 0.4-0.5 ms to under
+    0.1 ms. Rows, name order, newest/progress order and search results came out identical.
+  - On local builds of main and of the change, guest mode, CPU 4x, eight interleaved runs, median.
+    "Busy" is main-thread long-task time in the 3 s after the tap:
+
+    | Move | Before: shown / busy | After: shown / busy |
+    |---|---|---|
+    | Open Collect | 494 / 287 ms | 501 / 221 ms |
+    | Back to Collect (from Find) | 339 / 276 ms | 270 / 210 ms |
+    | Back to Collect, second time | 309 / 242 ms | 241 / 183 ms |
+    | Open the Sets tab | 380 / 332 ms | 378 / 323 ms |
+    | Open Find, back to Find | unchanged | unchanged |
+
+  - Busy time was lower in all eight runs of each Collect move. Opening the Sets tab is mostly drawing
+    the 151 set tiles, which this change does not touch.
+- **Checks.**
+  - `scripts/test-collection-sets.mjs` has two new tests: name order matches `localeCompare` with the same
+    options, and search results are unchanged after more than 20,000 cleaned texts. Both tests also pass
+    on the old code.
+  - All 34 CI node commands passed, lint included. Largest chunk 1932.6 KB (budget 2304).
+  - These browser suites passed: collection-sets, code3-workspace, multi-game, collection-portfolio,
+    app-render-regressions, legacy-collection-presentation and beta-smoke.
