@@ -115,7 +115,13 @@ assert.match(tidepoolReportAnswer.answer, /without publicly showing who reported
 const firstStepAnswer = buildEmberAssistFallbackResponse("What should I do first?", buildEmberAssistContext({ activeTab: "dashboard" }));
 assert.equal(firstStepAnswer.shouldEscalate, false);
 assert.match(firstStepAnswer.answer, /Start with the piece that matches why you came in/i);
-assert.match(firstStepAnswer.answer, /Vault is for collection/i);
+assert.match(firstStepAnswer.answer, /Collection is for tracking what you own/i);
+
+// The suggested questions say "collection" now; they must still reach the collection and market answers.
+const placesAnswer = buildEmberAssistFallbackResponse("What is the difference between Collection and Business?", buildEmberAssistContext({ activeTab: "dashboard" }));
+assert.ok(placesAnswer.actions.includes("Go to Vault") && placesAnswer.actions.includes("Go to Business"), "the Collection and Business question should offer both places");
+const marketAddAnswer = buildEmberAssistFallbackResponse("Can I add this to my collection?", buildEmberAssistContext({ activeTab: "market" }));
+assert.match(marketAddAnswer.answer, /go through Review before saving/i);
 
 const emberPointsAnswer = buildEmberAssistFallbackResponse("How do Ember Points work?", buildEmberAssistContext({ activeTab: "dashboard" }));
 assert.match(emberPointsAnswer.answer, /real completed Sparks/i);

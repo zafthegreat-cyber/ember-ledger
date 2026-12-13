@@ -124,7 +124,7 @@ export function recommendSmartSetup(input = {}, { adminAllowed = false } = {}) {
   let planType = SMART_SETUP_PLAN_TYPES.COLLECTOR_FAMILY;
   let label = "Collector / Family";
   let summary = "Best for parents, kids, and casual collectors.";
-  let why = "It keeps Home, Vault, Restocks, Market Watch, The Spark, and community tools visible while keeping seller records out of the way.";
+  let why = "It keeps Home, Collection, Restocks, Market Watch, The Spark, and community tools visible while keeping seller records out of the way.";
 
   if (adminAllowed && flags.wantsAdminTools) {
     planType = SMART_SETUP_PLAN_TYPES.ADMIN;
@@ -163,7 +163,7 @@ export function recommendSmartSetup(input = {}, { adminAllowed = false } = {}) {
     includes.push("Vault", "Business", "Market Watch", "Sales", "Planned sale price", "Basic receipts");
     hides.push("Mileage and tax tools unless business tools are enabled", "Admin tools");
   } else if (planType === SMART_SETUP_PLAN_TYPES.SCOUT_HELPER) {
-    includes.push("Restocks", "Home area", "Favorite stores", "Trust Score", "Report confirmations", "Market Watch/Vault basics");
+    includes.push("Restocks", "Home area", "Favorite stores", "Trust Score", "Report confirmations", "Market Watch/Collection basics");
     hides.push("Business", "Sales", "Mileage", "Receipts", "Tax tools", "Admin tools");
   } else if (planType === SMART_SETUP_PLAN_TYPES.PARTNER_SHOP) {
     includes.push("Restocks", "Market Watch", "Community", "Help & Support", "Partner Shop Mode later");

@@ -19,7 +19,7 @@ function deepFreeze(value){if(value&&typeof value==='object'&&!Object.isFrozen(v
 // search dependency is replaced with an observable deterministic boundary.
 const scanSource=fs.readFileSync(new URL('../src/utils/scanMatchUtils.js',import.meta.url),'utf8');
 let aliasCalls=0;
-const scanScope={identifiersMatch,isLikelyBarcodeValue,verifiedBarcodeEntriesForProduct,isRejectedImportedBarcode,normalizeCatalogName:value=>String(value||'').toLowerCase().trim(),searchCatalog:()=>{aliasCalls++;return[];}};
+const scanScope={gtinKey,normalizeBarcodeValue,isLikelyBarcodeValue,catalogBarcodeEvidenceForProduct,verifiedBarcodeEntriesForProduct,isRejectedImportedBarcode,normalizeCatalogName:value=>String(value||'').toLowerCase().trim(),searchCatalog:()=>{aliasCalls++;return[];}};
 vm.runInNewContext(scanSource.replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'')+'\nglobalThis.api={getBestCatalogMatches,matchUpcToProduct,matchSkuToProduct};',scanScope);
 const scanner=scanScope.api;
 

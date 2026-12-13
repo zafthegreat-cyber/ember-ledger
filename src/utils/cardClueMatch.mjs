@@ -131,14 +131,29 @@ export function numberPieceScore(cardNumber = "", parts = [], digitRuns = []) {
 const VARIANT_SET = /\(shadowless\)|shadowless|1st edition/i;
 
 /**
+ * The cards offered for a scan nothing settled (Dec 13 2026, owner's Machoke 34/102: five
+ * printings fit equally, four were shown and the fifth was the card). Every one is offered;
+ * none is dropped without a word.
+ *   choices  the first four: as before, these also count as the text naming them when
+ *            another check settles on one (see combineScanSignals), so they can file a card
+ *   more     the rest: shown after them, and never a reason to file. A long list says little
+ *            about any one card in it.
+ */
+const VOTING_CHOICES = 4;
+function splitOffer(rows) {
+  return { choices: rows.slice(0, VOTING_CHOICES), more: rows.slice(VOTING_CHOICES) };
+}
+
+/**
  * The catalog card that the clues point to.
  *   read        { name, otherNames, number, clues, text } from the card reader. otherNames are
  *               card names found in the card's text; a card found under one of those needs
  *               an attack name or a number piece to agree, because a card's text also names other cards.
  *   candidates  catalog rows (mapped or raw) for those names
  *   factsById   Map of catalog id -> cardFactsFromDetails()
- * Returns { card, sure, others, why, choices, nameFromText }. card is null when no printing
- * stands out; choices then lists up to four printings that fit equally well.
+ * Returns { card, sure, others, why, choices, more, nameFromText }. card is null when no
+ * printing stands out; choices then lists up to four printings that fit equally well, and
+ * more the rest of them (see splitOffer).
  * sure is true when a piece of the number agrees, or two different kinds of clue do.
  * A pick resting on one kind alone (only the year, say) is right when the catalog has
  * every printing of the card, and the catalog does not: it is offered, not filed.
@@ -153,7 +168,7 @@ const VARIANT_SET = /\(shadowless\)|shadowless|1st edition/i;
  *   modern    clues.modern (a Pokédex line with "HT:" and "WT:") rules out 1999-2003 printings.
  */
 export function pickCardByClues({ name = "", otherNames = [], number = "", clues = {}, text = "", species = "" } = {}, candidates = [], factsById = new Map()) {
-  const none = { card: null, sure: false, others: 0, why: [], choices: [], nameFromText: false };
+  const none = { card: null, sure: false, others: 0, why: [], choices: [], more: [], nameFromText: false };
   const mainKey = clueNameKey(name);
   const textKeys = new Set((otherNames || []).map((other) => clueNameKey(other)).filter((key) => key && key !== mainKey));
   const speciesWords = lettersOf(species);
@@ -241,7 +256,12 @@ export function pickCardByClues({ name = "", otherNames = [], number = "", clues
     return narrow(kept, (entry) => !VARIANT_SET.test(catalogRowSet(entry.row)));
   };
   // Cards the catalog has facts for come before ones it knows nothing about.
-  const choicesOf = (entries) => [...entries].sort((a, b) => Number(a.blind) - Number(b.blind) || b.score - a.score).slice(0, 4).map((entry) => entry.row);
+  const offerOf = (entries) => splitOffer([...entries].sort((a, b) => Number(a.blind) - Number(b.blind) || b.score - a.score).map((entry) => entry.row));
+  // With only a name or one clue to go on, more than four cards are all "more", newest first.
+  const looseOfferOf = (entries) => (entries.length <= VOTING_CHOICES ? offerOf(entries) : {
+    choices: [],
+    more: [...entries].sort((a, b) => Number(a.blind) - Number(b.blind) || b.score - a.score || (b.facts?.year || 0) - (a.facts?.year || 0)).map((entry) => entry.row),
+  });
   if (top < 2) {
     // Nov 27 2026 (owner's Rocket's Snorlax, its HP read as 20 from an attack's damage): with
     // no number read, nothing else picks out a printing, or one misread clue counts against
@@ -252,7 +272,7 @@ export function pickCardByClues({ name = "", otherNames = [], number = "", clues
     // 166/182 read as "16/120"): then it was misread, and counts as no number.
     const numberFits = String(number).trim() && scored.some((entry) => entry.numberPoints > 0);
     const named = numberFits ? [] : mainPrintings(scored.filter((entry) => !entry.fromText && entry.conflicts <= 1));
-    return { ...none, choices: named.length && named.length <= 4 ? choicesOf(named) : [] };
+    return { ...none, ...looseOfferOf(named) };
   }
   // Every printing within two points of the best one still fits about as well.
   const close = scored.filter((entry) => entry.score > top - 2);
@@ -268,19 +288,20 @@ export function pickCardByClues({ name = "", otherNames = [], number = "", clues
   const listedNumbers = new Set(list.map(numberOf));
   const setAside = close.filter((entry) => !listed.has(entry) && !entry.blind && !entry.conflicts && entry.score >= top && !listedNumbers.has(numberOf(entry)));
   // The HP alone, or the set total alone: never a pick, but a few printings that fit equally are worth offering.
-  if (top < 3) return { ...none, choices: list.length <= 4 ? choicesOf(list) : [] };
+  if (top < 3) return { ...none, ...looseOfferOf(list) };
   // Picked only when one printing is left and nothing read from the card disagrees with it.
   // Dec 12 2026 (owner's Okidogi 057/131, its HP 130 read as 190): one printing that a piece of
   // its number picks out, with one misread clue against it, is offered rather than dropped.
   const pinned = list.length === 1 && list[0].conflicts === 1 && list[0].numberPoints >= 3;
-  if (list.length !== 1 || list[0].conflicts) return { ...none, choices: list.length > 1 ? choicesOf([...list, ...setAside]) : pinned ? [list[0].row] : [] };
+  if (list.length > 1) return { ...none, ...offerOf([...list, ...setAside]) };
+  if (list[0].conflicts) return { ...none, choices: pinned ? [list[0].row] : [] };
   const picked = list[0];
-  if (setAside.length && !picked.why.has("number")) return { ...none, choices: choicesOf([picked, ...setAside]) };
+  if (setAside.length && !picked.why.has("number")) return { ...none, ...offerOf([picked, ...setAside]) };
   const others = new Set(close.filter((entry) => entry !== picked).map((entry) => catalogPrintingKey(entry.row))).size;
   // The year and the set code say the same thing (which set), so together they are one kind.
   const kinds = new Set([...picked.why].map((kind) => (kind === "set" ? "year" : kind)));
   const sure = picked.why.has("number") || kinds.size >= 2;
-  return { card: picked.row, sure, others, why: [...picked.why], choices: [], nameFromText: picked.fromText };
+  return { card: picked.row, sure, others, why: [...picked.why], choices: [], more: [], nameFromText: picked.fromText };
 }
 
 // "Iono's Kilowattrel - 055/159 (Cosmos Holo) [Staff]" -> "Iono's Kilowattrel"
@@ -315,12 +336,12 @@ export function nameIsInText(cardName = "", textLetters = "", textWords = new Se
  *   read        { name, number, clues, text } from the card reader
  *   candidates  catalog rows with that number (other rows are ignored)
  *   factsById   Map of catalog id -> cardFactsFromDetails()
- * Returns { card, sure, others, why, choices }. sure is true when the card's name is in
+ * Returns { card, sure, others, why, choices, more }. sure is true when the card's name is in
  * what was read, or two different kinds of clue agree. A card that is the only one with the
  * number, with nothing else to go on, is offered as a choice and not filed.
  */
 export function pickCardByNumber({ name = "", number = "", clues = {}, text = "" } = {}, candidates = [], factsById = new Map()) {
-  const none = { card: null, sure: false, others: 0, why: [], choices: [] };
+  const none = { card: null, sure: false, others: 0, why: [], choices: [], more: [] };
   if (!String(number || "").trim()) return none;
   const textLetters = lettersOf(`${name}\n${text}`);
   const textWords = new Set(textLetters.split(" ").filter((word) => word.length >= 3));
@@ -376,14 +397,13 @@ export function pickCardByNumber({ name = "", number = "", clues = {}, text = ""
     return cardsWithNumber === 1 && only.length ? { ...none, choices: [only[0].row] } : none;
   }
   const list = mainPrintings(scored.filter((entry) => entry.score > top - 2));
-  const choices = [...list].sort((a, b) => b.score - a.score).slice(0, 4).map((entry) => entry.row);
-  if (list.length !== 1) return { ...none, choices };
+  if (list.length !== 1) return { ...none, ...splitOffer([...list].sort((a, b) => b.score - a.score).map((entry) => entry.row)) };
   const picked = list[0];
   // Something read disagrees (an HP misread, say): offered, not filed.
   if (picked.conflicts) return { ...none, choices: [picked.row] };
   const others = new Set(scored.filter((entry) => entry !== picked && entry.score > top - 2).map((entry) => catalogPrintingKey(entry.row))).size;
   const sure = picked.why.has("name") || picked.why.size >= 2;
-  return { card: picked.row, sure, others, why: [...picked.why], choices: [] };
+  return { card: picked.row, sure, others, why: [...picked.why], choices: [], more: [] };
 }
 
 /**
@@ -391,15 +411,15 @@ export function pickCardByNumber({ name = "", number = "", clues = {}, text = ""
  *   row         the scan list's row: cardName, cardNumber, setName (typed by the person), scanClues, scanText
  *   fetchCards  ({ names, species, setCodes }) => Promise<{ rows, facts }>
  *   mapCard     turns a catalog row into the app's card
- * Returns { card, others, byClues, choices }. card is set only for a sure pick; an unsure one
- * is the single entry of choices.
+ * Returns { card, others, byClues, choices, more }. card is set only for a sure pick; an unsure
+ * one is the single entry of choices.
  *
  * Two ways in: the name read from the card with the names found in its text, and (Nov 26
  * 2026, dark foil cards) the species from the Pokédex line when the name read is just that
  * species or missing. A card whose number was read and whose name was not is pickCardByNumber's.
  */
 export async function matchScanRowByClues(row = {}, { fetchCards, mapCard = (card) => card } = {}) {
-  const none = { card: null, others: 0, byClues: false, choices: [] };
+  const none = { card: null, others: 0, byClues: false, choices: [], more: [] };
   const clues = row?.scanClues;
   if (!clues || typeof clues !== "object" || typeof fetchCards !== "function") return none;
   // Dec 12 2026: the reader can return a curly apostrophe ("Professor’s Research"); the catalog's is straight.
@@ -420,5 +440,5 @@ export async function matchScanRowByClues(row = {}, { fetchCards, mapCard = (car
   const picked = pickCardByClues({ name, otherNames, number, clues, text: row.scanText, species: bySpecies ? species : "" }, cards, factsById);
   // A pick resting on one kind of clue alone is offered as a choice, not filed.
   if (picked.card && !picked.sure) return { ...none, choices: [picked.card] };
-  return { card: picked.card, others: picked.others, byClues: Boolean(picked.card), choices: picked.choices || [] };
+  return { card: picked.card, others: picked.others, byClues: Boolean(picked.card), choices: picked.choices || [], more: picked.more || [] };
 }

@@ -1447,3 +1447,44 @@ change: the filters use the `catalog_item_type` column the search views already 
   - All 34 CI node commands passed, lint included. Largest chunk 1932.6 KB (budget 2304).
   - These browser suites passed: collection-sets, code3-workspace, multi-game, collection-portfolio,
     app-render-regressions, legacy-collection-presentation and beta-smoke.
+
+### December 13: Market search stops preparing the bundled catalog again on every search
+
+- **What was slow.** After the server answers, a Market search also looks through the 3,887 bundled
+  products. The search index was remembered per list, but each search passes a freshly filtered list, so
+  nothing was ever reused: every search cleaned all the product text again, read every product's barcodes
+  and SKUs twice, and looked the barcode evidence up again for each one.
+- **What changed.**
+  - `src/utils/catalogSearchUtils.js`: each product's search entry and exact-match text are kept for as
+    long as that product object is. Typo checks are remembered within one search, because the same few
+    thousand words repeat across products.
+  - `src/utils/scanMatchUtils.js` and `src/utils/catalogBarcodeLookup.mjs`: a product's identifiers are
+    read once, with one evidence lookup.
+  - `src/utils/catalogSortUtils.js`: one shared `Intl.Collator` instead of `localeCompare` with options.
+  - `src/App.jsx`: the exact-match pass reads the kept text.
+- **Rule to keep.** Products must be replaced, never edited in place, or a search would see the old text.
+  Nothing in `src/` edits one in place today.
+- **Measured in Node, with the bundled catalog** (the in-app part of one search, not the server's part):
+
+  | Search | Before | After |
+  |---|---|---|
+  | First search of a session | 288-375 ms | 145-190 ms |
+  | pikachu | 255-287 ms | 12 ms |
+  | charizard ex 199 | 262-271 ms | 15 ms |
+  | prismatic evolutions elite trainer box | 371 ms | 34 ms |
+  | 196214108417 (barcode) | 160-209 ms | 6 ms |
+
+  It keeps about 8 MB in memory. The first version kept 15 MB; the word lists now share one copy of each
+  word.
+- **Same results.** 551 searches (names, sets, card numbers, barcodes, SKUs, typos, Japanese names, odd
+  input) gave exactly the same rows, order, scores and reasons on the old and new code.
+- **Checks.**
+  - `scripts/test-should-batch2.mjs` has two new tests: remembered products answer the same as fresh
+    ones, are read once and are read again when replaced; and the catalog sort matches `localeCompare`.
+  - All 34 CI node commands passed, lint included. Largest chunk 1932.6 KB (budget 2304).
+  - These browser suites passed: multi-game, beta-smoke, adaptive-restock-home, code3-workspace,
+    add-scan-layout, manual-lifecycles, collection-portfolio, app-render-regressions, continuous-scan,
+    product-photo-lookup and search-state-lifecycle.
+- **For the next person.** A fresh worktree has no `public/ocr` (it is generated and ignored by git), so
+  continuous-scan fails there with "Still couldn't read that card" on any code until
+  `scripts/prepare-scout-ocr.mjs` has run.

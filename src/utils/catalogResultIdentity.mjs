@@ -258,6 +258,9 @@ export function cardNameForChoice(name = "") {
  *   4. Otherwise nothing is filed: the cards either way found are offered, the number's first.
  * choicesBy says what to tell the person: "number" (the name was hard to read),
  * "" (the number was hard to read) or "either".
+ * choices are the first four; more are the rest that fit as well, shown after them (Dec 13
+ * 2026). A long list that only the name led to is left out when the number offered a card:
+ * those do not fit as well as it does.
  */
 export function settleScanMatch(byNumber = {}, byClues = {}) {
   const numberChoices = byNumber?.choices || [], clueChoices = byClues?.choices || [];
@@ -265,7 +268,10 @@ export function settleScanMatch(byNumber = {}, byClues = {}) {
   if (byClues?.card) return byClues;
   if (byNumber?.card && !clueChoices.length) return byNumber;
   const offered = [...(byNumber?.card ? [byNumber.card] : numberChoices), ...clueChoices];
-  const choices = offered.filter((card, index) => card && offered.findIndex((other) => String(other?.id) === String(card.id)) === index).slice(0, 4);
+  const once = (cards) => cards.filter((card, index) => card && cards.findIndex((other) => String(other?.id) === String(card.id)) === index);
+  const choices = once(offered).slice(0, 4);
   const fromNumber = Boolean(byNumber?.card || numberChoices.length), fromClues = clueChoices.length > 0;
-  return { card: null, others: 0, choices, choicesBy: fromNumber && fromClues ? "either" : fromNumber ? "number" : "" };
+  const clueMore = fromNumber && !fromClues ? [] : byClues?.more || [];
+  const more = once([...offered, ...(byNumber?.more || []), ...clueMore]).slice(choices.length);
+  return { card: null, others: 0, choices, more, choicesBy: fromNumber && fromClues ? "either" : fromNumber ? "number" : "" };
 }

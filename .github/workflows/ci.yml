@@ -193,6 +193,8 @@ jobs:
           scripts/test-wrapper-geometry.mjs
       - name: Catalog new sets (Postgres)
         run: node --no-warnings scripts/test-catalog-new-sets-postgres.mjs
+      - name: Price drop alerts (Postgres)
+        run: node --no-warnings scripts/test-price-drop-alerts-postgres.mjs
       - name: Build
         run: npm run build
       - name: Chunk size report

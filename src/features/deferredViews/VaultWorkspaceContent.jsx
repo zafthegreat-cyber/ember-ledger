@@ -155,6 +155,7 @@ export default function VaultWorkspaceContent({ scope }) {
     vaultSetViewMode,
     vaultSort,
     vaultStatusLabel,
+    vaultStatusShown,
     vaultSubTab,
     vaultTypeFilter,
     vaultTypeOptions,
@@ -171,7 +172,7 @@ export default function VaultWorkspaceContent({ scope }) {
   } = scope;
 
   function renderDeferredVaultWorkspace() {
-    return (<LazyToolBoundary label="Loading Vault...">
+    return (<LazyToolBoundary label="Loading your collection...">
             <VaultPage renderHeader={renderVaultHeader} showDashboard={vaultSubTab === "overview"} {...vaultDashboardProps}>
             {(vaultSubTab === "overview" || vaultSubTab === "collection") ? (
             <>
@@ -183,7 +184,7 @@ export default function VaultWorkspaceContent({ scope }) {
                   <p>{vaultItems.length ? "Search, filter, and open grouped items." : "Add your first item or scan a product when ready."}</p>
                 </div>
                 <div className="vault-heading-actions">
-                  <div className="vault-showcase-toggle" role="group" aria-label="Vault display mode">
+                  <div className="vault-showcase-toggle" role="group" aria-label="Collection display mode">
                     {[
                       ["standard", "Standard"],
                       ["showcase", "Showcase"],
@@ -207,7 +208,7 @@ export default function VaultWorkspaceContent({ scope }) {
               </div>
 
               {vaultItems.length ? (
-              <div className="vault-collection-summary" aria-label="Vault owned item summary">
+              <div className="vault-collection-summary" aria-label="Owned item summary">
                 <div>
                   <span>Collection value</span>
                   <strong>{vaultMarketValueDisplay === "Price data unavailable" ? "No value yet" : vaultMarketValueDisplay}</strong>
@@ -232,7 +233,7 @@ export default function VaultWorkspaceContent({ scope }) {
               ) : null}
 
               {vaultItems.length ? (
-                <div className="vault-home-preview-grid" aria-label="Vault 2.0 collection previews">
+                <div className="vault-home-preview-grid" aria-label="Collection previews">
                   <button type="button" className="vault-home-preview-card vault-home-preview-card--sets" onClick={() => {
                     if (!featureAllowed("set_completion")) return openLockedFeatureNotice("set_completion");
                     if (topVaultSetProgress) setSelectedVaultSetId(topVaultSetProgress.id);
@@ -263,7 +264,7 @@ export default function VaultWorkspaceContent({ scope }) {
                   }}>
                     <span>Recent Additions</span>
                     <strong>{recentVaultItems.length ? recentVaultItems[0].name : "None"}</strong>
-                    <small>{recentVaultItems.length ? `Qty ${recentVaultItems[0].quantity || 1} - ${vaultStatusLabel(normalizeVaultStatus(recentVaultItems[0]))}` : "New items will appear here."}</small>
+                    <small>{recentVaultItems.length ? `Qty ${recentVaultItems[0].quantity || 1} - ${vaultStatusShown(normalizeVaultStatus(recentVaultItems[0]))}` : "New items will appear here."}</small>
                   </button>
                 </div>
               ) : null}
@@ -288,7 +289,7 @@ export default function VaultWorkspaceContent({ scope }) {
                       </div>
                     ))}
                   </div>
-                  <div className="price-reliability-summary" aria-label="Vault valuation reliability">
+                  <div className="price-reliability-summary" aria-label="How reliable your values are">
                     <div>
                       <h4>Valuation reliability</h4>
                       <p>Valuation is estimated from items with known values. Items with missing or manual prices may need review.</p>
@@ -351,7 +352,7 @@ export default function VaultWorkspaceContent({ scope }) {
                 <article className="vault-empty-action-card" aria-label="Empty Collection first actions">
                   <span className="trust-badge trust-badge--secure">Empty Collection</span>
                   <h3>Start with one reviewed item.</h3>
-                  <p>Add a card, sealed product, binder page, or import list. Vault keeps wants list wants, sealed products, and owned cards separate.</p>
+                  <p>Add a card, sealed product, binder page, or import list. Wants, sealed products, and owned cards stay separate.</p>
                   <div className="quick-actions">
                     <button type="button" onClick={openVaultQuickAddFlow}>Add first item</button>
                     <button type="button" className="secondary-button" onClick={openVaultScanFlow}>Scan card</button>
@@ -361,13 +362,13 @@ export default function VaultWorkspaceContent({ scope }) {
               ) : null}
 
               {vaultItems.length ? (
-                <div className="vault-primary-controls" aria-label="Vault search and active filters">
+                <div className="vault-primary-controls" aria-label="Collection search and active filters">
                   <label className="vault-filter-field vault-search-field">
                     <span>Search collection</span>
-                    <input className="vault-search-input" value={vaultSearch} onChange={(event) => setVaultSearch(event.target.value)} placeholder="Search Vault" />
+                    <input className="vault-search-input" value={vaultSearch} onChange={(event) => setVaultSearch(event.target.value)} placeholder="Search your collection" />
                   </label>
                   {vaultActiveFilterCount ? (
-                    <div className="vault-active-filter-chips" aria-label="Active Vault filters">
+                    <div className="vault-active-filter-chips" aria-label="Active collection filters">
                       {vaultSearch ? <span>Search: {vaultSearch}</span> : null}
                       {vaultFilter !== "all" ? <span>Status: {VAULT_FILTER_OPTIONS.find((option) => option.value === vaultFilter)?.label || vaultFilter}</span> : null}
                       {vaultTypeFilter !== "all" ? <span>Type: {vaultTypeFilter}</span> : null}
@@ -451,7 +452,7 @@ export default function VaultWorkspaceContent({ scope }) {
               </details>
               ) : null}
 
-              <div className="vault-view-strip" aria-label="Vault view choices">
+              <div className="vault-view-strip" aria-label="Collection view choices">
                 {[
                   { label: "Collection", tab: "collection" },
                   { label: "Set Mastery", tab: "sets", feature: "set_completion" },
@@ -462,7 +463,7 @@ export default function VaultWorkspaceContent({ scope }) {
                   <button
                     key={item.label}
                     type="button"
-                    aria-label={`Vault section ${item.label}`}
+                    aria-label={`Collection section ${item.label}`}
                     className={vaultSubTab === item.tab || (item.tab === "collection" && vaultSubTab === "overview") ? "active" : ""}
                     onClick={() => {
                       if (item.feature && !featureAllowed(item.feature)) return openLockedFeatureNotice(item.feature);
@@ -474,12 +475,12 @@ export default function VaultWorkspaceContent({ scope }) {
                 ))}
               </div>
               {vaultItems.length > 0 && vaultDisplayMode === "showcase" ? (
-                <section className="vault-showcase-panel" aria-label="Vault 3D Collector Showcase">
+                <section className="vault-showcase-panel" aria-label="3D Collector Showcase">
                   <div className="compact-card-header">
                     <div>
                       <span className="trust-badge trust-badge--secure">3D Collector Showcase</span>
                       <h3>Collection pieces with depth</h3>
-                      <p>Preview cards, sealed products, slabs, and supplies without replacing the standard Vault list. Images and values are local records or saved estimates.</p>
+                      <p>Preview cards, sealed products, slabs, and supplies without replacing the standard collection list. Images and values are local records or saved estimates.</p>
                     </div>
                     <button type="button" className="secondary-button" onClick={() => setVaultDisplayMode("standard")}>Standard view</button>
                   </div>
@@ -487,7 +488,7 @@ export default function VaultWorkspaceContent({ scope }) {
                     {visibleVaultItems.slice(0, 8).map((item) => {
                       const totalValue = vaultItemTotalMarketValue(item);
                       const itemKind = detectCollectorItemVisualType(item);
-                      const statusLabel = vaultStatusLabel(normalizeVaultStatus(item));
+                      const statusLabel = vaultStatusShown(normalizeVaultStatus(item));
                       const conditionLabel = item.conditionName || item.condition || (isInventorySealedProduct(item) ? "Sealed status to check" : "Condition pending");
                       const notesLabel = item.collectorNotes || item.notes || item.actionNotes || "No collector notes yet.";
                       const valueLabel = totalValue ? `${money(totalValue)} saved estimate` : "No value saved yet";
@@ -530,7 +531,7 @@ export default function VaultWorkspaceContent({ scope }) {
                 </section>
               ) : null}
               {vaultItems.length > 0 && vaultDisplayMode === "shelf" ? (
-                <section className="vault-showcase-panel sealed-product-shelf-panel" aria-label="Vault Sealed Product Shelf">
+                <section className="vault-showcase-panel sealed-product-shelf-panel" aria-label="Sealed Product Shelf">
                   <div className="compact-card-header">
                     <div>
                       <span className="trust-badge trust-badge--secure">Sealed Product Shelf</span>
@@ -576,11 +577,11 @@ export default function VaultWorkspaceContent({ scope }) {
                     <div>
                       <span className="trust-badge trust-badge--secure">Collection Gallery</span>
                       <h3>Collector wall</h3>
-                      <p>Browse cards, sealed products, wants list wants, fallback items, and Set Shelf groups as a visual gallery. Standard Vault remains the source of truth.</p>
+                      <p>Browse cards, sealed products, wants, fallback items, and Set Shelf groups as a visual gallery. The standard collection list stays the main record.</p>
                     </div>
                     <button type="button" className="secondary-button" onClick={() => setVaultDisplayMode("standard")}>Standard view</button>
                   </div>
-                  <div className="vault-gallery-filter-row" role="group" aria-label="Vault Gallery filters">
+                  <div className="vault-gallery-filter-row" role="group" aria-label="Gallery filters">
                     {[
                       ["all", "All"],
                       ["card", "Cards"],
@@ -639,7 +640,7 @@ export default function VaultWorkspaceContent({ scope }) {
                   ) : (
                     <EtMockupEmptyState
                       title="Add items to build your collection gallery."
-                      detail="This filter has no gallery items yet. Add cards, sealed products, wishlist wants, or Set Shelf groups to fill the wall."
+                      detail="This filter has no gallery items yet. Add cards, sealed products, wants, or Set Shelf groups to fill the wall."
                       action={<EtMockupButton variant="secondary" onClick={() => setVaultGalleryFilter("all")}>Show all gallery items</EtMockupButton>}
                     />
                   )}
@@ -667,7 +668,7 @@ export default function VaultWorkspaceContent({ scope }) {
                     <div>
                       <span className="trust-badge trust-badge--secure">Master cards</span>
                       <h3>Card identities first</h3>
-                      <p>Variants, duplicates, graded copies, and wants list wants stay grouped under the same card.</p>
+                      <p>Variants, duplicates, graded copies, and wants stay grouped under the same card.</p>
                     </div>
                     <strong>{visibleVaultMasterCards.length} group{visibleVaultMasterCards.length === 1 ? "" : "s"}</strong>
                   </div>
@@ -778,7 +779,7 @@ export default function VaultWorkspaceContent({ scope }) {
               ) : null}
               {vaultItems.length ? (
               <PaginationControls
-                label="Vault Items"
+                label="Collection items"
                 page={pagedVaultItems.page}
                 pageCount={pagedVaultItems.pageCount}
                 totalCount={pagedVaultItems.total}
@@ -799,7 +800,7 @@ export default function VaultWorkspaceContent({ scope }) {
                 <div className="compact-card-header">
                   <div>
                     <h2>Wants / ISO</h2>
-                    <p>Wanted items stay separate from owned Vault records and Business inventory. This is local planning only with no automatic matching or live seller offers.</p>
+                    <p>Wanted items stay separate from the items you own and Business inventory. This is local planning only with no automatic matching or live seller offers.</p>
                   </div>
                   <div className="quick-actions">
                     <button
@@ -1117,7 +1118,7 @@ export default function VaultWorkspaceContent({ scope }) {
                       <div className="compact-card-header">
                         <div>
                           <h3>Missing cards</h3>
-                          <p>{selectedVaultSet.missingBasis === "numbers" ? `Card numbers from this ${selectedVaultSet.totalCards}-card set that are not in your Vault yet. Names show where the catalog knows them.` : selectedVaultSet.missingSupported ? "Catalog cards not yet matched to your Vault." : "Missing count needs checklist data before this set can show true missing cards."}</p>
+                          <p>{selectedVaultSet.missingBasis === "numbers" ? `Card numbers from this ${selectedVaultSet.totalCards}-card set that are not in your Vault yet. Names show where the catalog knows them.` : selectedVaultSet.missingSupported ? "Catalog cards not yet matched to your collection." : "Missing count needs checklist data before this set can show true missing cards."}</p>
                         </div>
                       </div>
                       <div className={`vault-set-product-grid vault-set-card-row-grid${vaultSetViewMode === "list" ? " vault-set-product-grid--list" : ""}`}>
@@ -1133,7 +1134,7 @@ export default function VaultWorkspaceContent({ scope }) {
                         )) : (
                           <div className="small-empty-state">
                             <strong>{selectedVaultSet.missingSupported ? "No missing catalog cards found." : "Missing count needs checklist data."}</strong>
-                            <span>{selectedVaultSet.missingSupported ? "This set may need more catalog data, or your collection is complete for known cards." : "Full checklist not available yet. Vault will show tracked items and wishlist cards without inventing missing cards."}</span>
+                            <span>{selectedVaultSet.missingSupported ? "This set may need more catalog data, or your collection is complete for known cards." : "Full checklist not available yet. You will see tracked items and wanted cards, never made-up missing cards."}</span>
                           </div>
                         )}
                       </div>
@@ -1145,7 +1146,7 @@ export default function VaultWorkspaceContent({ scope }) {
                       <div className="compact-card-header">
                         <div>
                           <h3>Wants gaps</h3>
-                          <p>Wanted items tied to this set stay separate from owned Vault records.</p>
+                          <p>Wanted items tied to this set stay separate from the cards you own.</p>
                         </div>
                       </div>
                       <div className={`vault-set-product-grid vault-set-card-row-grid${vaultSetViewMode === "list" ? " vault-set-product-grid--list" : ""}`}>
@@ -1299,7 +1300,7 @@ export default function VaultWorkspaceContent({ scope }) {
                               <h3>{item.name}</h3>
                               <p className="compact-subtitle">{setSummary?.unknownSet ? "Set unknown" : setSummary?.name || vaultItemSetLabel(item) || "Set unknown"}</p>
                             </div>
-                            <span className={statusClass(vaultStatusLabel(normalizeVaultStatus(item)))}>{vaultStatusLabel(normalizeVaultStatus(item))}</span>
+                            <span className={statusClass(vaultStatusLabel(normalizeVaultStatus(item)))}>{vaultStatusShown(normalizeVaultStatus(item))}</span>
                           </div>
                           <div className="vault-card-facts">
                             <p><span>Qty</span><strong>{item.quantity || 1}</strong></p>
@@ -1317,7 +1318,7 @@ export default function VaultWorkspaceContent({ scope }) {
                 ) : (
                   <div className="empty-state small-empty-state">
                     <h3>No sealed products yet.</h3>
-                    <p>Add sealed products with a known set when possible. If the set is uncertain, Vault will keep it as Set unknown.</p>
+                    <p>Add sealed products with a known set when possible. If the set is uncertain, the item stays as Set unknown.</p>
                     <button type="button" onClick={() => openProductAddFlow({ source: "vault-sealed-empty", destinations: { vault: true }, seed: { productType: "Sealed Product" } })}>Add sealed product</button>
                   </div>
                 )}
@@ -1352,7 +1353,7 @@ export default function VaultWorkspaceContent({ scope }) {
                     <button type="button" className="home-list-row" key={item.id} onClick={() => setSelectedVaultDetailId(item.id)}>
                       <span>
                         <strong>{item.name}</strong>
-                        <small>{[vaultItemSetLabel(item), vaultStatusLabel(normalizeVaultStatus(item)), `Qty ${item.quantity || 1}`].filter(Boolean).join(" | ")}</small>
+                        <small>{[vaultItemSetLabel(item), vaultStatusShown(normalizeVaultStatus(item)), `Qty ${item.quantity || 1}`].filter(Boolean).join(" | ")}</small>
                       </span>
                       <b>{vaultItemLastUpdatedLabel(item)}</b>
                     </button>

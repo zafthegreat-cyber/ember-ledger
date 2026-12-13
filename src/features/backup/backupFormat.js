@@ -348,7 +348,7 @@ export function explainBackupVerification({ finalVerification, selfVerificationP
   if (finalVerification && !finalVerification.valid) {
     const errors = (finalVerification.errors || []).filter(Boolean);
     if (finalVerification.errorCode === "MAX_FILE_SIZE") {
-      reasons.push(`The backup file came out at ${formatByteLimit(byteLength)}, which is larger than this app can re-open. Try exporting the Vault and the business records separately.`);
+      reasons.push(`The backup file came out at ${formatByteLimit(byteLength)}, which is larger than this app can re-open. Try exporting the collection and the business records separately.`);
     } else if (errors.length) {
       reasons.push(`The finished file did not pass its own integrity check: ${errors.join(" ")}`);
     } else {

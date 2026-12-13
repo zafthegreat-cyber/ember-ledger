@@ -21,8 +21,9 @@ export function catalogBarcodeEvidenceForProduct(product = {}) {
   return entry;
 }
 
-export function verifiedBarcodeEntriesForProduct(product = {}) {
-  return (catalogBarcodeEvidenceForProduct(product)?.barcodes || []).map(row => ({
+// A caller that checks many values for one product looks the evidence up once and passes it in.
+export function verifiedBarcodeEntriesForProduct(product = {}, entry = catalogBarcodeEvidenceForProduct(product)) {
+  return (entry?.barcodes || []).map(row => ({
     identifierType: row.type,
     identifierValue: row.value,
     source: row.sourcePage,
@@ -31,8 +32,8 @@ export function verifiedBarcodeEntriesForProduct(product = {}) {
   }));
 }
 
-export function isRejectedImportedBarcode(product, value) {
-  return (catalogBarcodeEvidenceForProduct(product)?.rejectedImportedBarcodes || []).some(row => identifiersMatch(row.value, value));
+export function isRejectedImportedBarcode(product, value, entry = catalogBarcodeEvidenceForProduct(product)) {
+  return (entry?.rejectedImportedBarcodes || []).some(row => identifiersMatch(row.value, value));
 }
 
 // Use only for a new, reviewable draft. Existing stored catalog/owned rows stay intact.

@@ -48,7 +48,7 @@ export default function WhatsNewContent({ scope, args = [] }) {
       },
       {
         title: "Daily Refresh",
-        body: "A tighter overview with the Restocks, Vault, Market, and Business daily loop.",
+        body: "A tighter overview with the Restocks, Collection, Market, and Business daily loop.",
         type: "New feature",
         priority: "normal",
       },

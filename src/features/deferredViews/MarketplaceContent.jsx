@@ -286,12 +286,12 @@ export default function MarketplaceContent({ scope }) {
           </article>
         </section>
 
-        <section className="marketplace-listing-health-grid" aria-label="Harbor listing health and proof timeline">
+        <section className="marketplace-listing-health-grid" aria-label="Listing health and proof timeline">
           <article className="marketplace-listing-health-card">
             <div className="compact-card-header">
               <div>
                 <p className="section-kicker">Listing Health</p>
-                <h3>{listingHealthScore >= 82 ? "Harbor listings look ready for review." : "Harbor listings need cleanup before they move."}</h3>
+                <h3>{listingHealthScore >= 82 ? "Your listings look ready for review." : "Some listings need cleanup before they move."}</h3>
                 <p>Health checks photos, condition, price, safety wording, and review flags without publishing or charging anyone.</p>
               </div>
               <div className="marketplace-health-score" aria-label={`Listing health ${listingHealthScore}%`}>
@@ -341,11 +341,11 @@ export default function MarketplaceContent({ scope }) {
               <div>
                 <p className="section-kicker">Proof Timeline</p>
                 <h3>{proofTimelineListing?.title || proofTimelineListing?.productName || "Start with listing proof."}</h3>
-                <p>Proof makes Harbor safer: photos, condition, review status, receipts, tracking, and issue evidence stay connected.</p>
+                <p>Proof makes selling safer: photos, condition, review status, receipts, tracking, and issue evidence stay connected.</p>
               </div>
               <span className="status-badge">{proofTimelineQuality?.photoAvailable ? "Proof started" : "Needs photos"}</span>
             </div>
-            <div className="proof-timeline-stepper" aria-label="Harbor proof timeline steps">
+            <div className="proof-timeline-stepper" aria-label="Proof timeline steps">
               {proofTimelineSteps.map((step, index) => (
                 <article className={`proof-timeline-step proof-timeline-step--${step.state}`} key={step.label}>
                   <span>{index + 1}</span>
@@ -364,7 +364,7 @@ export default function MarketplaceContent({ scope }) {
             </div>
             <div className="marketplace-proof-note">
               <strong>What happens next</strong>
-              <span>Harbor keeps proof visible for listing review and future Archive records. It does not process payment, shipping labels, or disputes automatically.</span>
+              <span>Proof stays visible for listing review and future Archive records. Code 3 TCG does not process payment, shipping labels, or disputes automatically.</span>
             </div>
           </article>
         </section>

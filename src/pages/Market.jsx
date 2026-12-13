@@ -194,7 +194,7 @@ export default function MarketPage(props) {
         ariaLabel="Market Command Center"
         label="Market"
         title={fullBoard ? "Market Command Center" : "Market"}
-        description={fullBoard ? "Search products, compare fair-value context, manage watch targets, and move researched items into Vault or Exchange without checkout, stock promises, or seller matching." : "Search a card or product, see its price range, and watch the ones you care about."}
+        description={fullBoard ? "Search products, compare fair-value context, manage watch targets, and move researched items into your collection or Exchange without checkout, stock promises, or seller matching." : "Search a card or product, see its price range, and watch the ones you care about."}
         primaryAction={{ label: "Search Market", icon: "search", onClick: marketFocusSearch }}
         secondaryActions={[
           { label: "Check Deal", icon: "market", onClick: openDealFinderModal },
@@ -376,7 +376,7 @@ export default function MarketPage(props) {
             <article>
               <span>What should I do next?</span>
               <h3>Set a target before chasing the drop.</h3>
-              <p>Watch the product, compare fair range, and save the decision to Vault if it matters to your collection.</p>
+              <p>Watch the product, compare fair range, and save it to your collection if it matters to you.</p>
               <button type="button" className="command-board-v4-primary-action" onClick={() => setTideTradrSubTab("watch")}>Open Watch Center</button>
             </article>
             <article>

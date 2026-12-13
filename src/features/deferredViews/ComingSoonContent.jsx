@@ -42,7 +42,7 @@ export default function ComingSoonContent({ scope, args = [] }) {
               <h2>Core app first. Future systems later.</h2>
               <p>
                 Coming Soon is a planning view only. Nothing on this page turns on Kid Mode, Spark Points, friends, marketplace selling,
-                partner shops, Vault Play, payments, notifications, or backend workflows.
+                partner shops, card play, payments, notifications, or backend workflows.
               </p>
             </div>
             <dl className="coming-soon-summary">

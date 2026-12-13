@@ -49,7 +49,7 @@ export default function MembershipContent({ scope }) {
     const adminStatusVisible = Boolean(adminViewingAsAdmin && !isPreview);
     const freeCoreFeatures = [
       {
-        title: "Protected Vault",
+        title: "Protected collection",
         detail: "Manual card, sealed, graded, wishlist, folder, and set tracking stay in the core collector app.",
         meta: "Collector",
         icon: "vault",
@@ -129,7 +129,7 @@ export default function MembershipContent({ scope }) {
             label: "Access Model",
             title: "Free stays useful. Paid tiers add scale and support.",
             items: [
-              { key: "free", icon: "vault", label: "Core collecting", detail: "Vault, Market, Business basics" },
+              { key: "free", icon: "vault", label: "Core collecting", detail: "Collection, Market, Business basics" },
               { key: "scout", icon: "scout", label: "Fair Restocks", detail: "Reports stay current and safe", action: () => document.getElementById("membership-scout-guardrails")?.scrollIntoView({ behavior: "smooth", block: "start" }) },
               { key: "family", icon: "community", label: "Family access", detail: "Special needs and kid support path" },
               { key: "seller", icon: "market", label: "Seller scale", detail: allowed("seller_tools") ? "Enabled for this account" : "Locked until enabled" },

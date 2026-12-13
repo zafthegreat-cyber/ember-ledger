@@ -53,7 +53,7 @@ test("the two AIs disagreeing files nothing; cards named by more signals come fi
   assert.equal(ids(decision)[0], "c", "the card the reader also offered comes first");
   assert.equal(ids(decision).length, 3);
   const many = combineScanSignals([{ source: "text", choices: [A, B, C, D, E] }]);
-  assert.equal(many.choices.length, 4, "at most four choices");
+  assert.equal(many.choices.length, 5, "every choice is offered");
   assert.deepEqual(combineScanSignals([]), { card: null, choices: [], agreedBy: [], conflict: false, settledBy: [] });
   assert.equal(combineScanSignals([null, { card: A }]).card, null, "a signal without a source is ignored");
 });
@@ -74,6 +74,16 @@ test("plain words, when to ask the AI, and which AI answers are usable", () => {
     { found: true, itemType: "card", name: "", cardNumber: "" },
   ]);
   assert.deepEqual(answers.map((answer) => answer.name || answer.cardNumber), ["Pikachu", "4/102"]);
+});
+
+test("a long list of equal fits is offered last and never helps file a card (Dec 13 2026)", () => {
+  const list = { source: "text", choices: [A, B], more: [C, D, E] };
+  assert.deepEqual(ids(combineScanSignals([list])), ["a", "b", "c", "d", "e"]);
+  const named = combineScanSignals([list, { source: "claude", card: D }]);
+  assert.equal(named.card, null, "the AI alone names it: a card far down a long list is not agreement");
+  assert.deepEqual(ids(named), ["d", "a", "b", "c", "e"], "the AI's card comes first, each card once");
+  assert.equal(combineScanSignals([list, { source: "claude", card: B }]).card, B, "one of the first choices still agrees, as before");
+  assert.equal(combineScanSignals([{ source: "text", card: A, more: [B] }, { source: "openai", card: B, strong: false }]).card, A);
 });
 
 test("the live matcher: the picture memory and the AI check the text (Nov 29 2026)", async () => {
@@ -100,18 +110,25 @@ test("the live matcher: the picture memory and the AI check the text (Nov 29 202
     { id: "bothAis", ...unread },
     { id: "aisSplit", ...unread },
     { id: "noAi", cardName: "Pikachu", cardNumber: "", scanClues: null },
+    { id: "fiveFit", cardName: "Machoke", cardNumber: "", scanClues: {} },
+    { id: "fiveFitAi", cardName: "Machoke", cardNumber: "", scanClues: {} },
   ] };
+  // Dec 13 2026: five printings fit equally, and every one is offered.
+  const machokes = [1, 2, 3, 4, 5].map((at) => ({ id: `machoke-${at}`, name: "Machoke", setName: `Set ${at}`, cardNumber: `${at}/99` }));
   const answer = (name, cardNumber, source) => ({ found: true, itemType: "card", name, cardNumber, confidence: "high", source });
   const replies = {
     bothAis: [answer("Charizard", "4/102", "claude"), answer("Charizard", "4/102", "openai")],
     aisSplit: [answer("Charizard", "4/102", "claude"), answer("Raichu", "026/165", "openai")],
+    fiveFitAi: [answer("Machoke", "5/99", "claude")],
   };
   const asked = [];
-  const photos = new Map([["bothAis", "photo-1"], ["aisSplit", "photo-2"], ["plain", "photo-3"]]);
+  const photos = new Map([["bothAis", "photo-1"], ["aisSplit", "photo-2"], ["plain", "photo-3"], ["fiveFitAi", "photo-4"]]);
   const scope = {
     ...(await import("../src/utils/cardLanguage.mjs")),
     ...(await import("../src/utils/scanSignals.mjs")),
-    matchScannedCardRow: async (row) => ({ card: cards[row.cardName] || null, others: 0 }),
+    matchScannedCardRow: async (row) => (row.cardName !== "Machoke" ? { card: cards[row.cardName] || null, others: 0 }
+      : row.cardNumber ? { card: machokes[4], others: 0 }
+      : { card: null, others: 0, choices: machokes.slice(0, 4), more: machokes.slice(4) }),
     getTideTradrMarketInfo: (product) => ({ currentMarketValue: product.marketPrice }),
     catalogTitle: (product) => product.name,
     cardNameForChoice: (name) => name,
@@ -139,7 +156,7 @@ test("the live matcher: the picture memory and the AI check the text (Nov 29 202
 
   assert.equal(row.disagree.matchState, "review", "the text and a picture that looks the same as another card: nothing is filed");
   assert.equal(row.disagree.matchedChoicesBy, "signals");
-  assert.deepEqual(row.disagree.matchedChoices.map((choice) => choice.product.id).sort(), ["pika", "rai"]);
+  assert.deepEqual(Array.from(row.disagree.matchedChoices, (choice) => choice.product.id).sort(), ["pika", "rai"]);
 
   assert.equal(row.plain.matchState, "matched", "the text alone still files a card nothing disagrees with");
   assert.equal(row.plain.matchedBy, "number");
@@ -154,10 +171,16 @@ test("the live matcher: the picture memory and the AI check the text (Nov 29 202
 
   assert.equal(row.aisSplit.matchState, "review", "the two AIs disagree: both are offered");
   assert.equal(row.aisSplit.aiChecked, true, "a row is asked about once");
-  assert.deepEqual(row.aisSplit.matchedChoices.map((choice) => choice.product.id).sort(), ["char", "rai"]);
+  assert.deepEqual(Array.from(row.aisSplit.matchedChoices, (choice) => choice.product.id).sort(), ["char", "rai"]);
+
+  const offeredIds = (candidate) => Array.from(candidate.matchedChoices, (choice) => choice.product.id);
+  assert.equal(row.fiveFit.matchState, "review");
+  assert.deepEqual(offeredIds(row.fiveFit), machokes.map((card) => card.id), "all five printings are offered, not four");
+  assert.equal(row.fiveFitAi.matchState, "review", "the AI naming the fifth does not file it");
+  assert.deepEqual(offeredIds(row.fiveFitAi), ["machoke-5", "machoke-1", "machoke-2", "machoke-3", "machoke-4"], "but it is offered first");
 
   assert.equal(row.noAi.matchState, undefined, "a row with nothing to check waits, as before");
-  assert.deepEqual(asked.sort(), ["aisSplit", "bothAis"], "the AI is asked only about cards nothing else settled");
+  assert.deepEqual(asked.sort(), ["aisSplit", "bothAis", "fiveFitAi"], "the AI is asked only about cards nothing else settled");
   assert.deepEqual([...photos.keys()], [], "held photos are let go once the card is settled or the AI has looked");
 });
 

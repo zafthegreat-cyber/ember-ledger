@@ -57,6 +57,11 @@ const VISIBLE_PHRASE_REPLACEMENTS = [
   [/Vault value/gi, "Collection value"],
   [/Empty Vault/gi, "Empty Collection"],
   [/Open Vault/gi, "Open Collection"],
+  [/Go to Vault/gi, "Go to Collection"],
+  // These stay in saved records and lookup keys, so they are only renamed on screen.
+  [/\bVault\/Business\b/g, "Collection/Business"],
+  [/\bMoved from The Vault\b/g, "Moved from Collection"],
+  [/\bTrade Source: Vault\b/g, "Trade Source: Collection"],
   [/Start Vault/gi, "Start Collection"],
   [/Add to Vault/gi, "Add to Collection"],
   [/Move to Vault/gi, "Move to Collection"],

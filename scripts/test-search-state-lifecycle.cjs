@@ -9,6 +9,7 @@ const results = [];
 const catalogStub = `
   export const normalizeCatalogQuery = (value) => String(value || '').trim().toLowerCase();
   export const detectCatalogSearchMode = () => 'general';
+  export const catalogRowFitsSearchFilters = () => true;
   export const isCatalogSearchDebugEnabled = () => false;
   export const getCachedCatalogRecommendations = () => null;
   export const getCatalogRecommendations = (args) => new Promise((resolve, reject) => window.requests.push({ kind: 'suggest', args, resolve, reject }));

@@ -1,5 +1,5 @@
-import { identifiersMatch, isLikelyBarcodeValue } from "./barcodeIdentity.mjs";
-import { verifiedBarcodeEntriesForProduct, isRejectedImportedBarcode } from "./catalogBarcodeLookup.mjs";
+import { gtinKey, isLikelyBarcodeValue, normalizeBarcodeValue } from "./barcodeIdentity.mjs";
+import { catalogBarcodeEvidenceForProduct, verifiedBarcodeEntriesForProduct, isRejectedImportedBarcode } from "./catalogBarcodeLookup.mjs";
 import { normalizeCatalogName, searchCatalog } from "./catalogSearchUtils";
 
 export function normalizeScanInput(value) {
@@ -16,7 +16,35 @@ function normalizeIdentifierType(value) {
   return String(value || "").trim().toUpperCase();
 }
 
+// Dec 13 2026 (speeds): every search read all the identifiers of all ~3,900 bundled products twice, and looked
+// the barcode evidence up again for each one. A product's identifiers are read once and kept for as long as that
+// product object is; products are replaced, never edited in place, so a changed product is read again.
+const productIdentifierCache = new WeakMap();
+
 function productIdentifiers(item = {}) {
+  const cached = productIdentifierCache.get(item);
+  if (cached) return cached;
+  const identifiers = readProductIdentifiers(item).map((identifier) => ({
+    identifier,
+    value: normalizeBarcodeValue(identifier.value),
+    gtin: gtinKey(identifier.value),
+  }));
+  productIdentifierCache.set(item, identifiers);
+  return identifiers;
+}
+
+// The same answer as identifiersMatch(query, identifier.value), with both sides prepared once.
+function matchingIdentifiers(normalizedQuery, item, types) {
+  const value = normalizeBarcodeValue(normalizedQuery);
+  if (!value) return [];
+  const gtin = gtinKey(normalizedQuery);
+  return productIdentifiers(item)
+    .filter((entry) => entry.value && types.has(entry.identifier.type) && (entry.value === value || Boolean(gtin && gtin === entry.gtin)))
+    .map((entry) => entry.identifier);
+}
+
+function readProductIdentifiers(item) {
+  const evidence = catalogBarcodeEvidenceForProduct(item);
   const explicit = Array.isArray(item.identifiers) ? item.identifiers : [];
   const fallback = [
     item.upc || item.barcode ? { identifierType: "UPC", identifierValue: item.upc || item.barcode, confidence: "imported" } : null,
@@ -28,7 +56,7 @@ function productIdentifiers(item = {}) {
     .split(/[,\s|]+/)
     .map((identifierValue) => ({ identifierType: "OTHER", identifierValue, confidence: "imported" }))
     .filter((entry) => entry.identifierValue);
-  return [...verifiedBarcodeEntriesForProduct(item), ...explicit, ...fallback, ...fromSearch]
+  return [...verifiedBarcodeEntriesForProduct(item, evidence), ...explicit, ...fallback, ...fromSearch]
     .map((identifier) => ({
       type: normalizeIdentifierType(identifier.identifierType || identifier.identifier_type || identifier.type || identifier.label),
       value: identifier.identifierValue || identifier.identifier_value || identifier.value || "",
@@ -36,7 +64,7 @@ function productIdentifiers(item = {}) {
       confidence: identifier.confidence || identifier.status || "",
       isVerified: Boolean(identifier.isVerified || identifier.is_verified || /^verified$/i.test(String(identifier.confidence || identifier.status || ""))),
     }))
-    .filter((identifier) => identifier.value && !isRejectedImportedBarcode(item, identifier.value));
+    .filter((identifier) => identifier.value && !isRejectedImportedBarcode(item, identifier.value, evidence));
 }
 
 export function matchUpcToProduct(upc, catalog = []) {
@@ -44,8 +72,7 @@ export function matchUpcToProduct(upc, catalog = []) {
   if (!normalized) return [];
   const upcTypes = new Set(["UPC", "EAN", "GTIN"]);
   return catalog
-    .flatMap((item) => productIdentifiers(item)
-      .filter((identifier) => upcTypes.has(identifier.type) && identifiersMatch(normalized, identifier.value))
+    .flatMap((item) => matchingIdentifiers(normalized, item, upcTypes)
       .map((identifier) => ({
         item,
         score: identifier.isVerified ? 1200 : 1080,
@@ -73,8 +100,7 @@ export function matchSkuToProduct(sku, catalog = []) {
     "OTHER",
   ]);
   return catalog
-    .flatMap((item) => productIdentifiers(item)
-      .filter((identifier) => skuTypes.has(identifier.type) && identifiersMatch(normalized, identifier.value))
+    .flatMap((item) => matchingIdentifiers(normalized, item, skuTypes)
       .map((identifier) => ({
         item,
         score: identifier.isVerified ? 1030 : 940,

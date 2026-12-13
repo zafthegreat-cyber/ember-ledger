@@ -218,8 +218,8 @@ export default function DailyOverviewContent({ scope }) {
         key: "vault",
         priority: tideMode === "simple" ? "today" : "optional",
         area: "Vault",
-        title: "Add items to Vault",
-        reason: "Vault changes and collection tasks appear after your first saved item.",
+        title: "Add items to your collection",
+        reason: "Collection changes and tasks appear after your first saved item.",
         actionLabel: "Add to Vault",
         onAction: () => openQuickAddAction("vaultItem"),
         badge: "vault_builder",
@@ -227,7 +227,7 @@ export default function DailyOverviewContent({ scope }) {
         key: "vault",
         priority: "today",
         area: "Vault",
-        title: "Review Vault changes",
+        title: "Review collection changes",
         reason: `${activeVaultItems.length} item${activeVaultItems.length === 1 ? "" : "s"} tracked. Collection value is ${money(vaultValue)}.`,
         actionLabel: "Open Vault",
         onAction: () => setActiveTab("vault"),
@@ -367,7 +367,7 @@ export default function DailyOverviewContent({ scope }) {
       },
       {
         key: "vault",
-        area: "Vault Changes",
+        area: "Collection changes",
         title: activeVaultItems.length ? `${activeVaultItems.length} items tracked` : "Collection starts here",
         value: money(vaultValue),
         detail: activeVaultItems.length ? `${missingSetCardCount} missing set card${missingSetCardCount === 1 ? "" : "s"} visible from Vault Sets.` : "Add items to track collection value and changes.",
@@ -507,7 +507,7 @@ export default function DailyOverviewContent({ scope }) {
           )) : (
             <div className="small-empty-state todays-tide-empty-state">
               <strong>No urgent actions today.</strong>
-              <p>Check Restocks Signals, add to your Vault, or make a market alert when you are ready.</p>
+              <p>Check Restocks Signals, add to your collection, or make a market alert when you are ready.</p>
               <button type="button" className="secondary-button" onClick={openScoutToday}>Check Restocks Signals</button>
             </div>
           )}

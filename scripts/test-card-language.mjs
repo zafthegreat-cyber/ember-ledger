@@ -11,7 +11,7 @@ import vm from "node:vm";
 import { build } from "esbuild";
 import {
   CARD_LANGUAGES, CATALOG_SEARCH_LANGUAGE_OPTIONS, cardLanguageBadge, catalogRowFitsSearchLanguage, catalogSearchLanguageChoice, catalogSearchLanguageLabel, cardLanguageChoices, cardLanguageFromScan, cardLanguageInQuery, cardLanguagePrice,
-  cardLanguagePriceLine, cardLanguagePriceRule, catalogLanguageFor, catalogRowLanguage, isEnglishCard, japaneseSetCodeIn, languageForCatalogCard,
+  cardLanguagePriceLine, cardLanguagePriceNote, cardLanguagePriceRule, catalogLanguageFor, catalogPriceFitsCopy, catalogRowLanguage, isEnglishCard, japaneseSetCodeIn, languageForCatalogCard,
   normalizeCardLanguage, rowsForCardLanguage, titleWithCardLanguage,
 } from "../src/utils/cardLanguage.mjs";
 import {
@@ -41,15 +41,16 @@ test("a language in the app's words, and the catalog it is matched in", () => {
   for (const language of ["French", "German", "Italian", "Spanish", "Portuguese"]) assert.equal(catalogLanguageFor(language), "English", `${language} prints the English sets`);
   assert.equal(catalogLanguageFor("Japanese"), "Japanese");
   assert.equal(catalogLanguageFor("Korean"), "Japanese", "Korean cards print the Japanese set codes and numbers");
-  assert.equal(catalogLanguageFor("Chinese (Traditional)"), "Japanese");
+  assert.equal(catalogLanguageFor("Chinese (Traditional)"), "Chinese (Traditional)", "in the catalog themselves since Dec 12 2026");
   assert.equal(catalogLanguageFor("Chinese (Simplified)"), "", "not in the catalog");
   assert.equal(catalogLanguageFor("Klingon"), "English", "as before languages were picked");
 
   assert.equal(catalogRowLanguage({}), "English");
   assert.equal(catalogRowLanguage({ language: "Japanese" }), "Japanese");
-  const rows = [{ id: "en", language: "English" }, { id: "jp", language: "Japanese" }, { id: "old" }];
+  const rows = [{ id: "en", language: "English" }, { id: "jp", language: "Japanese" }, { id: "old" }, { id: "tw", language: "Chinese (Traditional)" }];
   assert.deepEqual(rowsForCardLanguage(rows, "French").map((row) => row.id), ["en", "old"]);
   assert.deepEqual(rowsForCardLanguage(rows, "Korean").map((row) => row.id), ["jp"]);
+  assert.deepEqual(rowsForCardLanguage(rows, "Chinese (Traditional)").map((row) => row.id), ["tw"]);
   assert.deepEqual(rowsForCardLanguage(rows, "Chinese (Simplified)"), []);
 });
 
@@ -57,20 +58,37 @@ test("the price a copy shows, and the label it wears", () => {
   assert.deepEqual(cardLanguagePriceRule("English"), { source: "own", note: "" });
   assert.deepEqual(cardLanguagePriceRule("Japanese"), { source: "own", note: "" });
   assert.deepEqual(cardLanguagePriceRule("French"), { source: "english", note: "English card's price" }, "owner's yes: European copies show the English card's price, labelled");
-  assert.deepEqual(cardLanguagePriceRule("Korean"), { source: "japanese", note: "Japanese card's price" }, "owner, Nov 29 2026: Korean and Chinese copies show the Japanese card's price, labelled");
-  assert.deepEqual(cardLanguagePriceRule("Chinese (Traditional)"), { source: "japanese", note: "Japanese card's price" });
-  assert.deepEqual(cardLanguagePriceRule("zh-tw"), { source: "japanese", note: "Japanese card's price" });
+  assert.deepEqual(cardLanguagePriceRule("Korean"), { source: "japanese", note: "Japanese card's price" }, "owner, Nov 29 2026: Korean copies show the Japanese card's price, labelled");
+  assert.deepEqual(cardLanguagePriceRule("Chinese (Traditional)"), { source: "chinese", note: "" }, "owner, Dec 13 2026: Chinese cards have their own value");
+  assert.deepEqual(cardLanguagePriceRule("zh-tw"), { source: "chinese", note: "" });
   assert.deepEqual(cardLanguagePriceRule("Chinese (Simplified)"), { source: "none", note: "No price for Simplified Chinese copies yet" }, "no catalog to match");
   assert.deepEqual(cardLanguagePriceRule("Unknown"), { source: "own", note: "" }, "an import that named no language keeps its price");
   assert.equal(cardLanguagePrice("French", 12.5), 12.5, "counted in totals");
   assert.equal(cardLanguagePrice("Korean", 12.5), 12.5, "the Japanese card's price is counted in totals");
-  assert.equal(cardLanguagePrice("Chinese (Traditional)", 12.5), 12.5);
+  assert.equal(cardLanguagePrice("Chinese (Traditional)", 12.5, "Chinese (Traditional)"), 12.5, "the Chinese card's own price");
+  assert.equal(cardLanguagePrice("Chinese (Traditional)", 12.5, "Japanese"), 0, "never the Japanese card's");
+  assert.equal(cardLanguagePrice("Chinese (Traditional)", 12.5, "English"), 0);
+  assert.equal(cardLanguagePrice("Chinese (Traditional)", 12.5), 0, "a card that names no language is English");
+  assert.equal(cardLanguagePrice("Japanese", 12.5, "Chinese (Traditional)"), 0, "and no other copy takes a Chinese card's");
+  assert.equal(cardLanguagePrice("Korean", 12.5, "Japanese"), 12.5);
   assert.equal(cardLanguagePrice("Chinese (Simplified)", 12.5), 0);
+  assert.equal(cardLanguagePrice("Chinese (Simplified)", 12.5, "Chinese (Traditional)"), 0);
+  assert.equal(catalogPriceFitsCopy("Unknown", "Chinese (Traditional)"), true, "an import that named no language keeps its card's price");
+  assert.equal(catalogPriceFitsCopy("", ""), true);
+  assert.equal(catalogPriceFitsCopy("French", "English"), true);
+  assert.equal(catalogPriceFitsCopy("zh-tw", "zh-tw"), true);
+  // What a matched card says about its price.
+  assert.equal(cardLanguagePriceNote("Chinese (Traditional)", false), "No Chinese price yet");
+  assert.equal(cardLanguagePriceNote("Chinese (Traditional)", true), "");
+  assert.equal(cardLanguagePriceNote("Korean", true), "Japanese card's price");
+  assert.equal(cardLanguagePriceNote("Korean", false), "", "no price, so nobody's price");
+  assert.equal(cardLanguagePriceNote("Chinese (Simplified)", false), "No price for Simplified Chinese copies yet");
+  assert.equal(cardLanguagePriceNote("English", true), "");
   assert.equal(cardLanguagePrice("Korean", 0), 0, "a card with no Japanese match has no price to show");
   // The line under the Language choice.
   assert.equal(cardLanguagePriceLine("French"), "Shows the English card's price.");
   assert.equal(cardLanguagePriceLine("Korean"), "Shows the Japanese card's price.");
-  assert.equal(cardLanguagePriceLine("Chinese (Traditional)"), "Shows the Japanese card's price.");
+  assert.equal(cardLanguagePriceLine("Chinese (Traditional)"), "Chinese cards have their own value. Type it if none shows.");
   assert.equal(cardLanguagePriceLine("Chinese (Simplified)"), "No price for Simplified Chinese copies yet.");
   assert.equal(cardLanguagePriceLine("English"), "");
   assert.equal(cardLanguagePriceLine("Japanese"), "");
@@ -91,6 +109,10 @@ test("the price a copy shows, and the label it wears", () => {
   assert.equal(languageForCatalogCard("Korean", "Japanese"), "Korean");
   assert.equal(languageForCatalogCard("English", "Japanese"), "Japanese", "a Japanese card picked for an English row");
   assert.equal(languageForCatalogCard("Japanese", "English"), "English");
+  assert.equal(languageForCatalogCard("Chinese (Traditional)", "Chinese (Traditional)"), "Chinese (Traditional)");
+  assert.equal(languageForCatalogCard("Chinese (Traditional)", "Japanese"), "Chinese (Traditional)", "a Chinese copy the Chinese catalog lacks stays Chinese");
+  assert.equal(languageForCatalogCard("English", "Chinese (Traditional)"), "Chinese (Traditional)");
+  assert.equal(languageForCatalogCard("Korean", "Chinese (Traditional)"), "Chinese (Traditional)");
   assert.equal(languageForCatalogCard("", undefined), "English");
 });
 
@@ -289,12 +311,17 @@ test("live matching names the language and prices the copy by its language", asy
   const products = {
     Pikachu: { id: "en", name: "Pikachu", setName: "151", cardNumber: "025/165", marketPrice: 4, language: "English" },
     Pikachu2: { id: "jp", name: "Pikachu", setName: "SV2a: Pokemon Card 151", cardNumber: "025/165", marketPrice: 3, language: "Japanese" },
+    PikachuTw: { id: "tw", name: "Pikachu", setName: "SV2a: Pokemon Card 151", cardNumber: "025/165", marketPrice: 0, language: "Chinese (Traditional)" },
+    PikachuTwPriced: { id: "tw2", name: "Pikachu", setName: "SV2a: Pokemon Card 151", cardNumber: "025/165", marketPrice: 9, language: "Chinese (Traditional)" },
   };
   let state = { cardScanRows: [
     { id: "fr", cardName: "Pikachu", cardNumber: "025/165", language: "French" },
     { id: "kr", cardName: "Pikachu2", cardNumber: "025/165", language: "Korean" },
     { id: "jp", cardName: "Pikachu2", cardNumber: "025/165", language: "Japanese" },
     { id: "moved", cardName: "Pikachu", cardNumber: "025/165", language: "English" },
+    { id: "tw", cardName: "PikachuTw", cardNumber: "025/165", language: "Chinese (Traditional)" },
+    { id: "twPriced", cardName: "PikachuTwPriced", cardNumber: "025/165", language: "Chinese (Traditional)" },
+    { id: "twOnJp", cardName: "Pikachu2", cardNumber: "025/165", language: "Chinese (Traditional)" },
   ] };
   const cardLanguage = await import("../src/utils/cardLanguage.mjs");
   const scope = {
@@ -323,6 +350,10 @@ test("live matching names the language and prices the copy by its language", asy
   assert.equal(byId.kr.matchedValue, 3, "a Korean copy shows the Japanese card's price");
   assert.equal(byId.kr.matchedLabel, "Pikachu · SV2a: Pokemon Card 151 · 025/165 · Japanese", "the card is named with its language");
   assert.equal(byId.jp.matchedValue, 3);
+  assert.equal(byId.tw.matchedValue, 0, "a Chinese card with no Chinese price shows none");
+  assert.equal(byId.tw.matchedLabel, "Pikachu · SV2a: Pokemon Card 151 · 025/165 · Chinese (Traditional)");
+  assert.equal(byId.twPriced.matchedValue, 9, "a Chinese card's own price shows");
+  assert.equal(byId.twOnJp.matchedValue, 0, "a Chinese copy never shows the Japanese card's price");
   assert.equal(byId.jp.matchedLanguage, "Japanese");
   assert.equal(byId.moved.matchState, undefined, "a row whose language changed is not given the old language's card");
 });
@@ -343,17 +374,23 @@ test("wiring: scan, search results, Collect, Sell and listings use the language"
   has(screen, 'const { rows: next, changed } = "matchedProduct" in patch ? { rows: updated, changed: [] } : rematchRelanguagedRows(rows, updated);', "a language change clears the match and finds it again");
   has(screen, "if (changed.length && rematchCardScanRows) void rematchCardScanRows(changed);", "the cleared rows are matched again");
   has(screen, "const language = languageForCatalogCard(row.language, choice.product.language);", "a picked card sets the copy's language");
-  has(screen, 'rule.source === "none" || (rule.source !== "own" && row.matchedValue) ? ` · ${rule.note}` : ""', "the matched row says whose price it shows");
+  has(screen, "const priceNote = cardLanguagePriceNote(row.language, Boolean(row.matchedValue));", "the matched row says whose price it shows");
   // Save all files the copy with its language and the price its language shows.
   has(app, "const copyLanguage = languageForCatalogCard(row.language, product.language);", "Save all keeps the copy's language");
-  has(app, 'marketPrice: cardLanguagePriceRule(copyLanguage).source === "none" ? null : blankToNull(', "a Simplified Chinese copy is saved with no price");
+  has(app, "marketPrice: !catalogPriceFitsCopy(copyLanguage, product.language) ? null : blankToNull(", "a Chinese copy of a Japanese card is saved with no price");
+  has(app, "const catalogPriceShown = catalogPriceFitsCopy(copyLanguage, selectedCatalog?.language);", "so is one added on its own");
+  has(app, "cardLanguagePrice(language, marketInfo.currentMarketValue, catalogProduct?.language)", "and a listing takes no price from the Japanese card");
+  has(app, "(catalogPriceFitsCopy(raw.language || matched?.language, matched?.language) ? marketInfo.currentMarketValue", "nor does an imported row");
+  has(app, "(catalogPriceFitsCopy(row.language || matched?.language, matched?.language) ? matched?.marketPrice", "when it is saved either");
+  has(several, "if (selectedCatalog && !catalogPriceFitsCopy(event.target.value, selectedCatalog.language))", "picking Chinese clears the Japanese card's price");
   // Search results and the picked item name a non-English card's language.
   has(app, "cardLanguageBadge(product.language), ].filter((label) => label && label !== \"Unknown\"))];", "Market results name the language");
   has(screen, "...productTypeLabels, cardLanguageBadge(product.language)]", "add results name the language");
   has(several, "cardLanguageBadge(selectedCatalog.language)", "the picked item names its language");
   // Collect and Sell: a Language choice beside Condition; the card in the collection names it.
-  has(vault, '<CardLanguageField value={form.language} onChange={(language) => setForm("language", language)} /> <Field label="Condition notes">', "Collect: beside Manual condition"); // Dec 6 2026: the edit form's labels are normal case
-  has(vault, '<Field label="Condition"><input value={form.condition || ""} onChange={(e) => setForm("condition", e.target.value)} placeholder="Sealed, damaged box, NM, LP..." /></Field> <CardLanguageField', "Sell: beside Condition");
+  const editField = '<CardLanguageField value={form.language} onChange={(language) => setForm("language", language)} cardId={form.catalogProductId} price={form.marketPrice} onPriceChange={(price) => setForm("marketPrice", price)} />';
+  has(vault, `${editField} <Field label="Condition notes">`, "Collect: beside Manual condition"); // Dec 6 2026: the edit form's labels are normal case
+  has(vault, '<Field label="Condition"><input value={form.condition || ""} onChange={(e) => setForm("condition", e.target.value)} placeholder="Sealed, damaged box, NM, LP..." /></Field> ' + editField, "Sell: beside Condition");
   has(vault, 'cardLanguageBadge(item.language)].filter(Boolean).join(" · ")', "the collection card names a non-English copy's language");
   has(several, '<Field label="Language">', "add to several places has a Language choice");
   has(several, "const note = cardLanguagePriceLine(language);", "add to several places says whose price a copy shows");
@@ -403,6 +440,22 @@ test("a scanned card is looked for in its language's catalog; a Japanese set cod
   assert.equal(result.card?.id, "jp-sv2a");
   assert.ok(asked.every((language) => language === "Japanese"));
 
+  // A Chinese copy is looked for among the Chinese cards only (Dec 13 2026).
+  const chinese = [{ id: "tw-sv2a", name: "Pikachu - 025/165", cardNumber: "025/165", setCode: "SV2a", setName: "SV2a: Pokemon Card 151", language: "Chinese (Traditional)" }];
+  const withoutChinese = scope.fetchCardsByNumberOnDemand;
+  scope.fetchCardsByNumberOnDemand = async (lookup) => (lookup.language === "Chinese (Traditional)" ? (asked.push(lookup.language), { rows: chinese, facts: [] }) : withoutChinese(lookup));
+  for (const row of [{ cardName: "Pikachu" }, { cardName: "", scanSetCode: "SV2a" }]) {
+    asked.length = 0;
+    result = await scope.match({ cardNumber: "025/165", language: "Chinese (Traditional)", languageSource: "slab", ...row });
+    assert.equal(result.card?.id, "tw-sv2a", "the Chinese card, not the Japanese one");
+    assert.ok(asked.length && asked.every((language) => language === "Chinese (Traditional)"));
+  }
+  // One the Chinese catalog lacks: the Japanese cards with the number are offered, never filed.
+  scope.fetchCardsByNumberOnDemand = withoutChinese;
+  result = await scope.match({ cardName: "Pikachu", cardNumber: "025/165", language: "Chinese (Traditional)", languageSource: "picked" });
+  assert.equal(result.card, null);
+  assert.deepEqual([...result.choices].map((card) => card.id), ["jp-sv2a", "jp-s9a"]);
+
   // Simplified Chinese cards are not in the catalog: nothing is looked up.
   asked.length = 0;
   result = await scope.match({ cardName: "Pikachu", cardNumber: "025/165", language: "Chinese (Simplified)" });
@@ -425,6 +478,56 @@ test("a scanned card is looked for in its language's catalog; a Japanese set cod
   // A row whose language was read or picked gets no such offer.
   result = await scope.match({ cardName: "", cardNumber: "025/165", languageSource: "code" });
   assert.equal((result.choices || []).length, 0);
+});
+
+test("a Chinese copy takes no value from the same card in another language", () => {
+  const source = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const cut = (from, to) => {
+    const start = source.indexOf(from);
+    const end = source.indexOf(to, start + from.length);
+    assert.ok(start > 0 && end > start, `the real code is extractable: ${from}`);
+    return source.slice(start, end);
+  };
+  const jp = { id: "jp", name: "Pikachu", setName: "SV2a: Pokemon Card 151", productType: "Card", marketPrice: 3, language: "Japanese" };
+  const en = { id: "en", name: "Pikachu", setName: "151", productType: "Card", marketPrice: 4 };
+  const tw = { id: "tw", name: "Pikachu", setName: "SV2a: Pokemon Card 151", productType: "Card", marketPrice: 0, language: "Chinese (Traditional)" };
+  const scope = {
+    cardLanguagePrice, catalogLanguageFor, catalogPriceFitsCopy,
+    catalogProducts: [jp, en, tw], localCatalogSeedProducts: [],
+    mergeCatalogProductLists: (...lists) => lists.flat(),
+    normalizeSearchText: (value) => String(value || "").toLowerCase(),
+    catalogTitle: (product) => product.name, catalogExpansionName: (product) => product.setName, catalogProductTypeLabel: (product) => product.productType,
+    buildCatalogAutofillDetails: (product) => ({ itemName: product.name, setName: product.setName, productType: product.productType, marketPrice: product.marketPrice || "", msrpPrice: "" }),
+    firstKnownVaultNumber: (...values) => values.map(Number).find((value) => Number.isFinite(value) && value > 0) ?? null,
+    getCatalogImage: () => "", vaultItemDisplayImage: () => "",
+  };
+  vm.runInNewContext([
+    cut("function catalogReferenceName(", "function catalogLookupToken("),
+    cut("function enrichVaultItemWithCatalogData(", "function uniqueSortedLabels("),
+    cut("  function findCatalogAutofillCompanion(", "  // The price already in a form when"),
+    cut("  function priceKeptForCard(", "  function selectMultiDestinationCatalogProduct("),
+    "Object.assign(globalThis, { enrich: enrichVaultItemWithCatalogData, companion: findCatalogAutofillCompanion, kept: priceKeptForCard });",
+  ].join("\n"), scope);
+
+  // A saved copy with no value of its own.
+  const value = (language, card, marketPrice) => scope.enrich({ name: "Pikachu", language, marketPrice }, card).marketPrice;
+  assert.equal(value("Chinese (Traditional)", jp), 0, "not the Japanese card's price");
+  assert.equal(value("Chinese (Traditional)", { ...tw, marketPrice: 9 }), 9, "the Chinese card's own");
+  assert.equal(value("Chinese (Traditional)", jp, 7), 7, "a value typed for the copy stays");
+  assert.equal(value("Korean", jp), 3);
+  assert.equal(value("French", en), 4);
+  assert.equal(value("", en), 4);
+
+  // A card with no price is not filled in from the same card in another language.
+  const known = scope.buildCatalogAutofillDetails;
+  assert.equal(scope.companion(tw, known(tw)).marketPrice, undefined);
+  assert.equal(scope.companion({ ...en, id: "en-2", marketPrice: 0 }, known({ ...en, marketPrice: 0 })).marketPrice, 4, "in the same language it still is");
+
+  // A price already in the form when a card with none is picked.
+  assert.equal(scope.kept(3, "jp", "Chinese (Traditional)"), "", "it came with the Japanese card");
+  assert.equal(scope.kept(5, "", "Chinese (Traditional)"), 5, "typed before any card was picked");
+  assert.equal(scope.kept(3, "jp", "Korean"), 3);
+  assert.equal(scope.kept(9, "tw", "Japanese"), "", "nor does a Japanese card keep the Chinese one's");
 });
 
 test("the search's Language choice: its options, its rows, and the screens that show it", () => {

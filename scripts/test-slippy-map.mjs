@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { mapStyleSettings, mapTileSettings, mapTileUrl, OPENFREEMAP_STYLE_URL, OSM_CREDIT, OSM_CREDIT_URL, OSM_TILE_URL } from "../src/config/mapTiles.js";
 import { busiestPoints, clampZoom, clusterPins, fitView, focusPoints, fromScreen, groupLabel, MAX_ZOOM, milesBetween, MIN_ZOOM, onScreen, panBy, project, storeMapLabel, toScreen, unproject, vectorZoom, visibleTiles, zoomAt, zoomForRadius, zoomTo } from "../src/features/restocks/slippyMap.mjs";
+import { SCOUT_MAX_ZOOM, SCOUT_MIN_ZOOM, scoutMapView } from "../src/utils/scoutMapView.mjs";
 
 const MAX_LAT_FOR_TEST = 85.05112878;
 
@@ -174,8 +175,16 @@ test("wiring: the restock page uses the draggable map and keeps the safety rules
     assert.doesNotMatch(source.replace(/^\s*\/\/.*$/gm, ""), /tile\.openstreetmap\.org/, `${file}: the tile URL comes from src/config/mapTiles.js`);
   }
   const scout = read("src/components/ScoutTileMap.jsx");
-  assert.match(scout, /href=\{MAP_TILE_CREDIT_URL\}/, "Scout map: the credit links to the copyright page");
-  assert.match(scout, /\{MAP_TILE_CREDIT\}/, "Scout map: the credit shows the provider's credit text");
+  // Dec 12 2026 ("give it sharp streets"): the Scout map's credit also follows whichever base map is drawn.
+  assert.match(scout, /RASTER_CREDITS = \[\{ text: MAP_TILE_CREDIT, url: MAP_TILE_CREDIT_URL \}\]/, "Scout map: the OSM pictures keep their own credit and link");
+  assert.match(scout, /base === "vector" \? MAP_STYLE_CREDITS : RASTER_CREDITS/, "Scout map: the sharp base map shows its own credit");
+  assert.match(scout, /href=\{credit\.url\}/, "Scout map: a linked credit goes to its page");
+  // Like the restock map: MapLibre loads only when a Scout map with stores shows, and the OSM pictures are the fallback.
+  assert.match(scout, /import\("\.\.\/features\/restocks\/vectorBaseMap\.js"\)/, "Scout map: MapLibre loads only when the map shows");
+  assert.match(scout, /\.catch\(toRaster\)/, "Scout map: if MapLibre cannot load, the OSM pictures are drawn");
+  assert.match(scout, /onFail: toRaster/, "Scout map: if the base map cannot draw, the OSM pictures are drawn");
+  assert.match(scout, /getContext\("webgl2"\)/, "Scout map: no WebGL2, no wait: the OSM pictures are drawn at once");
+  assert.match(scout, /tiles: base === "vector" \? \[\] : tileRows/, "Scout map: no OSM pictures load under the sharp map");
   assert.doesNotMatch(map, /referrerPolicy/, "Restock map tiles keep the browser's normal Referer");
   // Nov 28 2026: the restock map's credit follows whichever base map is drawn, each part linked.
   assert.match(map, /RASTER_CREDITS = \[\{ text: MAP_TILE_CREDIT, url: MAP_TILE_CREDIT_URL \}\]/, "The OSM pictures keep their own credit");
@@ -192,7 +201,7 @@ test("wiring: the restock page uses the draggable map and keeps the safety rules
   assert.match(vector, /setWorkerUrl\(workerUrl\)/, "MapLibre's worker is the copy the build ships");
   assert.match(vector, /maplibre-gl-worker\.mjs\?url/, "The worker file is shipped by Vite");
   assert.match(vector, /zoom: vectorZoom\(view\.zoom\)/, "The base map is at the same zoom as the pins");
-  for (const file of ["src/App.jsx", "src/features/restocks/RestockSlippyMap.jsx", "src/features/restocks/RestockMapCard.jsx"]) {
+  for (const file of ["src/App.jsx", "src/features/restocks/RestockSlippyMap.jsx", "src/features/restocks/RestockMapCard.jsx", "src/components/ScoutTileMap.jsx"]) {
     assert.doesNotMatch(read(file), /from ["']maplibre-gl["']/, `${file}: MapLibre is never part of the app's first download`);
   }
   assert.match(read("vite.config.js"), /maplibre-gl\/"\)\) return "map-vendor"/, "MapLibre has its own chunk, not the shared vendor one");
@@ -251,4 +260,47 @@ test("the base map sits exactly under the pins: MapLibre's zoom is one level bel
   assert.equal(vectorZoom(12.5), 11.5);
   // MapLibre's world is 512 px squares, ours 256 px ones: the same size at every zoom, so places line up.
   for (const zoom of [MIN_ZOOM, 9.37, MAX_ZOOM]) assert.equal(512 * 2 ** vectorZoom(zoom), project({ lat: -MAX_LAT_FOR_TEST, lng: 180 }, zoom).x);
+});
+
+// Dec 12 2026 ("give it sharp streets"): the Scout map's view at true scale (src/utils/scoutMapView.mjs).
+// Its old picture grid was stretched to the map's box; the sharp base map never is, so the pins must not be.
+test("Scout map: every store fits inside the visible map, clear of the buttons, at true scale", () => {
+  const canvas = { width: 319, height: 260 }, viewport = { width: 383, height: 330 };
+  const padding = { top: 64, right: 40, bottom: 56, left: 40 };
+  const stores = [fredericksburg, { lat: 38.9, lng: -77.35 }, { lat: 37.54, lng: -77.43 }, { lat: 38.03, lng: -78.48 }];
+  const view = scoutMapView({ points: stores, canvas, viewport, padding });
+  const inset = { x: (viewport.width - canvas.width) / 2, y: (viewport.height - canvas.height) / 2 };
+  for (const spot of view.positions) {
+    const x = spot.x - inset.x, y = spot.y - inset.y;
+    assert.ok(x >= padding.left - 0.5 && x <= canvas.width - padding.right + 0.5, `x ${x} is inside the room the buttons leave`);
+    assert.ok(y >= padding.top - 0.5 && y <= canvas.height - padding.bottom + 0.5, `y ${y} is inside the room the buttons leave`);
+  }
+  // As close as it can be: the stores fill the room in one direction.
+  const xs = view.positions.map((spot) => spot.x), ys = view.positions.map((spot) => spot.y);
+  const filled = Math.max((Math.max(...xs) - Math.min(...xs)) / (canvas.width - 80), (Math.max(...ys) - Math.min(...ys)) / (canvas.height - 120));
+  assert.ok(near(filled, 1, 1e-6), `the stores fill the room (${filled})`);
+  // The same place and zoom MapLibre is given: each pin sits where toScreen puts its store.
+  stores.forEach((store, index) => {
+    const spot = toScreen(store, view, viewport);
+    assert.ok(near(spot.x, view.positions[index].x, 1e-6) && near(spot.y, view.positions[index].y, 1e-6), `store ${index} sits on its street`);
+  });
+  assert.equal(vectorZoom(view.zoom), view.zoom - 1, "MapLibre is told the same zoom in its own units");
+});
+
+test("Scout map: a chosen store is centred, the buttons zoom a whole step, and the zoom stays in range", () => {
+  const canvas = { width: 658, height: 260 }, viewport = { width: 770, height: 372 };
+  const stores = [fredericksburg, { lat: 38.9, lng: -77.35 }, { lat: 37.54, lng: -77.43 }];
+  const base = scoutMapView({ points: stores, canvas, viewport });
+  const chosen = scoutMapView({ points: stores, canvas, viewport, focusIndex: 2 });
+  assert.ok(near(chosen.positions[2].x, viewport.width / 2) && near(chosen.positions[2].y, viewport.height / 2), "the chosen store is in the middle");
+  assert.ok(near(chosen.zoom, base.zoom), "choosing a store does not zoom");
+  assert.ok(near(scoutMapView({ points: stores, canvas, viewport, zoomAdjustment: 1 }).zoom, base.zoom + 1), "+ zooms in one step");
+  assert.ok(near(scoutMapView({ points: stores, canvas, viewport, zoomAdjustment: -2 }).zoom, base.zoom - 2), "- zooms out");
+  assert.equal(scoutMapView({ points: [fredericksburg], canvas, viewport }).zoom, 13, "one store opens at street level");
+  const twins = [fredericksburg, { lat: fredericksburg.lat + 0.0001, lng: fredericksburg.lng }];
+  assert.equal(scoutMapView({ points: twins, canvas, viewport }).zoom, 15, "stores next door do not zoom in past 15");
+  const coasts = [{ lat: 40.71, lng: -74 }, { lat: 34.05, lng: -118.24 }];
+  assert.equal(scoutMapView({ points: coasts, canvas, viewport, zoomAdjustment: -2 }).zoom, SCOUT_MIN_ZOOM, "never further out than the whole country");
+  assert.equal(scoutMapView({ points: [fredericksburg], canvas, viewport, zoomAdjustment: 9 }).zoom, SCOUT_MAX_ZOOM, "never closer than street level allows");
+  assert.deepEqual(scoutMapView({ points: [], canvas, viewport }).positions, [], "no stores, no pins");
 });

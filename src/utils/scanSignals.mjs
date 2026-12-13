@@ -8,6 +8,8 @@
 //
 // A signal "settles" on one card (card) and may offer others (choices). It is strong
 // unless it says otherwise (a low-confidence AI answer, a picture that only looks similar).
+// It may also carry a long list of cards that fit equally (more, Dec 13 2026): those are
+// offered last and do not count as the signal naming them, so they never help file a card.
 //
 // Rules:
 //   - A card is filed when two different signals name it and at least one of them settled
@@ -26,12 +28,12 @@ export const SCAN_SIGNAL_NAMES = {
 };
 
 /**
- * signals: [{ source, card?, choices?, strong? }]
+ * signals: [{ source, card?, choices?, more?, strong? }]
  * Returns { card, choices, agreedBy, conflict, settledBy }
  *   agreedBy: the signals that named the filed card (or the first choice)
  *   conflict: true when two signals settled on different cards
  */
-export function combineScanSignals(signals = [], { maxChoices = 4 } = {}) {
+export function combineScanSignals(signals = []) {
   const byId = new Map();
   let order = 0;
   const vote = (card, source, settled) => {
@@ -48,6 +50,12 @@ export function combineScanSignals(signals = [], { maxChoices = 4 } = {}) {
     if (signal.card) vote(signal.card, signal.source, settled);
     for (const choice of Array.isArray(signal.choices) ? signal.choices : []) if (idOf(choice) !== idOf(signal.card)) vote(choice, signal.source, false);
   }
+  for (const signal of list) {
+    for (const card of Array.isArray(signal.more) ? signal.more : []) {
+      const id = idOf(card);
+      if (id && !byId.has(id)) byId.set(id, { card, settled: new Set(), named: new Set(), order: order++ });
+    }
+  }
   const entries = [...byId.values()];
   const settledOnes = entries.filter((entry) => entry.settled.size);
   const text = list.find((signal) => signal.source === "text");
@@ -61,7 +69,7 @@ export function combineScanSignals(signals = [], { maxChoices = 4 } = {}) {
   const ranked = entries.sort((a, b) => b.settled.size - a.settled.size || b.named.size - a.named.size || a.order - b.order);
   return {
     card: null,
-    choices: ranked.slice(0, maxChoices).map((entry) => entry.card),
+    choices: ranked.map((entry) => entry.card),
     agreedBy: ranked[0] ? [...ranked[0].named] : [],
     conflict: settledOnes.length > 1,
     settledBy: [],

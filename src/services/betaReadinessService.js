@@ -51,7 +51,7 @@ export const PRODUCT_ROADMAP_NOTES = [
     key: "set_mastery",
     term: "Set Mastery",
     status: "Future",
-    body: "Vault set completion with owned and missing cards, variants, holo and reverse holo tracking, sealed products, card number sorting, and wishlist gaps.",
+    body: "Set completion with owned and missing cards, variants, holo and reverse holo tracking, sealed products, card number sorting, and wishlist gaps.",
   },
   {
     key: "scan_anything",

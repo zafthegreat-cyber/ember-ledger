@@ -8,7 +8,7 @@ import {
 } from "../src/utils/onboardingGuidance.js";
 
 const vault = getEmptyStateGuidance("vault");
-assert.equal(vault.title, "Your Vault is ready.");
+assert.equal(vault.title, "Your collection is ready.");
 assert.match(vault.body, /Manual entry/i);
 assert.equal(vault.actionTarget, "vault");
 assert.deepEqual(vault.actions.map((action) => action.label), ["Add to Vault", "Scan Card", "Add Sealed Product", "Manual Add"]);
@@ -53,7 +53,7 @@ const hearth = getEmptyStateGuidance("hearth");
 assert.match(hearth.body, /one Vault item first/i);
 
 const quickAdd = getEmptyStateGuidance("quick add");
-assert.match(quickAdd.body, /Choose Vault/i);
+assert.match(quickAdd.body, /Choose Collection/i);
 
 const settings = getEmptyStateGuidance("settings");
 assert.match(settings.body, /local-only/i);
@@ -62,7 +62,7 @@ assert.equal(getEmptyStateGuidance("unknown").title, EMPTY_STATE_GUIDANCE.vault.
 
 const vaultForgeHelp = getContextualHelpCard("vault forge");
 assert.equal(vaultForgeHelp.title, CONTEXTUAL_HELP_CARDS.vault_forge.title);
-assert.match(vaultForgeHelp.body, /Vault is for collection/i);
+assert.match(vaultForgeHelp.body, /Collection is for items you own/i);
 assert.match(vaultForgeHelp.body, /Business is for sellable/i);
 
 const businessHelp = getContextualHelpCard("business_records");

@@ -448,7 +448,7 @@ assert.ok(
 );
 assert.ok(
     appSource.includes("function FlowNextActionCard") &&
-    appSource.includes('eyebrow="Vault next action"') &&
+    appSource.includes('eyebrow="Next step"') &&
     appSource.includes('eyebrow="After Price Memory"') &&
     appSource.includes('eyebrow="Next Spark action"') &&
     appSource.includes('eyebrow="After Grade Assist"') &&
