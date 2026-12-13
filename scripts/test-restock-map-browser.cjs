@@ -204,7 +204,8 @@ const cases = [{ width: 320, height: 568, theme: "light", scale: 2, style: "ok" 
         assert.equal(await card.locator('.restock-slippy__vector [tabindex]:not([tabindex="-1"])').count(), 0, "The base map adds nothing to tab through");
         assert.equal(await card.locator(".restock-slippy__vector").getAttribute("aria-hidden"), "true", "Screen readers hear the map once, not MapLibre's own region");
       } else {
-        assert.ok(tileRequests > 0, "Map pictures are requested");
+        // The browser asks for the pictures a moment after the map switches to them.
+        await expect.poll(() => tileRequests, { message: "Map pictures are requested" }).toBeGreaterThan(0);
         // OpenStreetMap's tile policy (Nov 27 2026): browsers send a Referer with every tile.
         assert.deepEqual([...tileReferers], [`${appUrl.origin}/`], `Every tile request sends the site as its Referer (${[...tileReferers].join(", ")})`);
         assert.equal(await card.locator(".restock-slippy__vector").count(), 0, "The base map that could not draw is gone");
@@ -302,7 +303,7 @@ const cases = [{ width: 320, height: 568, theme: "light", scale: 2, style: "ok" 
       await page.mouse.move(from.x + 260, from.y + 180, { steps: 8 });
       await page.mouse.up();
       if (sharp) await baseUnderPins("Dragged far");
-      else assert.ok(tileRequests > requestsBefore, "Moving the map loads new map pictures (the old map could only shift about 50 px)");
+      else await expect.poll(() => tileRequests, { message: "Moving the map loads new map pictures (the old map could only shift about 50 px)" }).toBeGreaterThan(requestsBefore);
       step = `${prefix}: keyboard`;
       const beforeKeys = await center();
       await canvas.focus();
