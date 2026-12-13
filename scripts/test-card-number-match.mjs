@@ -142,7 +142,7 @@ test("wiring: the app tries the number before the clues, and says the name was h
   has(app, "const language = catalogLanguageFor(row?.language); if (!language) return { card: null, others: 0 };", "a row's language picks its catalog, and a card with no catalog is not matched");
   has(app, 'searchPokemonCatalogOnDemand({ supabase, query, mode: "general", page: 1, pageSize: 24, force: true, language })', "the name-and-number search asks the same catalog");
   has(app, "fetchCards: (lookup) => fetchCardsForCluesOnDemand({ supabase, ...lookup, language }),", "the clues look in the same catalog");
-  has(app, 'if (!settled.card && language === "English" && !row.languageSource && number.includes("/") && isSupabaseConfigured && supabase) {', "a Japanese card is only offered when nothing English was found and nothing named a language");
+  has(app, 'const offerJapanese = language === "Chinese (Traditional)" || (language === "English" && !row.languageSource); if (!settled.card && offerJapanese && number.includes("/") && isSupabaseConfigured && supabase) {', "a Japanese card is only offered when nothing English was found and nothing named a language, or when the Chinese catalog lacks a Chinese copy's card");
   has(app, 'if (picked.card && !picked.sure) return { card: null, others: 0, choices: [picked.card], choicesBy: "number" };', "an unsure pick is offered, not filed");
   has(app, 'nameAgrees: picked.why.includes("name")', "the app knows when the name agrees");
   // Seen on the owner's Raticate 40/102 (Nov 27 2026): name and number both read right, the

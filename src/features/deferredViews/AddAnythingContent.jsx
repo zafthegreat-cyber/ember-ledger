@@ -2,7 +2,7 @@ import MultiCardScanner from "../../components/MultiCardScanner.jsx";
 import { cardScanCopies } from "../../utils/cardScanRows.mjs";
 import CardScanRowDetails from "../../components/CardScanRowDetails.jsx";
 import { applyCardScanDetailToAll, cardScanLanguage } from "../../utils/cardScanDetails.mjs";
-import { cardLanguageBadge, cardLanguagePriceRule, languageForCatalogCard } from "../../utils/cardLanguage.mjs";
+import { cardLanguageBadge, cardLanguagePriceNote, languageForCatalogCard } from "../../utils/cardLanguage.mjs";
 import "./add-anything.css";
 import { useMemo } from "react";
 import { PrivateReceiptImage, PrivateStorageImage } from "../../components/PrivateReceipt.jsx";
@@ -604,7 +604,7 @@ export default function AddAnythingContent({ scope }) {
                   </div>
                 </div>
                 {row.matchedFor === `${row.cardName}|${row.cardNumber}` && row.matchState === "matched" ? (
-                  <p className="quick-add-card-scan-match">Matched: {row.matchedLabel}{row.matchedValue ? ` · ${money(row.matchedValue)}` : ""}{(() => { const rule = cardLanguagePriceRule(row.language); return rule.source === "none" || (rule.source !== "own" && row.matchedValue) ? ` · ${rule.note}` : ""; })()}{row.matchedBy === "clues" ? " · The number was hard to read, so check this is your card" : row.matchedBy === "numberOnly" ? " · The name was hard to read, so check this is your card" : row.matchedBy === "signals" && row.matchedAgreed ? ` · Checked by ${row.matchedAgreed}` : ""}{row.matchedOthers ? ` · ${row.matchedOthers} other printing${row.matchedOthers === 1 ? "" : "s"}: tap Change to pick another` : ""}</p>
+                  <p className="quick-add-card-scan-match">Matched: {row.matchedLabel}{row.matchedValue ? ` · ${money(row.matchedValue)}` : ""}{(() => { const priceNote = cardLanguagePriceNote(row.language, Boolean(row.matchedValue)); return priceNote ? ` · ${priceNote}` : ""; })()}{row.matchedBy === "clues" ? " · The number was hard to read, so check this is your card" : row.matchedBy === "numberOnly" ? " · The name was hard to read, so check this is your card" : row.matchedBy === "signals" && row.matchedAgreed ? ` · Checked by ${row.matchedAgreed}` : ""}{row.matchedOthers ? ` · ${row.matchedOthers} other printing${row.matchedOthers === 1 ? "" : "s"}: tap Change to pick another` : ""}</p>
                 ) : row.matchedFor === `${row.cardName}|${row.cardNumber}` && row.matchState === "review" ? (
                   offered.length ? (
                     <div className="quick-add-card-scan-choices">

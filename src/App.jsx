@@ -3,7 +3,7 @@ import { readLegacyCatalogIdentity, buildLegacyCatalogIdentityUpdate } from "./u
 import ProductPhotoLookup from "./components/ProductPhotoLookup.jsx";
 import { gradingDetails, gradedCertificateError } from "./utils/gradedCopies.mjs";
 import { cardScanPrinting, cardScanSavedDetails } from "./utils/cardScanDetails.mjs";
-import { CATALOG_SEARCH_LANGUAGE_AUTO, CATALOG_SEARCH_LANGUAGE_OPTIONS, cardLanguageBadge, cardLanguagePrice, cardLanguagePriceRule, catalogLanguageFor, catalogRowFitsSearchLanguage, catalogSearchLanguageChoice, catalogSearchLanguageLabel, languageForCatalogCard, normalizeCardLanguage, rowsForCardLanguage, titleWithCardLanguage } from "./utils/cardLanguage.mjs";
+import { CATALOG_SEARCH_LANGUAGE_AUTO, CATALOG_SEARCH_LANGUAGE_OPTIONS, cardLanguageBadge, cardLanguagePrice, catalogLanguageFor, catalogPriceFitsCopy, catalogRowFitsSearchLanguage, catalogSearchLanguageChoice, catalogSearchLanguageLabel, languageForCatalogCard, normalizeCardLanguage, rowsForCardLanguage, titleWithCardLanguage } from "./utils/cardLanguage.mjs";
 import { readLegacyGradingMetadata, reconcileLegacyGradingEdit } from "./utils/legacyGradingMetadata.mjs";
 import PasswordInput from "./features/auth/PasswordInput.jsx";
 import NotificationInbox from "./components/NotificationInbox.jsx";
@@ -3759,7 +3759,9 @@ function enrichVaultItemWithCatalogData(item = {}, catalogProduct = null) {
   const catalogType = catalogReferenceType(catalogProduct);
   const catalogImageUrl = getCatalogImage(catalogProduct);
   const itemMarket = firstKnownVaultNumber(item.marketPrice, item.market_price, item.marketValue, item.market_value);
-  const catalogMarket = firstKnownVaultNumber(
+  // Dec 13 2026: only a price the copy's language shows (a Chinese copy has its own value, never
+  // the Japanese card's).
+  const catalogMarket = !catalogPriceFitsCopy(item.language || item.cardLanguage || item.card_language, catalogProduct.language) ? null : firstKnownVaultNumber(
     catalogProduct.marketPrice,
     catalogProduct.market_price,
     catalogProduct.marketValue,
@@ -13092,6 +13094,8 @@ export default function App() {
     const searchPool = mergeCatalogProductLists(catalogProducts, localCatalogSeedProducts);
     for (const candidate of searchPool) {
       if (selectedId && String(candidate.id || "") === selectedId) continue;
+      // Dec 13 2026: the same card in another language has its own price.
+      if (catalogLanguageFor(candidate.language) !== catalogLanguageFor(product.language)) continue;
       const candidateKnown = buildCatalogAutofillDetails(candidate);
       const hasNeededMsrp = !known.msrpPrice && candidateKnown.msrpPrice;
       const hasNeededMarket = !known.marketPrice && candidateKnown.marketPrice;
@@ -13106,6 +13110,13 @@ export default function App() {
       if (!fallbackKnown.marketPrice && hasNeededMarket) fallbackKnown = candidateKnown;
     }
     return fallbackKnown;
+  }
+
+  // The price already in a form when the card picked now has none. Dec 13 2026: one that came with
+  // a card in another language is not kept (a Chinese card never keeps the Japanese card's).
+  function priceKeptForCard(price, previousProductId, language) {
+    const previous = previousProductId ? catalogProducts.find((entry) => String(entry.id) === String(previousProductId)) : null;
+    return previous && !catalogPriceFitsCopy(language, previous.language) ? "" : price || "";
   }
 
   function selectMultiDestinationCatalogProduct(productOrId) {
@@ -13124,6 +13135,9 @@ export default function App() {
       msrpPrice: directKnown.msrpPrice || companionKnown.msrpPrice || "",
       marketPrice: directKnown.marketPrice || companionKnown.marketPrice || "",
     };
+    // Dec 13 2026: the copy's language once it is this card, and the price that language shows.
+    const copyLanguage = languageForCatalogCard(multiDestinationForm.language, product?.language);
+    if (product && !catalogPriceFitsCopy(copyLanguage, product.language)) known.marketPrice = "";
 
     if (product) {
       setCatalogProducts((current) => [
@@ -13146,6 +13160,7 @@ export default function App() {
     setMultiDestinationForm((current) => ({
       ...current,
       catalogProductId: productId,
+      language: product ? copyLanguage : current.language,
       itemName: known.itemName || current.itemName,
       productType: known.productType || normalizedInventoryProductType(product || current),
       category: known.category || current.category,
@@ -13157,7 +13172,7 @@ export default function App() {
       printingVariantIds: printing.ids,
       upcSku: known.upc || known.sku || current.upcSku,
       msrpPrice: known.msrpPrice || current.msrpPrice,
-      marketPrice: known.marketPrice || current.marketPrice,
+      marketPrice: known.marketPrice || priceKeptForCard(current.marketPrice, current.catalogProductId, copyLanguage),
       forge: {
         ...current.forge,
         unitCost: isBlankCatalogField(current.forge?.unitCost) && known.msrpPrice ? known.msrpPrice : current.forge?.unitCost,
@@ -13259,6 +13274,7 @@ export default function App() {
       upcSku: item.barcode || item.upc || item.sku || current.upcSku,
       msrpPrice: item.msrpPrice || item.msrp_price || current.msrpPrice,
       marketPrice: item.marketPrice || item.market_price || item.marketValue || item.market_value || current.marketPrice,
+      language: item.language || current.language,
       notes: current.notes || item.notes || "",
       catalogProductId: item.catalogProductId || item.catalog_product_id || current.catalogProductId,
       catalogVariantId: item.catalogVariantId || item.catalog_variant_id || current.catalogVariantId,
@@ -13875,7 +13891,7 @@ export default function App() {
       quantity: normalizeImportQuantity(raw.quantity ?? normalizedRaw.quantity),
       costPaid: normalizeImportNumber(raw.costPaid ?? normalizedRaw.unitCost),
       msrp: normalizeImportNumber(raw.msrp === "" || raw.msrp == null ? matched?.msrpPrice ?? matched?.msrp ?? "" : raw.msrp),
-      marketValue: normalizeImportNumber(raw.marketValue === "" || raw.marketValue == null ? marketInfo.currentMarketValue ?? "" : raw.marketValue),
+      marketValue: normalizeImportNumber(raw.marketValue === "" || raw.marketValue == null ? (catalogPriceFitsCopy(raw.language || matched?.language, matched?.language) ? marketInfo.currentMarketValue ?? "" : "") : raw.marketValue),
       condition: raw.condition || matched?.condition || "Unknown",
       variant: raw.variant || matched?.variant || "",
       language: raw.language || matched?.language || "",
@@ -14297,7 +14313,7 @@ export default function App() {
       itemImageSourceUrl: matched?.imageSourceUrl || "",
       itemImageLastUpdated: matched?.imageLastUpdated || "",
       itemImageNeedsReview: Boolean(matched?.imageNeedsReview),
-      marketPrice: Number(row.marketValue === "" || row.marketValue == null ? matched?.marketPrice ?? 0 : importMoneyDraft(row.marketValue)),
+      marketPrice: Number(row.marketValue === "" || row.marketValue == null ? (catalogPriceFitsCopy(row.language || matched?.language, matched?.language) ? matched?.marketPrice ?? 0 : 0) : importMoneyDraft(row.marketValue)),
       lowPrice: Number(matched?.lowPrice || 0),
       midPrice: Number(matched?.midPrice || importMoneyDraft(row.marketValue) || 0),
       highPrice: Number(matched?.highPrice || 0),
@@ -19416,9 +19432,9 @@ export default function App() {
     const number = String(row?.cardNumber || "").trim();
     const query = `${name} ${number}`;
     // Nov 27 2026 (non-English cards): the row's language picks the catalog looked in. English,
-    // French, German, Italian, Spanish and Portuguese copies are the English card; Japanese,
-    // Korean and Traditional Chinese copies the Japanese card. Simplified Chinese cards are
-    // not in the catalog.
+    // French, German, Italian, Spanish and Portuguese copies are the English card; Japanese and
+    // Korean copies the Japanese card; Traditional Chinese copies their own card (Dec 13 2026).
+    // Simplified Chinese cards are not in the catalog.
     const language = catalogLanguageFor(row?.language);
     if (!language) return { card: null, others: 0 };
     // Nov 27 2026: one quick lookup of the exact number first. The catalog finds it by its
@@ -19460,7 +19476,10 @@ export default function App() {
     // Nov 27 2026: no card, the number was read in full and nothing said the card's language
     // (a Japanese card whose set code was not read): the Japanese cards with that number are
     // offered too, named with their language. A card is never filed this way.
-    if (!settled.card && language === "English" && !row.languageSource && number.includes("/") && isSupabaseConfigured && supabase) {
+    // Dec 13 2026: so are they for a Chinese copy the Chinese catalog lacks. The copy stays Chinese
+    // and takes no price from them.
+    const offerJapanese = language === "Chinese (Traditional)" || (language === "English" && !row.languageSource);
+    if (!settled.card && offerJapanese && number.includes("/") && isSupabaseConfigured && supabase) {
       try {
         // Dec 13 2026: two of each first, then every other card that fits as well.
         const japanese = ((await fetchCardsByNumberOnDemand({ supabase, number, language: "Japanese", limit: 24 }))?.rows || []).map(mapCatalog);
@@ -19566,8 +19585,9 @@ export default function App() {
         // "printing" (the column the server keeps) and grading in the notes line the app reads back.
         const details = cardScanSavedDetails(row, scanNotes);
         // Nov 27 2026: a French copy is filed under the English card with its own language, and
-        // shows the English card's price; a Korean copy shows the Japanese card's (Nov 29 2026) and a
-        // Simplified Chinese copy shows none (cardLanguagePriceRule).
+        // shows the English card's price; a Korean copy shows the Japanese card's (Nov 29 2026). A
+        // Traditional Chinese copy shows a Chinese card's own price only (Dec 13 2026) and a
+        // Simplified Chinese copy none (catalogPriceFitsCopy).
         const copyLanguage = languageForCatalogCard(row.language, product.language);
         const shared = {
           name: catalogTitle(product),
@@ -19581,7 +19601,7 @@ export default function App() {
           itemImage: known.itemImage || "",
           itemImageSource: product.imageSource || getDefaultImageSource(product),
           itemImageStatus: product.imageStatus || getDefaultImageStatus(product),
-          marketPrice: cardLanguagePriceRule(copyLanguage).source === "none" ? null : blankToNull(marketInfo.currentMarketValue || product.marketPrice || product.midPrice),
+          marketPrice: !catalogPriceFitsCopy(copyLanguage, product.language) ? null : blankToNull(marketInfo.currentMarketValue || product.marketPrice || product.midPrice),
           setCode: known.setCode || "",
           setName: known.setName || product.setName || row.setName || "",
           expansion: known.setName || product.setName || row.setName || "",
@@ -20472,11 +20492,11 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
       filledFrom = !readable ? (decision.card || null) : null;
     }
     // Nov 27 2026 (non-English cards): a card in another language is named so ("· Japanese"),
-    // and the price is the one the copy's language shows (none for a Korean copy).
+    // and the price is the one the copy's language shows (none for a Chinese copy of a Japanese card).
     const copyLanguage = (card) => languageForCatalogCard(row.language, card?.language);
-    const marketValue = product ? cardLanguagePrice(copyLanguage(product), Number(getTideTradrMarketInfo(product).currentMarketValue || product.marketPrice || product.midPrice || 0)) : 0;
+    const marketValue = product ? cardLanguagePrice(copyLanguage(product), Number(getTideTradrMarketInfo(product).currentMarketValue || product.marketPrice || product.midPrice || 0), product.language) : 0;
     const labelOf = (card) => [catalogTitle(card), card.setName || card.expansion, card.cardNumber, cardLanguageBadge(card.language)].filter(Boolean).join(" · ");
-    const valueOf = (card) => { const value = cardLanguagePrice(copyLanguage(card), Number(getTideTradrMarketInfo(card).currentMarketValue || card.marketPrice || card.midPrice || 0)); return Number.isFinite(value) && value > 0 ? value : 0; };
+    const valueOf = (card) => { const value = cardLanguagePrice(copyLanguage(card), Number(getTideTradrMarketInfo(card).currentMarketValue || card.marketPrice || card.midPrice || 0), card.language); return Number.isFinite(value) && value > 0 ? value : 0; };
     const matchedLanguage = normalizeCardLanguage(row.language);
     // A card whose text was not read takes the name and number of the card the other checks agreed on.
     const guardFor = `${row.cardName}|${row.cardNumber}`;
@@ -23007,9 +23027,10 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
     const selectedCatalog = catalogProducts.find((product) => String(product.id) === String(multiDestinationForm.catalogProductId));
     const selectedCatalogKnown = selectedCatalog ? buildCatalogAutofillDetails(selectedCatalog) : {};
     // Nov 27 2026: the copy's language, picked on the save screen or the catalog item's own.
-    // A Simplified Chinese copy keeps only a price typed for it (none comes from the catalog).
+    // A Simplified Chinese copy keeps only a price typed for it (none comes from the catalog), and
+    // so does a Traditional Chinese copy of a card that is not the Chinese one (Dec 13 2026).
     const copyLanguage = normalizeCardLanguage(multiDestinationForm.language || selectedCatalog?.language);
-    const catalogPriceShown = cardLanguagePriceRule(copyLanguage).source !== "none";
+    const catalogPriceShown = catalogPriceFitsCopy(copyLanguage, selectedCatalog?.language);
     const successes = [];
     const failures = [];
     const pendingInventoryCreates = [];
@@ -26341,10 +26362,10 @@ function applyCatalogProduct(productId) {
     itemImageLastUpdated: product.imageLastUpdated || product.lastUpdated || product.updatedAt || product.updated_at || "",
     itemImageNeedsReview: Boolean(product.imageNeedsReview),
 
-    marketPrice: known.marketPrice || old.marketPrice || "",
-    lowPrice: known.lowPrice || old.lowPrice || "",
-    midPrice: known.midPrice || old.midPrice || "",
-    highPrice: known.highPrice || old.highPrice || "",
+    marketPrice: known.marketPrice || priceKeptForCard(old.marketPrice, old.catalogProductId, product.language),
+    lowPrice: known.lowPrice || priceKeptForCard(old.lowPrice, old.catalogProductId, product.language),
+    midPrice: known.midPrice || priceKeptForCard(old.midPrice, old.catalogProductId, product.language),
+    highPrice: known.highPrice || priceKeptForCard(old.highPrice, old.catalogProductId, product.language),
     msrpPrice: known.msrpPrice || old.msrpPrice || "",
 
     setCode: known.setCode || old.setCode || "",
@@ -40873,7 +40894,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     const catalogProduct = sourceType === "catalog" ? source : catalogProducts.find((product) => String(product.id) === String(source.catalogProductId));
     const marketInfo = catalogProduct ? getTideTradrMarketInfo(catalogProduct) : {};
     // Nov 27 2026 (non-English cards): a listing names the copy's language ("Pikachu Japanese"),
-    // and a Korean copy does not take the Japanese card's price.
+    // and a Chinese copy does not take the Japanese card's price (Dec 13 2026).
     const language = source.language || catalogProduct?.language;
     const title = titleWithCardLanguage(
       sourceType === "catalog"
@@ -40891,7 +40912,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       condition: source.condition || source.sealedCondition || "Unknown",
       quantity: Number(source.quantity || 1),
       askingPrice: source.salePrice || source.plannedSalePrice || source.plannedSellingPrice || "",
-      tradeValue: source.marketPrice || cardLanguagePrice(language, marketInfo.currentMarketValue) || "",
+      tradeValue: source.marketPrice || cardLanguagePrice(language, marketInfo.currentMarketValue, catalogProduct?.language) || "",
       // Public listing location must be chosen separately from private home/GPS settings.
       locationCity: "",
       locationState: "VA",

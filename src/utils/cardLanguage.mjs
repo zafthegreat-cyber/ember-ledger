@@ -9,11 +9,14 @@
 // The catalog holds English cards and, since Nov 27 2026, Japanese cards (TCGCSV's Japanese
 // catalog). French, German, Italian, Spanish and Portuguese cards are the English cards with
 // the same set and number, and have no price of their own: they show the English card's price
-// (owner, Nov 27 2026: "Yes, go ahead" to that default). Korean and Traditional Chinese cards
-// print the Japanese set codes and numbers, so they are matched to the Japanese card and show
-// its price, labelled (owner, Nov 29 2026: "Show the Japanese card's price, labelled"). A
-// Taiwan-only card with no Japanese card has no price. Simplified Chinese sets have no catalog
-// to match, so no price.
+// (owner, Nov 27 2026: "Yes, go ahead" to that default). Korean cards print the Japanese set
+// codes and numbers, so they are matched to the Japanese card and show its price, labelled
+// (owner, Nov 29 2026: "Show the Japanese card's price, labelled").
+// Traditional Chinese cards are in the catalog themselves since Dec 12 2026, and have their own
+// value: never the Japanese card's price (owner, Dec 13 2026: "no chinese cards should have
+// there own value"; this replaces the Nov 29 answer for Chinese cards). Until the catalog holds
+// a Chinese price, a Chinese copy shows the value typed for it or none. Simplified Chinese sets
+// have no catalog to match, so no price.
 
 export const DEFAULT_CARD_LANGUAGE = "English";
 
@@ -32,8 +35,10 @@ export const CARD_LANGUAGES = Object.freeze([
 
 // European printings of the English sets: same cards, same numbers.
 const SAME_AS_ENGLISH = new Set(["French", "German", "Italian", "Spanish", "Portuguese"]);
-// Printed with the Japanese set codes and numbers.
-const SAME_AS_JAPANESE = new Set(["Korean", "Chinese (Traditional)"]);
+// Printed with the Japanese set codes and numbers, with no catalog of their own.
+const SAME_AS_JAPANESE = new Set(["Korean"]);
+// Printed with the Japanese set codes and numbers too, with their own cards in the catalog.
+const TRADITIONAL_CHINESE = "Chinese (Traditional)";
 
 const WORDS = new Map(Object.entries({
   en: "English", eng: "English", english: "English", "en-us": "English", "en-gb": "English",
@@ -74,13 +79,14 @@ export function cardLanguageChoices(current = "") {
 }
 
 /**
- * The catalog a card in this language is matched in: "English" or "Japanese", or "" when the
- * catalog has no cards for it (Simplified Chinese). A language the list does not know is matched
- * as English, as before languages were picked.
+ * The catalog a card in this language is matched in: "English", "Japanese" or "Chinese
+ * (Traditional)", or "" when the catalog has no cards for it (Simplified Chinese). A language the
+ * list does not know is matched as English, as before languages were picked.
  */
 export function catalogLanguageFor(value) {
   const language = normalizeCardLanguage(value);
   if (language === "Japanese" || SAME_AS_JAPANESE.has(language)) return "Japanese";
+  if (language === TRADITIONAL_CHINESE) return TRADITIONAL_CHINESE;
   if (language === "Chinese (Simplified)") return "";
   return DEFAULT_CARD_LANGUAGE;
 }
@@ -100,7 +106,8 @@ export function rowsForCardLanguage(rows = [], language = DEFAULT_CARD_LANGUAGE)
 // ---- The Language choice on the catalog search (Nov 28 2026) ----
 // "auto" is the search's own rule: English, or the language the search words name ("pikachu
 // japanese", "sv2a"), and every language when nothing English matches. The other choices search
-// one catalog, or every language. Korean and Traditional Chinese cards are in the Japanese catalog.
+// one catalog, or every language. Korean cards are matched to the Japanese catalog; Traditional
+// Chinese cards show under "All languages".
 
 export const CATALOG_SEARCH_LANGUAGE_AUTO = "auto";
 export const CATALOG_SEARCH_LANGUAGE_ALL = "All";
@@ -134,30 +141,53 @@ export function catalogRowFitsSearchLanguage(row = {}, choice = CATALOG_SEARCH_L
  *   own       the catalog card's own price (English, Japanese)
  *   english   the English card's price, labelled so (French, German, Italian, Spanish,
  *             Portuguese, and a language the list does not know); counted in totals
- *   japanese  the Japanese card's price, labelled so (Korean, Traditional Chinese); counted
- *             in totals. A card with no Japanese match has no price to show.
+ *   japanese  the Japanese card's price, labelled so (Korean); counted in totals. A card with no
+ *             Japanese match has no price to show.
+ *   chinese   the Chinese card's own price (Traditional Chinese), never another language's
  *   none      no price (Simplified Chinese): "No price for Simplified Chinese copies yet"
  */
 export function cardLanguagePriceRule(value) {
   const language = normalizeCardLanguage(value);
   if (language === DEFAULT_CARD_LANGUAGE || language === "Japanese" || isUnsaidLanguage(language)) return { source: "own", note: "" };
   if (SAME_AS_JAPANESE.has(language)) return { source: "japanese", note: "Japanese card's price" };
+  if (language === TRADITIONAL_CHINESE) return { source: "chinese", note: "" };
   if (language === "Chinese (Simplified)") return { source: "none", note: "No price for Simplified Chinese copies yet" };
   return { source: "english", note: "English card's price" };
+}
+
+/**
+ * Whether a catalog card's price is one a copy in this language shows. cardLanguage is the
+ * catalog card's language (empty is English). A Chinese copy takes a price from a Chinese card
+ * only, and a copy in any other language never takes a Chinese card's.
+ */
+export function catalogPriceFitsCopy(value, cardLanguage) {
+  const { source } = cardLanguagePriceRule(value);
+  if (source === "none") return false;
+  if (isUnsaidLanguage(normalizeCardLanguage(value))) return true;
+  return (source === "chinese") === (normalizeCardLanguage(cardLanguage) === TRADITIONAL_CHINESE);
+}
+
+/** What a copy with (or without) a price says about it: whose price it is, or why there is none. */
+export function cardLanguagePriceNote(value, hasPrice = false) {
+  const { source, note } = cardLanguagePriceRule(value);
+  if (source === "none") return note;
+  if (source === "chinese") return hasPrice ? "" : "No Chinese price yet";
+  return hasPrice ? note : "";
 }
 
 /** The line under a Language choice: "Shows the Japanese card's price.", "No price for ... yet." or "". */
 export function cardLanguagePriceLine(value) {
   const { source, note } = cardLanguagePriceRule(value);
+  if (source === "chinese") return "Chinese cards have their own value. Type it if none shows.";
   if (!note) return "";
   return source === "none" ? `${note}.` : `Shows the ${note}.`;
 }
 
-/** The price a copy shows: the catalog price, or 0 when its language has none. */
-export function cardLanguagePrice(value, price) {
+/** The price a copy shows: the catalog card's, or 0 when it is not one for the copy's language. */
+export function cardLanguagePrice(value, price, cardLanguage) {
   const amount = Number(price);
   if (!Number.isFinite(amount) || amount <= 0) return 0;
-  return cardLanguagePriceRule(value).source === "none" ? 0 : amount;
+  return catalogPriceFitsCopy(value, cardLanguage) ? amount : 0;
 }
 
 /** The small label a card shows next to its name: "" for English, the language otherwise. */
@@ -177,12 +207,15 @@ export function titleWithCardLanguage(title = "", value) {
 /**
  * A copy's language once it is filed as a catalog card (or a version of one). The copy keeps
  * its language when that card is the one its language is matched to (a French copy of the
- * English card, a Korean copy of the Japanese card); otherwise it takes the card's language
- * (an English row filed as the Japanese card is Japanese, and the other way round).
+ * English card, a Korean copy of the Japanese card), and a Traditional Chinese copy keeps it on
+ * the Japanese card too (a card the Chinese catalog lacks; it gets no price there). Otherwise it
+ * takes the card's language (an English row filed as the Japanese card is Japanese, and the
+ * other way round).
  */
 export function languageForCatalogCard(current, cardLanguage) {
   const card = normalizeCardLanguage(cardLanguage);
   const language = normalizeCardLanguage(current);
+  if (language === TRADITIONAL_CHINESE && card === "Japanese") return language;
   return catalogLanguageFor(language) === card ? language : card;
 }
 

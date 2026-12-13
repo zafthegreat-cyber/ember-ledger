@@ -3,7 +3,7 @@ import "./multi-destination.css";
 import { useId, useRef, useState } from "react";
 import { PrivateStorageImage } from "../../components/PrivateReceipt.jsx";
 import { knownStorageLocations } from "../../utils/storageLocations.mjs";
-import { cardLanguageBadge, cardLanguageChoices, cardLanguagePriceLine, cardLanguagePriceRule, normalizeCardLanguage } from "../../utils/cardLanguage.mjs";
+import { cardLanguageBadge, cardLanguageChoices, cardLanguagePriceLine, catalogPriceFitsCopy, normalizeCardLanguage } from "../../utils/cardLanguage.mjs";
 // App owns state, authority and handlers; only this existing renderer is deferred.
 export default function MultiDestinationContent({ scope }) {
   const barcodeId = useId();
@@ -657,16 +657,17 @@ export default function MultiDestinationContent({ scope }) {
               <PrintingPicker value={multiDestinationForm.variant} catalogNames={catalogFinishChoices} onChange={(value) => updateMultiDestinationField("variant", value)} />
             ) : null}
             {/* Nov 27 2026 (non-English cards): the copy's language. A Simplified Chinese copy has no
-                catalog price, so the price is cleared to be typed if known. Nov 29 2026: a Korean or
-                Traditional Chinese copy shows the Japanese card's price, labelled. */}
+                catalog price, so the price is cleared to be typed if known. Nov 29 2026: a Korean copy
+                shows the Japanese card's price, labelled. Dec 13 2026: a Traditional Chinese copy has
+                its own value, so a price from the Japanese (or English) card is cleared. */}
             {quickSave ? null : (() => {
-              const language = normalizeCardLanguage(multiDestinationForm.language);
+              const language = normalizeCardLanguage(multiDestinationForm.language || selectedCatalog?.language);
               const note = cardLanguagePriceLine(language);
               return (
                 <Field label="Language">
                   <select value={language} onChange={(event) => {
                     updateMultiDestinationField("language", event.target.value);
-                    if (cardLanguagePriceRule(event.target.value).source === "none") updateMultiDestinationField("marketPrice", "");
+                    if (selectedCatalog && !catalogPriceFitsCopy(event.target.value, selectedCatalog.language)) updateMultiDestinationField("marketPrice", "");
                   }}>
                     {cardLanguageChoices(language).map((choice) => <option key={choice} value={choice}>{choice}</option>)}
                   </select>

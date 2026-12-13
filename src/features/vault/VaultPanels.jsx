@@ -11,19 +11,36 @@ import ExternalWebLink from "../../components/ExternalWebLink.jsx";
 import { gradingDetails } from "../../utils/gradedCopies.mjs";
 import GradingFields from "../../components/GradingFields.jsx";
 import "./vault-edit-form.css";
-import { cardLanguageBadge, cardLanguageChoices, cardLanguagePriceLine, cardLanguagePriceRule, languageForCatalogCard, normalizeCardLanguage } from "../../utils/cardLanguage.mjs";
+import { cardLanguageBadge, cardLanguageChoices, cardLanguagePriceLine, cardLanguagePriceNote, catalogLanguageFor, catalogPriceFitsCopy, languageForCatalogCard, normalizeCardLanguage } from "../../utils/cardLanguage.mjs";
 import { MASTER_CARD_VARIANT_LABELS, MASTER_CARD_CONDITION_LABELS, INFO_TOOLTIP_COPY, PURCHASER_NAME_MAX_LENGTH, PERSON_TYPE_OPTIONS, normalizeCollectorShowcaseKind, COLLECTOR_SHOWCASE_KIND_LABELS, sealedProductFrameMeta, collectorShowcaseRarityLabel, collectorShowcaseRarityTone, collectorShowcaseInitials, COLLECTOR_SHOWCASE_RARITY_HELPER, inventoryGroupEntries, summarizeBreakdownRows, itemPurchaserName, hasValue, money, inventoryEntryLabel, shortDate, vaultItemDisplayImage, forgePhysicalLocationLabel, getCatalogImage, statusClass, gradeAssistRecordKey, loadGradeAssistDraft, isWishlistLikeVaultItem, vaultItemSetLabel, vaultItemTypeLabel, vaultItemLocationLabel, friendlyInventoryLabel, vaultCardNumberLabel, vaultVariantLabel, collectorVisualTypeLabel, detectCollectorItemVisualType, vaultStatusLabel, vaultStatusShown, normalizeVaultStatus, vaultItemLastUpdatedLabel, gradeAssistValueComparison, saveGradeAssistDraft, isInventorySealedProduct, inferMasterCardVariantType, renderGenericProductImageFallback, getImageSourceLabel, VAULT_STATUS_OPTIONS, CATEGORIES, VAULT_CONDITIONS, VAULT_STORAGE_LOCATIONS, STATUSES, FORGE_PHYSICAL_LOCATION_OPTIONS, isCatalogCardProduct } from "./vaultItemHelpers.jsx";
 
 // Nov 27 2026 (non-English cards): the copy's language, picked the way its condition is.
-function CardLanguageField({ value, onChange }) {
+// Dec 13 2026: the saved price of a copy filed under a catalog card (cardId) is for that card's
+// language. A new language that does not use it (a Chinese copy has its own value) takes it out of
+// the form; picking a language that does puts it back. Nothing changes until the form is saved.
+function CardLanguageField({ value, onChange, cardId = "", price = "", onPriceChange }) {
   const language = normalizeCardLanguage(value);
+  const [setAside, setSetAside] = useState(null);
   const note = cardLanguagePriceLine(language);
+  const hasPrice = Number(price) > 0;
+  const heldPrice = setAside && setAside.cardId === cardId && !hasPrice ? setAside : null;
+  const pick = (next) => {
+    onChange(next);
+    const pricedIn = catalogLanguageFor(language);
+    if (cardId && hasPrice && pricedIn && !catalogPriceFitsCopy(next, pricedIn)) {
+      setSetAside({ cardId, price, pricedIn });
+      onPriceChange("");
+    } else if (heldPrice && catalogPriceFitsCopy(next, heldPrice.pricedIn)) {
+      onPriceChange(heldPrice.price);
+      setSetAside(null);
+    }
+  };
   return (
     <Field label="Language">
-      <select value={language} onChange={(event) => onChange(event.target.value)}>
+      <select value={language} onChange={(event) => pick(event.target.value)}>
         {cardLanguageChoices(language).map((choice) => <option key={choice} value={choice}>{choice}</option>)}
       </select>
-      {note ? <small>{note}</small> : null}
+      {note || heldPrice ? <small>{[note, heldPrice ? "The old price was for another language, so it was taken out." : ""].filter(Boolean).join(" ")}</small> : null}
     </Field>
   );
 }
@@ -1004,7 +1021,7 @@ function VaultItemDetailContent({ item, marketItem, masterCard, setSummary, link
     ? `Estimated Value uses saved local item fields${profileValueSource ? ` from ${profileValueSource}` : ""}. It is not live pricing or a guarantee.`
     : "No value saved yet. Add a manual estimate or check Market when you are ready.";
   const languageLabel = item.language || item.cardLanguage || item.card_language || item.printLanguage || item.print_language || "Language not set yet.";
-  const languagePriceNote = cardLanguagePriceRule(item.language || item.cardLanguage || item.card_language).note;
+  const languagePriceNote = cardLanguagePriceNote(item.language || item.cardLanguage || item.card_language, Boolean(valuation.marketKnownQuantity));
   const collectorNotes = item.collectorNotes || item.collector_notes || item.notes || item.note || "";
   const memoryStory = item.memoryStory || item.memory_story || item.story || item.memory || item.actionNotes || item.action_notes || "";
   const kidSafeNotes = item.kidSafeNotes || item.kid_safe_notes || item.familyNotes || item.family_notes || "";
@@ -2369,7 +2386,7 @@ function VaultEditForm({
                 {VAULT_CONDITIONS.map((condition) => <option key={condition || "blank"} value={condition}>{condition || "Not set"}</option>)}
               </select>
             </Field>
-            <CardLanguageField value={form.language} onChange={(language) => setForm("language", language)} />
+            <CardLanguageField value={form.language} onChange={(language) => setForm("language", language)} cardId={form.catalogProductId} price={form.marketPrice} onPriceChange={(price) => setForm("marketPrice", price)} />
             <Field label="Condition notes">
               <textarea value={form.conditionNotes || ""} onChange={(event) => setForm("conditionNotes", event.target.value)} placeholder="Corner wear, box dents, whitening, wrap condition, or anything to review manually." />
             </Field>
@@ -2694,7 +2711,7 @@ function InventoryForm({
       <Field label="Shelf / bin label"><input value={form.storageLocation || ""} onChange={(e) => setForm("storageLocation", e.target.value)} placeholder="Shelf, tote, case, storage bin..." /></Field>
       <Field label="Notes"><input value={form.notes || ""} onChange={(e) => setForm("notes", e.target.value)} /></Field>
       <Field label="Condition"><input value={form.condition || ""} onChange={(e) => setForm("condition", e.target.value)} placeholder="Sealed, damaged box, NM, LP..." /></Field>
-      <CardLanguageField value={form.language} onChange={(language) => setForm("language", language)} />
+      <CardLanguageField value={form.language} onChange={(language) => setForm("language", language)} cardId={form.catalogProductId} price={form.marketPrice} onPriceChange={(price) => setForm("marketPrice", price)} />
       {allowGrading && (isCatalogCardProduct(form) || form.graded || Object.values(gradingDetails(form)).some(Boolean)) ? <GradingFields record={form} onChange={patch => Object.entries(patch).forEach(([key,value]) => setForm(key,value))} /> : null}
       <Field label="Tags"><input value={form.tags || ""} onChange={(e) => setForm("tags", e.target.value)} placeholder="restock, promo, hold, bundle..." /></Field>
       <Field label="Market Watch Product ID"><input value={form.externalProductId} onChange={(e) => setForm("externalProductId", e.target.value)} /></Field>
