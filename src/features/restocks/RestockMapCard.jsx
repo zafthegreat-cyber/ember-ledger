@@ -11,11 +11,13 @@
 // map (it waits for the directory instead of showing five guessed pins first), pins
 // follow wherever the map is dragged, it opens on reported or followed stores or else
 // the busiest town, and pins placed by city only are dashed and say so.
+// Dec 13 2026: reports that load after the map opened re-center it once, unless someone is using it.
 import { useCallback, useMemo, useState } from "react";
 import RestockSlippyMap from "./RestockSlippyMap.jsx";
 import { PrimaryButton, SecondaryButton } from "../../components/operations/OperationsUI.jsx";
 import { buildRestockMapRows, describeLatestReport } from "./restockMapRows.js";
-import { busiestPoints, focusPoints, milesBetween, storeMapLabel, zoomForRadius } from "./slippyMap.mjs";
+import { openingAfterReports, openingView } from "./restockMapOpening.mjs";
+import { milesBetween, storeMapLabel } from "./slippyMap.mjs";
 import { resolveStoreCoordinates } from "../../utils/storeMapCoordinates.mjs";
 import { useNearbyPreference } from "../../utils/nearbyPreference.mjs";
 import NationwideLocationPicker from "../../components/NationwideLocationPicker.jsx";
@@ -27,8 +29,6 @@ const LIST_MORE = 12;
 // With no area chosen the map keeps to the Restocks state (stateCode), so earlier states
 // still loaded never push it past this; with an area, the nearest stores are kept.
 const MAP_STORE_LIMIT = 6000;
-// A pin placed by its city could be miles off: the map never opens closer than the town.
-const CITY_ONLY_ZOOM = 11;
 
 function directionsUrl(pin) {
   const store = pin.row.store || {};
@@ -37,8 +37,9 @@ function directionsUrl(pin) {
 }
 
 // storesLoading: the state's store directory is still on its way.
+// reportsLoading: reports and followed stores are still on their way from the server.
 // stateCode: the state picked in Restocks (two letters).
-export default function RestockMapCard({ stores = [], reports = [], isFollowed, onOpenStore, onReportAtStore, onFollowStore, onBrowseAll, storesLoading = false, stateCode = "" }) {
+export default function RestockMapCard({ stores = [], reports = [], isFollowed, onOpenStore, onReportAtStore, onFollowStore, onBrowseAll, storesLoading = false, reportsLoading = false, stateCode = "" }) {
   // The nearby area chosen in Restocks (if any) decides which stores are on the map.
   const [location] = useNearbyPreference();
   const area = location.mode === "nearby" ? location.area : null;
@@ -65,26 +66,23 @@ export default function RestockMapCard({ stores = [], reports = [], isFollowed, 
   const [showAll, setShowAll] = useState(false);
   const withReports = rows.filter((row) => row.report).length;
 
-  // Opens on the chosen area; else on reported or followed stores; else on the busiest
-  // town in the directory (never on a whole state, never on a store picked by its name).
+  // Where it opens: restockMapOpening.mjs.
   const areaKey = area ? `${area.id}:${radius}` : "everywhere";
-  // The opening view is worked out once per area; new reports must not move the map.
+  // The opening view is worked out once per area. Only the first load of reports may change it, and only
+  // while nobody is using the map; reports that come in later must not move it.
   const openingKey = area ? `area:${areaKey}` : storesLoading ? "stores:wait" : `stores:${pins.length ? "ready" : "none"}`;
   const [opening, setOpening] = useState(null);
-  if (!opening || opening.key !== openingKey) {
-    if (area) {
-      setOpening({ key: openingKey, center: { lat: area.lat, lng: area.lng }, zoom: zoomForRadius(radius), firstId: pins[0]?.id || "" });
-    } else if (storesLoading) {
-      setOpening({ key: openingKey, waiting: true, firstId: "" });
-    } else {
-      const anchors = pins.filter((pin) => pin.row.report || pin.followed);
-      const exact = pins.filter((pin) => !pin.estimated);
-      const fit = anchors.length ? focusPoints(anchors) : busiestPoints(exact.length >= 2 ? exact : pins, { miles: 6 });
-      const middle = fit.length ? { lat: fit.reduce((sum, pin) => sum + pin.lat, 0) / fit.length, lng: fit.reduce((sum, pin) => sum + pin.lng, 0) / fit.length } : null;
-      const first = anchors[0] || (middle ? fit.reduce((best, pin) => (milesBetween(middle, pin) < milesBetween(middle, best) ? pin : best), fit[0]) : null);
-      setOpening({ key: openingKey, fit, maxZoom: fit.length && fit.every((pin) => pin.estimated) ? CITY_ONLY_ZOOM : undefined, firstId: first?.id || "" });
-    }
+  const [inUse, setInUse] = useState(false);
+  if (!opening || opening.openedFor !== openingKey) {
+    const view = !area && storesLoading ? { waiting: true, firstId: "" } : openingView(pins, { area, radius });
+    setOpening({ ...view, openedFor: openingKey, key: openingKey, early: reportsLoading });
+  } else if (opening.early && !reportsLoading && !storesLoading) {
+    setOpening({ ...opening, ...(inUse ? {} : openingAfterReports(opening, pins, { area, radius })), early: false });
   }
+  // In use: a press on the map or on any button or link in the card, a key, or a pinch on a trackpad.
+  const startUse = () => { if (!inUse) setInUse(true); };
+  const onPress = (event) => { if (event.target.closest?.(".restock-map-card__map, button, a, input, select")) startUse(); };
+  const onWheel = (event) => { if (event.ctrlKey || event.metaKey) startUse(); };
   const [moves, setMoves] = useState(0); // each tap in the list or on "near me" is a new place to go
   const target = opening?.waiting ? null : moved && moved.areaKey === areaKey ? moved : opening;
   // The store shown under the map: the one tapped, else the one the map opened on.
@@ -140,7 +138,7 @@ export default function RestockMapCard({ stores = [], reports = [], isFollowed, 
   const following = selected && (selected.followed || justFollowed.has(selected.id));
   const someByCity = pins.some((pin) => pin.estimated);
   return (
-    <section className="restock-map-card" aria-labelledby="restock-map-title">
+    <section className="restock-map-card" aria-labelledby="restock-map-title" onPointerDownCapture={onPress} onClickCapture={onPress} onKeyDownCapture={startUse} onWheelCapture={onWheel}>
       <header className="restock-map-card__head">
         <div>
           <h3 id="restock-map-title">Restock map</h3>

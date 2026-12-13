@@ -32001,10 +32001,13 @@ function renderForgeBusinessLedgerPanel() {
   useEffect(() => {
     if (!localDataLoaded) return;
     if (!signedInWithSupabase || !dataAccessForEffects) return;
-    const scoutDataNeeded = activeTab === "scout" || activeTab === "dailyTide" || (activeTab === "adminReview" && adminToolsVisible);
+    // The restock map on Find > Restocks shows everyone's public reports and your followed stores (Dec 13 2026:
+    // on a fresh visit it had neither until Scout had been opened).
+    const restockMapOpen = activeTab === "flipScout" && flipScoutView === "restocks";
+    const scoutDataNeeded = activeTab === "scout" || restockMapOpen || activeTab === "dailyTide" || (activeTab === "adminReview" && adminToolsVisible);
     if (!scoutDataNeeded) return;
     void onScoutSessionReady({ force: activeTab === "adminReview" && adminToolsVisible });
-  }, [activeTab, adminToolsVisible, localDataLoaded, signedInWithSupabase, currentUserProfile?.id, currentUserProfile?.userId, currentUserProfile?.appAccess, currentUserProfile?.app_access, currentUserProfile?.betaStatus, currentUserProfile?.beta_status, currentUserProfile?.betaAccessStatus, currentUserProfile?.beta_access_status, shorelineState.betaRequest?.status, dataAccessForEffects]);
+  }, [activeTab, flipScoutView, adminToolsVisible, localDataLoaded, signedInWithSupabase, currentUserProfile?.id, currentUserProfile?.userId, currentUserProfile?.appAccess, currentUserProfile?.app_access, currentUserProfile?.betaStatus, currentUserProfile?.beta_status, currentUserProfile?.betaAccessStatus, currentUserProfile?.beta_access_status, shorelineState.betaRequest?.status, dataAccessForEffects]);
 
   useEffect(() => {
     if (!localDataLoaded || !commandDeskSellerAccess || !activeForgeWorkspace?.id || guestPreviewActive) {
@@ -51498,7 +51501,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
 
         {activeTab === "flipScout" && (
           <LazyToolBoundary label="Loading Deal Finder...">
-            <FlipScoutPage restockMap={flipScoutView === "restocks" ? { stores: getScoutQuickStores(), reports: scoutSnapshot.reports || [], isFollowed: isWatchedEmberStore, onOpenStore: (store) => openCommunityRestockReports({ storeId: store.id }), onReportAtStore: (store) => openScoutSubmitFlow({ source: "restock-map", store }), onFollowStore: (store) => favoriteSearchStore(store), storesLoading: storeDirectorySeedStatus === "idle" || storeDirectorySeedStatus === "loading", stateCode: storeDirectoryState } : null} experiencePresentation={experiencePresentation} initialScreen={flipScoutView} onViewChange={(view) => { prepareRouteNavigation(); setFlipScoutView(view); }} featureControls={ownerFeatureControls} onExit={() => { prepareRouteNavigation(); setActiveTab("dashboard"); }} onReportRestock={() => openScoutSubmitFlow({ source: "restocks-page" })} onOpenRestocks={() => { prepareRouteNavigation(); setScoutView("reports"); setScoutSubTabTarget({ tab: "reports", id: Date.now() }); setActiveTab("scout"); }} />
+            <FlipScoutPage restockMap={flipScoutView === "restocks" ? { stores: getScoutQuickStores(), reports: scoutSnapshot.reports || [], isFollowed: isWatchedEmberStore, onOpenStore: (store) => openCommunityRestockReports({ storeId: store.id }), onReportAtStore: (store) => openScoutSubmitFlow({ source: "restock-map", store }), onFollowStore: (store) => favoriteSearchStore(store), storesLoading: storeDirectorySeedStatus === "idle" || storeDirectorySeedStatus === "loading", reportsLoading: signedInWithSupabase && !guestPreviewActive && !scoutBackendSync.loaded && !scoutBackendSync.error, stateCode: storeDirectoryState } : null} experiencePresentation={experiencePresentation} initialScreen={flipScoutView} onViewChange={(view) => { prepareRouteNavigation(); setFlipScoutView(view); }} featureControls={ownerFeatureControls} onExit={() => { prepareRouteNavigation(); setActiveTab("dashboard"); }} onReportRestock={() => openScoutSubmitFlow({ source: "restocks-page" })} onOpenRestocks={() => { prepareRouteNavigation(); setScoutView("reports"); setScoutSubTabTarget({ tab: "reports", id: Date.now() }); setActiveTab("scout"); }} />
           </LazyToolBoundary>
         )}
 
