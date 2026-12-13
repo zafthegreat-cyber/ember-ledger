@@ -11,6 +11,9 @@ import { resolveExperiencePresentation } from "../../utils/experiencePresentatio
 import { createFlipScoutRepository } from "../flipScout/storageRepository";
 import { addDestinationNote } from "../../utils/addDestination.mjs";
 
+// How many of the cards offered for a scan show before "Show more".
+const CARD_SCAN_CHOICES_SHOWN = 6;
+
 // App owns state, authority and handlers; only this existing renderer is deferred.
 export default function AddAnythingContent({ scope }) {
   const savedFindActivity = useMemo(() => createFlipScoutRepository().load(), []);
@@ -268,7 +271,7 @@ export default function AddAnythingContent({ scope }) {
     };
     // Nov 27 2026 (non-English cards): a row whose language changes is the card in another
     // catalog (Japanese, or English for a French copy), so its match is cleared and found again.
-    const CLEARED_CARD_SCAN_MATCH = { matchedProduct: null, matchState: "", matchedBy: "", matchedChoices: [], matchedChoicesBy: "", matchedLabel: "", matchedValue: 0, matchedOthers: 0, matchedFor: "", matchedLanguage: "" };
+    const CLEARED_CARD_SCAN_MATCH = { matchedProduct: null, matchState: "", matchedBy: "", matchedChoices: [], matchedChoicesBy: "", showAllChoices: false, matchedLabel: "", matchedValue: 0, matchedOthers: 0, matchedFor: "", matchedLanguage: "" };
     const rematchRelanguagedRows = (before, after) => {
       const changed = after.filter((row, index) => row !== before[index] && cardScanLanguage(row) !== cardScanLanguage(before[index]));
       const cleared = new Set(changed.map((row) => row.id));
@@ -587,6 +590,10 @@ export default function AddAnythingContent({ scope }) {
             {rows.map((row, index) => {
               const isMatched = row.matchState === "matched" && row.matchedFor === `${row.cardName}|${row.cardNumber}`;
               const title = [row.cardName, row.cardNumber].map((value) => String(value || "").trim()).filter(Boolean).join(" · ") || `Card ${index + 1}`;
+              // Dec 13 2026 (owner's Machoke): every card that fits equally is offered. The first
+              // six show; a longer list says how many fit and opens with one tap.
+              const offered = (Array.isArray(row.matchedChoices) ? row.matchedChoices : []).filter((choice) => choice?.product);
+              const longOffer = offered.length > CARD_SCAN_CHOICES_SHOWN;
               return (
               <div className={`quick-add-card-scan-row${isMatched ? " is-matched" : ""}`} key={row.id}>
                 <div className="quick-add-row-heading">
@@ -599,7 +606,7 @@ export default function AddAnythingContent({ scope }) {
                 {row.matchedFor === `${row.cardName}|${row.cardNumber}` && row.matchState === "matched" ? (
                   <p className="quick-add-card-scan-match">Matched: {row.matchedLabel}{row.matchedValue ? ` · ${money(row.matchedValue)}` : ""}{(() => { const rule = cardLanguagePriceRule(row.language); return rule.source === "none" || (rule.source !== "own" && row.matchedValue) ? ` · ${rule.note}` : ""; })()}{row.matchedBy === "clues" ? " · The number was hard to read, so check this is your card" : row.matchedBy === "numberOnly" ? " · The name was hard to read, so check this is your card" : row.matchedBy === "signals" && row.matchedAgreed ? ` · Checked by ${row.matchedAgreed}` : ""}{row.matchedOthers ? ` · ${row.matchedOthers} other printing${row.matchedOthers === 1 ? "" : "s"}: tap Change to pick another` : ""}</p>
                 ) : row.matchedFor === `${row.cardName}|${row.cardNumber}` && row.matchState === "review" ? (
-                  Array.isArray(row.matchedChoices) && row.matchedChoices.some((choice) => choice?.product) ? (
+                  offered.length ? (
                     <div className="quick-add-card-scan-choices">
                       <p className="quick-add-card-scan-match quick-add-card-scan-match--review">{row.matchedChoicesBy === "signals"
                         ? (row.matchedChoices.length === 1 ? "Checked another way. Is this your card?" : "The checks don't agree on this card. Which one is it?")
@@ -607,13 +614,18 @@ export default function AddAnythingContent({ scope }) {
                         ? "This card was hard to read. Which one is your card?"
                         : row.matchedChoicesBy === "number"
                         ? (row.matchedChoices.length === 1 ? "The name was hard to read. Is this your card?" : "The name was hard to read. Which one is your card?")
-                        : (row.matchedChoices.length === 1 ? "The number was hard to read. Is this your card?" : "The number was hard to read. Which one is your card?")}</p>
-                      {row.matchedChoices.filter((choice) => choice?.product).map((choice) => (
+                        : (row.matchedChoices.length === 1 ? "The number was hard to read. Is this your card?" : "The number was hard to read. Which one is your card?")}{longOffer ? ` ${offered.length} cards fit.` : ""}</p>
+                      {(longOffer && !row.showAllChoices ? offered.slice(0, CARD_SCAN_CHOICES_SHOWN) : offered).map((choice) => (
                         <button type="button" className="secondary-button" key={String(choice.product.id)} onClick={() => pickCardScanChoice(row, choice)}>
                           {/* Nov 27 2026: the name is the part the person needs when the name was hard to read. */}
                           {(row.matchedChoicesBy === "number" || row.matchedChoicesBy === "either" || row.matchedChoicesBy === "signals") && choice.name ? `${choice.name} · ` : ""}{choice.short}{choice.value ? ` · ${money(choice.value)}` : ""}
                         </button>
                       ))}
+                      {longOffer ? (
+                        <button type="button" className="ghost-button" aria-expanded={Boolean(row.showAllChoices)} onClick={() => updateCardScanRow(row.id, { showAllChoices: !row.showAllChoices })}>
+                          {row.showAllChoices ? "Show fewer" : `Show ${offered.length - CARD_SCAN_CHOICES_SHOWN} more`}
+                        </button>
+                      ) : null}
                     </div>
                   ) : (
                     <p className="quick-add-card-scan-match quick-add-card-scan-match--review">Not sure which card this is. Tap Pick the card.</p>

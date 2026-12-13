@@ -156,6 +156,10 @@ test("wiring: the app tries the number before the clues, and says the name was h
   has(screen, "The name was hard to read, so check this is your card", "matched row wording");
   has(screen, "The name was hard to read. Is this your card?", "one choice wording");
   has(screen, "This card was hard to read. Which one is your card?", "choices from both ways wording");
+  // Dec 13 2026: every card that fits is offered; a long list says how many and opens with one tap.
+  has(app, "matchedChoices: [...(choices || []), ...(more || [])].map((card) => ({", "no card that fits is cut off the list");
+  has(screen, "{longOffer ? ` ${offered.length} cards fit.` : \"\"}", "a long list says how many cards fit");
+  has(screen, "`Show ${offered.length - CARD_SCAN_CHOICES_SHOWN} more`", "the rest are one tap away");
   // On the live site (Nov 27 2026) an offered card read "SV09: Journey Together · 100/159 · $0.11":
   // no name, the one thing the person needed to answer "Is this your card?".
   has(app, "name: cardNameForChoice(catalogTitle(card)),", "each offered card carries its name");
@@ -231,10 +235,16 @@ test("a card found by number never overrides a good match on the name that was r
   const onlyClues = settleScanMatch({ card: null, choices: [] }, { card: null, choices: [grookey] });
   assert.deepEqual(onlyClues.choices, [grookey]);
   assert.equal(onlyClues.choicesBy, "");
-  // The same card offered both ways appears once; four at most.
+  // The same card offered both ways appears once; the first four are the choices, the rest follow.
   const same = settleScanMatch({ card: null, choices: [grookey] }, { card: null, choices: [grookey, lokix, nymble, diglett, { id: "x" }] });
   assert.deepEqual(same.choices.map((card) => card.id), ["grookey", "lokix", "nymble", "diglett"]);
+  assert.deepEqual(same.more.map((card) => card.id), ["x"], "nothing that fits is dropped (Dec 13 2026)");
+  const longList = settleScanMatch({ card: null, choices: [] }, { card: null, choices: [], more: [grookey, nymble, grookey, lokix] });
+  assert.deepEqual([longList.card, longList.choices, longList.more.map((card) => card.id), longList.choicesBy], [null, [], ["grookey", "nymble", "lokix"], ""], "a long list the name led to is offered");
+  const numberFirst = settleScanMatch({ card: null, choices: [diglett], more: [] }, { card: null, choices: [], more: [grookey, nymble] });
+  assert.deepEqual([numberFirst.choices, numberFirst.more], [[diglett], []], "the number's one card is still asked about on its own");
+  assert.equal(settleScanMatch({ card: lokix, byNumber: true, nameAgrees: false }, { card: null, choices: [], more: [grookey] }).card, lokix, "a long list does not stop the number's card");
   // Nothing either way.
-  assert.deepEqual(settleScanMatch({ card: null, others: 0 }, { card: null, others: 0 }), { card: null, others: 0, choices: [], choicesBy: "" });
-  assert.deepEqual(settleScanMatch(), { card: null, others: 0, choices: [], choicesBy: "" });
+  assert.deepEqual(settleScanMatch({ card: null, others: 0 }, { card: null, others: 0 }), { card: null, others: 0, choices: [], more: [], choicesBy: "" });
+  assert.deepEqual(settleScanMatch(), { card: null, others: 0, choices: [], more: [], choicesBy: "" });
 });

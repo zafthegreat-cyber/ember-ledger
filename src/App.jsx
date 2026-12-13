@@ -19462,11 +19462,11 @@ export default function App() {
     // offered too, named with their language. A card is never filed this way.
     if (!settled.card && language === "English" && !row.languageSource && number.includes("/") && isSupabaseConfigured && supabase) {
       try {
-        const japanese = (await fetchCardsByNumberOnDemand({ supabase, number, language: "Japanese", limit: 4 }))?.rows || [];
-        const offered = japanese.map(mapCatalog).slice(0, 2);
-        if (offered.length) {
-          const choices = Array.isArray(settled.choices) ? settled.choices.slice(0, 2) : [];
-          return { ...settled, choices: [...choices, ...offered], choicesBy: choices.length ? settled.choicesBy || "either" : "number" };
+        // Dec 13 2026: two of each first, then every other card that fits as well.
+        const japanese = ((await fetchCardsByNumberOnDemand({ supabase, number, language: "Japanese", limit: 24 }))?.rows || []).map(mapCatalog);
+        if (japanese.length) {
+          const english = settled.choices || [], more = settled.more || [];
+          return { ...settled, choices: [...english.slice(0, 2), ...japanese.slice(0, 2)], more: [...english.slice(2), ...more, ...japanese.slice(2)], choicesBy: english.length || more.length ? settled.choicesBy || "either" : "number" };
         }
       } catch {
         // the English result stands
@@ -19503,7 +19503,7 @@ export default function App() {
       const picked = pickCardByNumber({ name, number, clues: row.scanClues || {}, text: row.scanText || "" }, cards, factsById);
       // A pick resting on one kind of clue alone is offered as a choice, not filed.
       if (picked.card && !picked.sure) return { card: null, others: 0, choices: [picked.card], choicesBy: "number" };
-      return { card: picked.card, others: picked.others, byNumber: Boolean(picked.card), nameAgrees: picked.why.includes("name"), choices: picked.choices || [], choicesBy: "number" };
+      return { card: picked.card, others: picked.others, byNumber: Boolean(picked.card), nameAgrees: picked.why.includes("name"), choices: picked.choices || [], more: picked.more || [], choicesBy: "number" };
     } catch {
       return none;
     }
@@ -20450,13 +20450,14 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
     // picked among the cards that share the number): a plain match, nothing was hard to read.
     let nameAgrees = false;
     let choices = [];
+    let more = [];
     let choicesBy = "";
     if (readable) {
-      try { ({ card: product, others, byClues = false, byNumber = false, nameAgrees = false, choices = [], choicesBy = "" } = await matchScannedCardRow(row)); } catch { product = null; }
+      try { ({ card: product, others, byClues = false, byNumber = false, nameAgrees = false, choices = [], more = [], choicesBy = "" } = await matchScannedCardRow(row)); } catch { product = null; }
     }
     // Nov 29 2026 (owner: "all different types of matching- relying one one is a good way to fail"):
     // the text's match is one signal; the picture memory and the AI are the others.
-    const checked = await crossCheckScannedRow(row, { card: product, choices: choices || [] });
+    const checked = await crossCheckScannedRow(row, { card: product, choices: choices || [], more: more || [] });
     let agreedNote = "";
     let filledFrom = null;
     if (checked.used) {
@@ -20467,7 +20468,7 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
         product = null;
       }
       if (decision.card && decision.agreedBy.some((source) => source !== "text")) agreedNote = describeAgreement(decision.agreedBy);
-      if (!decision.card) { choices = decision.choices; choicesBy = decision.choices.length ? "signals" : choicesBy; }
+      if (!decision.card) { choices = decision.choices; more = []; choicesBy = decision.choices.length ? "signals" : choicesBy; }
       filledFrom = !readable ? (decision.card || null) : null;
     }
     // Nov 27 2026 (non-English cards): a card in another language is named so ("· Japanese"),
@@ -20483,7 +20484,7 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
     const forKey = filledFrom ? `${named.cardName}|${named.cardNumber}` : guardFor;
     const patch = product
       ? { ...named, ...(checked.used ? { scanNote: agreedNote ? "" : row.scanNote, aiChecked: checked.askedAi || row.aiChecked || false } : {}), matchedAgreed: agreedNote, matchedProduct: product, matchState: "matched", matchedBy: agreedNote ? "signals" : byClues ? "clues" : byNumber && !nameAgrees ? "numberOnly" : "number", matchedChoices: [], matchedOthers: others || 0, matchedLabel: labelOf(product), matchedValue: Number.isFinite(marketValue) && marketValue > 0 ? marketValue : 0, matchedFor: forKey, matchedLanguage }
-      : { ...(checked.used ? { aiChecked: checked.askedAi || row.aiChecked || false } : {}), ...(!readable ? { scanNote: checked.aiNote || "Not read: type the details" } : {}), matchedAgreed: "", matchedProduct: null, matchState: "review", matchedBy: "", matchedChoicesBy: choicesBy === "number" || choicesBy === "either" || choicesBy === "signals" ? choicesBy : "", matchedChoices: (choices || []).slice(0, 4).map((card) => ({ product: card, label: labelOf(card), name: cardNameForChoice(catalogTitle(card)), short: [card.setName || card.expansion, card.cardNumber, cardLanguageBadge(card.language)].filter(Boolean).join(" · "), value: valueOf(card) })), matchedLabel: "", matchedValue: 0, matchedFor: forKey, matchedLanguage };
+      : { ...(checked.used ? { aiChecked: checked.askedAi || row.aiChecked || false } : {}), ...(!readable ? { scanNote: checked.aiNote || "Not read: type the details" } : {}), matchedAgreed: "", matchedProduct: null, matchState: "review", matchedBy: "", matchedChoicesBy: choicesBy === "number" || choicesBy === "either" || choicesBy === "signals" ? choicesBy : "", matchedChoices: [...(choices || []), ...(more || [])].map((card) => ({ product: card, label: labelOf(card), name: cardNameForChoice(catalogTitle(card)), short: [card.setName || card.expansion, card.cardNumber, cardLanguageBadge(card.language)].filter(Boolean).join(" · "), value: valueOf(card) })), matchedLabel: "", matchedValue: 0, matchedFor: forKey, matchedLanguage };
     setQuickAddWizard((current) => ({
       ...current,
       // A row whose name, number or language changed while it was matched waits for its own match.
@@ -20496,8 +20497,8 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
   // AI scans, the photo is still held and the row was not asked before. Returns
   // { used, decision, askedAi, aiNote }; used is false when there was nothing to add.
   async function crossCheckScannedRow(row, text) {
-    const signals = [{ source: "text", card: text.card || null, choices: text.choices || [] }];
-    const known = [text.card, ...(text.choices || [])].filter(Boolean);
+    const signals = [{ source: "text", card: text.card || null, choices: text.choices || [], more: text.more || [] }];
+    const known = [text.card, ...(text.choices || []), ...(text.more || [])].filter(Boolean);
     const picture = await pictureSignalForScanRow(row, known);
     if (picture) signals.push(picture);
     let decision = combineScanSignals(signals);
@@ -20527,7 +20528,7 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
     if (!card && (best.name || best.cardNumber)) {
       try {
         const found = await matchScannedCardRow({ ...row, cardName: best.name, cardNumber: best.cardNumber, setName: "", scanClues: null, scanText: "" });
-        card = [found.card, ...(found.choices || [])].find((candidate) => candidate && String(candidate.id) === String(best.catalogItemId)) || null;
+        card = [found.card, ...(found.choices || []), ...(found.more || [])].find((candidate) => candidate && String(candidate.id) === String(best.catalogItemId)) || null;
       } catch {
         card = null;
       }
@@ -20551,10 +20552,10 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
         let card = found.card || null;
         const setCode = String(answer.setCode || "").trim().toLowerCase();
         if (!card && setCode) {
-          const inSet = (found.choices || []).filter((candidate) => String(candidate.setCode || "").toLowerCase() === setCode);
+          const inSet = [...(found.choices || []), ...(found.more || [])].filter((candidate) => String(candidate.setCode || "").toLowerCase() === setCode);
           if (inSet.length === 1) card = inSet[0];
         }
-        signals.push({ source: answer.source === "openai" ? "openai" : "claude", card, choices: found.choices || [], strong: answer.confidence !== "low" });
+        signals.push({ source: answer.source === "openai" ? "openai" : "claude", card, choices: found.choices || [], more: found.more || [], strong: answer.confidence !== "low" });
       } catch {
         // that answer adds nothing
       }

@@ -210,7 +210,11 @@ test("a name with only a few printings is offered when nothing else read picks o
   assert.deepEqual(offered.choices.map(where), ["Gym Heroes 033/132"]);
   assert.deepEqual(pick({ name: "Zangoose", clues: {} }).choices.map(where), ["SM - Cosmic Eclipse 173/236", "SWSH06: Chilling Reign 120/198", "SV08: Surging Sparks 149/191"], "nothing read but the name");
   assert.deepEqual(pick({ name: "Zangoose", clues: { years: [2021], hp: 70 } }).choices.map(where), ["SWSH06: Chilling Reign 120/198"], "two things read disagree with the others");
-  assert.deepEqual(pick({ name: "Golurk", clues: {} }).choices, [], "too many printings to offer");
+  // Dec 13 2026 (owner: offer every printing that fits equally): a long list is offered whole, newest
+  // first, as "more": shown to the person, and never counted as the text naming one of them.
+  const golurks = pick({ name: "Golurk", clues: {} });
+  assert.deepEqual([golurks.card, golurks.choices], [null, []]);
+  assert.deepEqual(golurks.more.map((card) => card.cardNumber), ["043/086", "083/172", "066/198", "077/189", "90/236", "46/101", "59/124", "72/101"]);
   // Dec 12 2026: a number read that fits none of the printings was misread, and counts as no number.
   assert.deepEqual(pick({ name: "Zangoose", number: "999/999", clues: {} }).choices.map(where), ["SM - Cosmic Eclipse 173/236", "SWSH06: Chilling Reign 120/198", "SV08: Surging Sparks 149/191"], "a number that fits no printing counts as no number");
 });
@@ -244,6 +248,14 @@ test("an old card: the first print run is set aside, and the year picks between 
   const unsure = pick({ name: "Machoke", clues: { wizards: true, hp: 80 }, text });
   assert.equal(unsure.card, null, "Base Set, Base Set 2 and Legendary Collection print the same card");
   assert.deepEqual(unsure.choices.map((card) => card.setName), ["Base Set", "Base Set 2", "Legendary Collection"]);
+  // Dec 13 2026 (owner's Machoke 34/102): when five fit equally all five are offered, not four.
+  const fifth = { id: "machoke-fifth", name: "Machoke", setName: "Another Reprint", cardNumber: "40/120" }, sixth = { ...fifth, id: "machoke-sixth", setName: "One More", cardNumber: "41/121" };
+  const reprints = [["a", "Base Set", "034/102"], ["b", "Base Set 2", "049/130"], ["c", "Legendary Collection", "051/110"]].map(([id, setName, cardNumber]) => ({ id, name: "Machoke", setName, cardNumber }));
+  const five = [...reprints, fifth, sixth], fact = { year: 2000, hp: 80, attacks: ["Karate Chop", "Submission"] };
+  const all = pickCardByClues({ name: "Machoke", clues: { wizards: true, hp: 80 }, text }, five, new Map(five.map((card) => [card.id, fact])));
+  assert.equal(all.card, null);
+  assert.deepEqual([...all.choices, ...all.more].map((card) => card.id), ["a", "b", "c", "machoke-fifth", "machoke-sixth"]);
+  assert.equal(all.choices.length, 4, "the first four keep their say when another check settles on one");
   assert.equal(labelOf(pick({ name: "Machoke", clues: { years: [1999], hp: 80 }, text })), "Base Set 034/102");
   assert.equal(labelOf(pick({ name: "Machoke", clues: { wizards: true, hp: 80, numberParts: ["4/102"] }, text })), "Base Set 034/102");
 });
@@ -461,7 +473,7 @@ test("no name and no species: the clue match leaves the card to the number match
   const byNumber = pickCardByNumber({ name: "Rees", number: "143/217", clues: row.scanClues, text: "" }, numbered.map((entry) => entry.row), facts);
   assert.equal(named(byNumber.card), "Pecharunt | ME: Ascended Heroes 143/217");
   assert.equal(byNumber.sure, false, "only the year agrees, so it is offered and not filed");
-  assert.deepEqual(await matchScanRowByClues({ cardName: "Rees" }, { fetchCards: lookup() }), { card: null, others: 0, byClues: false, choices: [] }, "a row with no clues is left alone");
+  assert.deepEqual(await matchScanRowByClues({ cardName: "Rees" }, { fetchCards: lookup() }), { card: null, others: 0, byClues: false, choices: [], more: [] }, "a row with no clues is left alone");
 });
 
 test("a reprint under another number is offered beside the main-set card, not dropped", async () => {
