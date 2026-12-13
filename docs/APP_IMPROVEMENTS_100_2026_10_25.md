@@ -1438,8 +1438,9 @@ change: the filters use the `catalog_item_type` column the search views already 
     | Open the Sets tab | 380 / 332 ms | 378 / 323 ms |
     | Open Find, back to Find | unchanged | unchanged |
 
-  - Busy time was lower in all eight runs of each Collect move. Opening the Sets tab is mostly drawing
-    the 151 set tiles, which this change does not touch.
+  - Busy time was lower in all eight runs of each Collect move. Opening the Sets tab itself is not
+    touched by this change. (Corrected: this said it was mostly drawing 151 set tiles. It draws 24; the cost
+    was their layout, see the Sets tab entry below.)
 - **Checks.**
   - `scripts/test-collection-sets.mjs` has two new tests: name order matches `localeCompare` with the same
     options, and search results are unchanged after more than 20,000 cleaned texts. Both tests also pass
