@@ -87,7 +87,7 @@ export default function CollectionsContent({ scope }) {
         return (
           <div className="collections-drawer-form">
             <strong>Choose where you are working</strong>
-            <p className="compact-subtitle">Switching changes the active Vault, Business, Product Research, and workspace-scoped records. Archived workspaces stay hidden here.</p>
+            <p className="compact-subtitle">Switching changes the active collection, Business, Product Research, and workspace-scoped records. Archived workspaces stay hidden here.</p>
             <div className="workspace-switch-list" role="list">
               {workspaceSelectorOptions.map((workspace) => {
                 const counts = workspaceRecordCountsFor(workspace.id);
@@ -133,7 +133,7 @@ export default function CollectionsContent({ scope }) {
             <div className="compact-card-header">
               <div>
                 <strong>Workspace &amp; Business Identity</strong>
-                <p className="compact-subtitle">Choose how this workspace appears across Vault, Business, and shared records.</p>
+                <p className="compact-subtitle">Choose how this workspace appears across Collection, Business, and shared records.</p>
               </div>
               <span className="status-badge">{forgeIdentityModeLabel(activeForgeIdentityMode)}</span>
             </div>

@@ -8,7 +8,7 @@ export const HEARTH_FOUNDATION_SCREEN = {
         { title: "Restocks nearby restocks", detail: "3 Richmond signals with proof context.", status: "Worth checking", accent: "scout", icon: "scout" },
         { title: "Review a pending trade", detail: "Values are close. Parent approval recommended.", meta: "+50 pts", accent: "forge", icon: "trade" },
         { title: "Kids Trade Night", detail: "Friday at 6:00 PM, Richmond VA.", status: "Family event", accent: "spark", icon: "calendar" },
-        { title: "Vault reminder", detail: "Add one item, then review before saving.", status: "Protected", accent: "vault", icon: "vault" },
+        { title: "Collection reminder", detail: "Add one item, then review before saving.", status: "Protected", accent: "vault", icon: "vault" },
       ],
     },
     {

@@ -15,7 +15,7 @@ export const FIRST_TIME_ONBOARDING_CARDS = [
   },
   {
     key: "vault",
-    title: "Start with Vault",
+    title: "Start with your collection",
     body: "Save one card, sealed product, slab, supply, or wishlist item so your Home has something real to organize.",
   },
   {
@@ -52,7 +52,7 @@ export const ACCOUNT_SETUP_TIER_ROWS = [
     key: "free",
     label: "Free",
     status: "Available",
-    description: "Start with Home, Vault basics, current restock reports, and one watched store.",
+    description: "Start with Home, Collection basics, current restock reports, and one watched store.",
   },
   {
     key: "collector",
@@ -97,7 +97,7 @@ export const ACCOUNT_SETUP_WORKSPACE_ROWS = [
     key: "personal",
     label: "Personal",
     status: "Supported",
-    description: "Your private collection workspace for Vault, Market Watch, and personal records.",
+    description: "Your private workspace for your collection, Market Watch, and personal records.",
   },
   {
     key: "family",
@@ -213,7 +213,7 @@ export const ONBOARDING_GOALS = [
   },
   {
     key: "collector_vault",
-    label: "Collector tracking a Vault",
+    label: "Collector tracking a collection",
     shortLabel: "Collector",
     description: "Build a clean collection record with photos, sets, values, and purchaser tallies.",
     nextActions: ["Add first Vault item", "Search Market Watch", "Business Assistant"],
@@ -370,7 +370,7 @@ export const ONBOARDING_CHECKLIST_ITEMS = [
 
 export const ONBOARDING_ASSIST_PROMPTS = [
   "What should I do first?",
-  "What is the difference between Vault and Business?",
+  "What is the difference between Collection and Business?",
   "How do restock points work?",
   "How do alerts work?",
   "How do I use Business for business records?",
@@ -381,13 +381,13 @@ export const ONBOARDING_ASSIST_PROMPTS = [
 
 export const CONTEXTUAL_HELP_CARDS = {
   vault_forge: {
-    title: "Vault vs Business",
-    body: "Vault is for collection and held inventory. Business is for sellable/business inventory, receipts, mileage, sales prep, and year-end records.",
-    prompt: "What is the difference between Vault and Business?",
+    title: "Collection vs Business",
+    body: "Collection is for items you own and hold. Business is for sellable/business inventory, receipts, mileage, sales prep, and year-end records.",
+    prompt: "What is the difference between Collection and Business?",
   },
   quick_add: {
     title: "Quick Add destinations",
-    body: "Quick Add adapts to your mode. Collectors see Vault, Restocks, and missing-item paths first; seller tools add Business, sales, receipts, and mileage.",
+    body: "Quick Add adapts to your mode. Collectors see Collection, Restocks, and missing-item paths first; seller tools add Business, sales, receipts, and mileage.",
     prompt: "How do I add inventory?",
   },
   scout_trust: {
@@ -436,8 +436,8 @@ export const EMPTY_STATE_GUIDANCE = {
     assistPrompt: "What should I do first?",
   },
   vault: {
-    title: "Your Vault is ready.",
-    body: "Add your first card, sealed product, slab, accessory, or wishlist want. Manual entry stays available when catalog search misses something.",
+    title: "Your collection is ready.",
+    body: "Add your first card, sealed product, slab, accessory, or wanted item. Manual entry stays available when catalog search misses something.",
     actionLabel: "Add to Vault",
     actionTarget: "vault",
     actions: [
@@ -550,7 +550,7 @@ export const EMPTY_STATE_GUIDANCE = {
   },
   quick_add: {
     title: "Quick Add is ready.",
-    body: "Choose Vault for the first saved item, Restocks for a current report, or a manual path when the catalog misses something. Nothing saves until review.",
+    body: "Choose Collection for the first saved item, Restocks for a current report, or a manual path when the catalog misses something. Nothing saves until review.",
     actionLabel: "Open Quick Add",
     actionTarget: "vault",
     assistPrompt: "How do I add inventory?",

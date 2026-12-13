@@ -337,7 +337,7 @@ export default function ForgePage(props) {
   const exchangeHubCards = exchangeSummaryCards.map((card) => ({
     ...card,
     icon: card.key === "market" ? "market" : card.key === "harbor" ? "trade" : "forge",
-    cta: card.key === "market" ? "Open Market" : card.key === "harbor" ? "Open Harbor" : "Open Business",
+    cta: card.key === "market" ? "Open Market" : card.key === "harbor" ? "Open Listings" : "Open Business",
   }));
   const forgeHubCards = [
     {
@@ -363,7 +363,7 @@ export default function ForgePage(props) {
     {
       key: "listings",
       title: "Listings",
-      label: "Harbor prep",
+      label: "Listing prep",
       value: activeListings.length,
       detail: `${openOffers.length} offer signal${openOffers.length === 1 ? "" : "s"}`,
       meta: "No checkout or payouts connected",
@@ -613,7 +613,7 @@ export default function ForgePage(props) {
       status: openOffers.length ? "Review" : "Clear",
       tone: openOffers.length ? "caution" : "neutral",
       action: () => openExchangeSection("harbor"),
-      cta: "Open Harbor",
+      cta: "Open Listings",
     },
     {
       key: "trade",
@@ -648,7 +648,7 @@ export default function ForgePage(props) {
     {
       label: "Liquidity",
       value: activeListings.length || openOffers.length ? "Active" : "Unlisted",
-      detail: activeListings.length ? `${activeListings.length} listing${activeListings.length === 1 ? "" : "s"} prepared` : "Move through Harbor when ready",
+      detail: activeListings.length ? `${activeListings.length} listing${activeListings.length === 1 ? "" : "s"} prepared` : "Move to Listings when ready",
       percent: activeListings.length ? 72 : 28,
     },
   ];
@@ -678,7 +678,7 @@ export default function ForgePage(props) {
     "Private ledger only",
     "No checkout or payouts",
     "No public seller messaging",
-    "Vault proof before action",
+    "Photo proof before action",
   ];
   const exchangeSafetyRules = [
     "No checkout until payments, issues, and proof systems are real.",
@@ -735,7 +735,7 @@ export default function ForgePage(props) {
         ]}
         statusItems={isHarborSection ? harborCommandStatus : exchangeCommandStatus}
         plan={{
-          label: isForgeSection ? "Business Plan" : isHarborSection ? "Harbor Plan" : "Exchange Plan",
+          label: isForgeSection ? "Business Plan" : isHarborSection ? "Listing Plan" : "Exchange Plan",
           title: isForgeSection ? "Record, prove, decide, then act" : isHarborSection ? "Build, prove, review, then publish" : "Decide with value, proof, and safety",
           items: isHarborSection ? harborCommandPlan : exchangeCommandPlan,
           actions: [
@@ -787,7 +787,7 @@ export default function ForgePage(props) {
               <h3>{pageNextAction.title}</h3>
               <p>{pageNextAction.detail}</p>
               {isHarborSection ? (
-                <div className="exchange-value-ribbon" aria-label="Harbor listing summary">
+                <div className="exchange-value-ribbon" aria-label="Listing summary">
                   <span>Drafts {draftListings.length}</span>
                   <span>Active {publishedListings.length}</span>
                   <span>Offers {openOffers.length}</span>
@@ -808,7 +808,7 @@ export default function ForgePage(props) {
               <h3>No fake commerce.</h3>
               <div className="exchange-v4-rule-list">
                 {(isHarborSection ? [
-                  "Use Vault photos and condition proof before publishing.",
+                  "Use your own photos and condition proof before publishing.",
                   "Keep payment, shipping, and meetup claims honest and review-first.",
                   "Child accounts cannot publish, sell, or share private location.",
                 ] : exchangeSafetyRules).map((rule) => <span key={rule}>{rule}</span>)}

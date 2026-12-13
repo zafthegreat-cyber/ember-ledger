@@ -21,7 +21,7 @@ export const BETA_LOCAL_STORAGE_KEYS = {
 };
 
 export const BETA_LOCAL_STORAGE_KEY_AUDIT = [
-  { key: BETA_LOCAL_STORAGE_KEYS.app, area: "Core app beta data", owner: "Vault, Business, Market, Spark, Home, settings" },
+  { key: BETA_LOCAL_STORAGE_KEYS.app, area: "Core app beta data", owner: "Collection, Business, Market, Spark, Home, settings" },
   { key: BETA_LOCAL_STORAGE_KEYS.scout, area: "Restocks beta data", owner: "Watched stores, reports, watch stores, alert settings" },
   { key: BETA_LOCAL_STORAGE_KEYS.tidepool, area: "Community beta data", owner: "Community posts, comments, reactions, Trusted Circle" },
   { key: BETA_LOCAL_STORAGE_KEYS.feedback, area: "Feedback queue", owner: "Feedback and public beta forms" },
@@ -34,7 +34,7 @@ export const BETA_LOCAL_STORAGE_KEY_AUDIT = [
   { key: BETA_LOCAL_STORAGE_KEYS.routeState, area: "Route state", owner: "Last utility route and page state" },
   { key: BETA_LOCAL_STORAGE_KEYS.catalogView, area: "Catalog view preference", owner: "Market catalog view mode" },
   { key: BETA_LOCAL_STORAGE_KEYS.catalogPageSize, area: "Catalog page size", owner: "Market catalog pagination" },
-  { key: BETA_LOCAL_STORAGE_KEYS.vaultShowcaseView, area: "Vault display preference", owner: "Vault showcase/list mode" },
+  { key: BETA_LOCAL_STORAGE_KEYS.vaultShowcaseView, area: "Collection display preference", owner: "Collection showcase/list mode" },
   { key: BETA_LOCAL_STORAGE_KEYS.forgeModeSettings, area: "Business mode settings", owner: "Seller/personal Business display controls" },
   { key: BETA_LOCAL_STORAGE_KEYS.gradeAssist, area: "Grade Assist checklists", owner: "Manual condition and grade-readiness checklist" },
   { key: BETA_LOCAL_STORAGE_KEYS.emberAssistThread, area: "Business Assistant thread", owner: "Local helper-preview messages" },

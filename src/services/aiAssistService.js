@@ -215,8 +215,8 @@ export function summarizeVaultCollection(items = []) {
   return {
     inputSummary: `${plural(rows.length, "Vault item")}, ${moneyText(marketTotal) || "no market total"}`,
     outputSummary: rows.length
-      ? `Vault summary: ${plural(rows.length, "item")} tracked, estimated market ${moneyText(marketTotal) || "not available"}. Attention: ${plural(missingCondition, "item")} missing condition, ${plural(missingVariant, "card")} missing variant, ${plural(missingValue, "item")} missing value, and ${plural(duplicateCount, "possible duplicate group")}. No changes were made.`
-      : "Your Vault is empty. Add a card or sealed product first, then AI can help summarize missing details.",
+      ? `Collection summary: ${plural(rows.length, "item")} tracked, estimated market ${moneyText(marketTotal) || "not available"}. Attention: ${plural(missingCondition, "item")} missing condition, ${plural(missingVariant, "card")} missing variant, ${plural(missingValue, "item")} missing value, and ${plural(duplicateCount, "possible duplicate group")}. No changes were made.`
+      : "Your collection is empty. Add a card or sealed product first, then AI can help summarize missing details.",
     confidenceScore: rows.length ? 72 : 20,
   };
 }
@@ -319,7 +319,7 @@ export function draftNotificationCopy({ type = "account_notice", title = "", mes
 export function draftMarketingCopy({ topic = "", audience = "parents" } = {}) {
   const focus = topic || "Code 3 TCG beta";
   const body = audience === "card_shop"
-    ? `Help bring fair, family-friendly Pokemon access back to local collectors. Code 3 TCG is preparing beta tools for Vault, Business, Restocks, and Kids Program support.`
+    ? `Help bring fair, family-friendly Pokemon access back to local collectors. Code 3 TCG is preparing beta tools for Collection, Business, Restocks, and Kids Program support.`
     : audience === "sponsor"
       ? `Partner with Code 3 TCG to support kid-focused packs, giveaways, and fair-access community events when inventory allows.`
       : `Code 3 TCG helps families track collections, watch local restocks, and support kid-friendly Pokemon access.`;

@@ -44,4 +44,53 @@ assert.equal(plainLanguageText("Your wishlist is empty"), "Your wants list is em
 assert.equal(plainLanguageText("Wishlist alerts and saved Market searches"), "Wants alerts and saved Market searches");
 assert.equal(plainLanguageText("Open Vault"), "Open Collection");
 assert.equal(plainLanguageText("Watchlist"), "Watchlist", "watched stores/products keep their own name");
+// Dec 13: labels kept in saved records or used as lookup keys are only renamed on screen.
+assert.equal(plainLanguageText("Go to Vault"), "Go to Collection");
+assert.equal(plainLanguageText("Vault/Business inventory question"), "Collection/Business inventory question");
+assert.equal(plainLanguageText("Moved from The Vault | Binder 2"), "Moved from Collection | Binder 2");
+assert.equal(plainLanguageText("Trade Source: Vault"), "Trade Source: Collection");
 console.log("Collect / Find / Sell naming checks passed.");
+
+// Dec 13: no copy in src may bring the old names "Vault" and "Harbor" (now Listings) back. Every string is read the way the screen
+// shows it, so phrases the rules above already rename are fine.
+{
+  const { readdirSync, readFileSync, statSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { parse } = await import("@babel/parser");
+  // Saved text and sample data that must keep the old word, plus real card set names (src/data is skipped).
+  const KEPT = [
+    /^\.\/pages\/Vault$/,
+    /^Vault status$/,
+    /^QA Receipt Vault Item/,
+    /^No Vault updates have been made from this trade yet\.$/,
+    /^Received Through Trade added to Vault\.$/,
+    /^Given item marked Moved Through Trade\. Vault record was kept\.$/,
+    /^Vault Item$/,
+  ];
+  const walk = (dir) => readdirSync(dir).flatMap((name) => {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) return name === "data" ? [] : walk(full);
+    return /\.(jsx|js|mjs)$/.test(name) && name !== "plainLanguage.js" ? [full] : [];
+  });
+  const OLD_NAMES = /\b(Vault|Harbor)\b/;
+  const leftovers = [];
+  const visit = (node, file) => {
+    if (!node || typeof node.type !== "string") return;
+    const raw = node.type === "JSXText" || node.type === "StringLiteral" ? node.value : node.type === "TemplateElement" ? node.value.cooked : "";
+    if (raw && OLD_NAMES.test(raw)) {
+      const text = raw.replace(/\s+/g, " ").trim();
+      if (OLD_NAMES.test(plainLanguageText(text)) && !KEPT.some((kept) => kept.test(text))) leftovers.push(`${file}:${node.loc.start.line} ${text.slice(0, 90)}`);
+    }
+    for (const [key, child] of Object.entries(node)) {
+      if (key === "loc" || key.endsWith("Comments")) continue;
+      if (Array.isArray(child)) child.forEach((entry) => visit(entry, file));
+      else if (child && typeof child === "object") visit(child, file);
+    }
+  };
+  for (const file of walk("src")) {
+    const source = readFileSync(file, "utf8");
+    if (OLD_NAMES.test(source)) visit(parse(source, { sourceType: "module", plugins: ["jsx", "importAttributes"] }).program, file);
+  }
+  assert.deepEqual(leftovers, [], "use Collect or collection instead of Vault, and Listings instead of Harbor");
+  console.log("No old Vault or Harbor copy left in src.");
+}

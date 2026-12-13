@@ -1190,7 +1190,7 @@ async function main() {
     await assertVisibleText("Local display only");
     await assertVisibleText("Collection Sets");
     await assertVisibleText("Set Shelf");
-    await assertVisibleText("Vault upgrade preview");
+    await assertVisibleText("Collection upgrade preview");
     await assertVisibleText("Your Set Shelf is waiting. Create a set for favorites, sealed product, slabs, household collections, trade binders, or master set goals.");
     await page.getByRole("button", { name: /^Create Set$/ }).first().click();
     const collectionSetModal = page.locator('.flow-modal[data-flow="vaultCollectionSet"]').first();
@@ -1279,7 +1279,7 @@ async function main() {
     await focusedVaultCard.getByRole("button", { name: /Item Profile/i }).first().click();
     await assertVisibleText("Item Profile");
     await assertVisibleText("3D Collector Showcase");
-    await assertVisibleText("Vault Item");
+    await assertVisibleText("Collection item");
     await assertVisibleText("Collector Notes");
     await assertVisibleText("Condition Notes");
     await assertVisibleText("Manual collector note");
@@ -1619,7 +1619,7 @@ async function main() {
     await assertVisibleText("Forge decision desk");
     await assertVisibleText("Private stock ledger");
     await assertVisibleText("Proof-backed records");
-    await assertVisibleText("Harbor prep");
+    await assertVisibleText("Listing prep");
     await assertVisibleText("Net position");
     await assertVisibleText("Proof status");
     await assertVisibleText("Selling queue");
@@ -1688,8 +1688,8 @@ async function main() {
     await expectVisible(tradeModal.getByText("Trade saved to your Trade Ledger.").first(), "Forge trade saved state");
     await expectVisible(tradeModal.getByText("Collection Update").first(), "Forge trade collection update panel");
     await expectVisible(tradeModal.getByText("Manual trade memory").first(), "Forge manual trade Vault Link state");
-    await tradeModal.getByRole("button", { name: "Add Received Item to Vault" }).click();
-    await expectVisible(tradeModal.getByText("Received Through Trade added to Vault").first(), "Forge received item added to Vault message");
+    await tradeModal.getByRole("button", { name: "Add Received Item to Collection" }).click();
+    await expectVisible(tradeModal.getByText("Received Through Trade added to your collection").first(), "Forge received item added to Vault message");
     await tradeModal.getByRole("button", { name: "Close", exact: true }).click();
     await tradeModal.waitFor({ state: "hidden", timeout: 5000 });
     await expectVisible(page.locator(".forge-trade-history-card").filter({ hasText: "Focused Smoke Binder Lot" }).first(), "Forge Trade Ledger saved record");
@@ -1712,7 +1712,7 @@ async function main() {
     await addTradeAction.click();
     await expectVisible(tradeModal, "Forge linked Trade Ledger modal");
     await tradeModal.getByLabel("Trade Source").selectOption("focused-vault-trade-item");
-    await expectVisible(tradeModal.getByText("Vault Link").first(), "Forge linked trade Vault Link helper");
+    await expectVisible(tradeModal.getByText("Collection link").first(), "Forge linked trade Vault Link helper");
     await tradeModal.getByLabel("What You Got").fill("Focused Linked Trade Reward");
     await tradeModal.getByLabel("Estimated value received").fill("35");
     await tradeModal.getByLabel("Trade Story").fill("Linked the trade to a Vault item and reviewed the update manually.");
@@ -3540,7 +3540,7 @@ async function main() {
     await clickAddWizardNext();
     await ensureAddWizardDestination(vaultForm, "Vault");
     await clickAddWizardNext();
-    await fillByLabel(vaultForm, "Quantity for Vault", "1");
+    await fillByLabel(vaultForm, "Quantity for Collection", "1");
     await fillByLabel(vaultForm, "Collection Category", "Smoke Set");
     await fillByLabel(vaultForm, "Cost Basis", "20");
     await clickAddWizardNext();
@@ -3602,7 +3602,7 @@ async function main() {
       await clickAddWizardNext();
       await ensureAddWizardDestination(vaultForm, "Vault");
       await clickAddWizardNext();
-      await fillByLabel(vaultForm, "Quantity for Vault", String(quantity));
+      await fillByLabel(vaultForm, "Quantity for Collection", String(quantity));
       await fillByLabel(vaultForm, "Collection Category", "Transfer Smoke");
       await fillByLabel(vaultForm, "Cost Basis", "40");
       await clickAddWizardNext();

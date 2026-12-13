@@ -62,7 +62,7 @@ export default function VaultPage(props) {
     vaultItemTotalMarketValue,
     vaultMarketValueDisplay,
     vaultSearch,
-    vaultStatusLabel,
+    vaultStatusShown,
     vaultSubTab,
     vaultTypeFilter,
     visibleVaultCollectionSets,
@@ -204,7 +204,7 @@ export default function VaultPage(props) {
         ? {
           label: "Recommendation: Add",
           title: "Start with one reviewed item.",
-          detail: "Add a card or sealed product, then Vault can show health, value, condition, storage, and trade signals.",
+          detail: "Add a card or sealed product to see health, value, condition, storage, and trade signals.",
           cta: "Add to Vault",
           action: () => openVaultQuickAddFlow(),
         }
@@ -236,7 +236,7 @@ export default function VaultPage(props) {
                 ? {
                   label: "Recommendation: Price check",
                   title: firstItemNeedingValue.name || "Add value data",
-                  detail: `${itemsWithoutValueCount} ${itemsWithoutValueCount === 1 ? "item needs" : "items need"} a saved estimate before Vault can compare hold, sell, or trade paths.`,
+                  detail: `${itemsWithoutValueCount} ${itemsWithoutValueCount === 1 ? "item needs" : "items need"} a saved estimate before you can compare hold, sell, or trade paths.`,
                   cta: "Check Market",
                   action: () => setActiveTab("market"),
                 }
@@ -266,8 +266,8 @@ export default function VaultPage(props) {
         : MASTER_CARD_GROUPING_PREVIEW_CARDS.slice(0, 2);
       const groupedVariantCount = visibleVaultMasterCards.reduce((sum, card) => sum + Number(card.variantCount || card.variants?.length || 0), 0);
       const vaultCollectionSummaryCards = [
-        { key: "total-items", label: "Total items", value: activeVaultItems.length, detail: activeVaultItems.length ? "Owned Vault records" : "Add one item to begin", tone: "vault" },
-        { key: "wishlist-count", label: "Wishlist count", value: wishlistItems.length, detail: wishlistItems.length ? "Wanted, not owned" : "No wishlist wants yet", tone: "collector" },
+        { key: "total-items", label: "Total items", value: activeVaultItems.length, detail: activeVaultItems.length ? "Items you own" : "Add one item to begin", tone: "vault" },
+        { key: "wishlist-count", label: "Wishlist count", value: wishlistItems.length, detail: wishlistItems.length ? "Wanted, not owned" : "No wants yet", tone: "collector" },
         { key: "items-with-notes", label: "Items with notes", value: itemsWithNotesCount, detail: itemsWithNotesCount ? "Collector context saved" : "Add stories or notes", tone: "gold" },
         { key: "items-without-value", label: "Items without value", value: itemsWithoutValueCount, detail: itemsWithoutValueCount ? "No saved estimate yet" : "Known values only", tone: "vault" },
         { key: "sets-created", label: "Sets created", value: vaultCollectionSetSummary.total, detail: vaultCollectionSetSummary.total ? "Local Set Shelf groups" : "Create a Set Shelf", tone: "collector" },
@@ -312,7 +312,7 @@ export default function VaultPage(props) {
         <CommandBoardV4
           accent="vault"
           className="vault-live-home-dashboard vault-v4-dashboard"
-          ariaLabel="Vault intelligence dashboard"
+          ariaLabel="Collection dashboard"
           label={activeWorkspaceName ? `Collect / ${activeWorkspaceName}` : "Collect"}
           title="Collection"
           description="Collection value, storage, condition, proof, and next collector actions."
@@ -327,7 +327,7 @@ export default function VaultPage(props) {
           ]}
           statusItems={vaultStatusStrip}
           plan={{
-            label: "Vault Plan",
+            label: "Collection plan",
             title: "Your next best collector actions",
             items: vaultCommandSteps,
             actions: [
@@ -344,7 +344,7 @@ export default function VaultPage(props) {
             detail="Value, mix, condition, storage, proof, and the next action for every part of your collection."
             action={null}
           >
-            <div className="vault-command-board-grid" aria-label="Vault command overview">
+            <div className="vault-command-board-grid" aria-label="Collection overview">
               <article className="vault-command-portfolio-card">
                 <div className="compact-card-header">
                   <div>
@@ -376,7 +376,7 @@ export default function VaultPage(props) {
                   ))}
                 </div>
                 <CollectionValueCoverage summary={portfolioSummary} money={formatDashboardMoney} />
-                {fullBoard ? (<div className="vault-status-chip-row" aria-label="Vault status chips">
+                {fullBoard ? (<div className="vault-status-chip-row" aria-label="Collection status">
                   <span>{slabCount} graded/slab records within owned types</span>
                   <span>{tradeReadyCount} trade/sell ready</span>
                   <span>{kidsCollectionCount} family-labeled</span>
@@ -389,7 +389,7 @@ export default function VaultPage(props) {
                   <div
                     className="vault-command-health-ring"
                     style={{ "--vault-health-score": `${Math.max(8, vaultHealthScore)}%` }}
-                    aria-label={`Vault health score ${vaultHealthScore || 0}%`}
+                    aria-label={`Collection health score ${vaultHealthScore || 0}%`}
                   >
                     <b>{vaultHealthScore || "Ready"}{vaultHealthScore ? "%" : ""}</b>
                   </div>
@@ -481,7 +481,7 @@ export default function VaultPage(props) {
             className="vault-collection-intelligence-card"
             title="Collection intelligence"
             detail="Local collection signals for organization, notes, values, sets, storage, proof, and profile cleanup."
-            action={<EtMockupPill tone="vault">Vault local data</EtMockupPill>}
+            action={<EtMockupPill tone="vault">Saved on this device</EtMockupPill>}
           >
             <div className="et-mockup-stat-grid vault-collection-intelligence-grid" aria-label="Collection intelligence summary">
               {vaultCollectionSummaryCards.map((card) => (
@@ -497,11 +497,11 @@ export default function VaultPage(props) {
           </EtMockupSectionCard>) : null}
 
           {fullBoard ? (<FlowNextActionCard
-            eyebrow="Vault next action"
+            eyebrow="Next step"
             title={activeVaultItems.length ? "Clean up one item profile." : "Start with one reviewed Vault item."}
             detail={activeVaultItems.length
               ? "Add a condition note, save a manual value, attach proof, or check a trade before moving anything through Exchange."
-              : "Add one card, sealed product, slab, supply, or wishlist want. Nothing saves until you review it."}
+              : "Add one card, sealed product, slab, supply, or wanted item. Nothing saves until you review it."}
             tone="vault"
             actions={[
               { label: activeVaultItems.length ? "Open first profile" : "Add to Vault", onClick: () => {
@@ -522,7 +522,7 @@ export default function VaultPage(props) {
               if (activeVaultItems[0]?.id) setSelectedVaultDetailId(activeVaultItems[0].id);
               else openVaultQuickAddFlow();
             }}>{activeVaultItems.length ? "Open Item Profile" : "Add to Vault"}</EtMockupButton>}
-            ariaLabel="Vault Display Case"
+            ariaLabel="Display Case"
           >
             {fullBoard ? (<div className="vault-display-case-safety" aria-label="Display Case safety">
               <strong>Local display only</strong>
@@ -563,7 +563,7 @@ export default function VaultPage(props) {
             ) : (
               <EtMockupEmptyState
                 title="Your Display Case is waiting."
-                detail="Open a Vault Item Profile and choose Add to Display Case to feature a favorite, grail, sealed product, trade candidate, or household favorite. Items stay in Vault."
+                detail="Open an item and choose Add to Display Case to feature a favorite, grail, sealed product, trade candidate, or household favorite. Items stay in your collection."
                 action={<EtMockupButton variant="secondary" onClick={() => {
                   if (activeVaultItems[0]?.id) setSelectedVaultDetailId(activeVaultItems[0].id);
                   else openVaultQuickAddFlow();
@@ -580,10 +580,10 @@ export default function VaultPage(props) {
           >
             <div className="vault-live-search-row">
               <label className="vault-filter-field vault-search-field">
-                <span>Search Vault</span>
+                <span>Search your collection</span>
                 <input className="vault-search-input" value={vaultSearch} onChange={(event) => setVaultSearch(event.target.value)} placeholder="Search cards, sealed, sets, notes" />
               </label>
-              <div className="vault-live-filter-row" role="group" aria-label="Vault quick filters">
+              <div className="vault-live-filter-row" role="group" aria-label="Collection quick filters">
                 {[
                   ["all", "All"],
                   ["card", "Cards"],
@@ -619,7 +619,7 @@ export default function VaultPage(props) {
           {fullBoard ? (<EtMockupSectionCard
             className="vault-live-master-card vault-mockup-master-card"
             title="One card identity, all exact copies."
-            detail="Vault groups cards by normalized name, set, and card number first. Normal, reverse holo, graded, promo, duplicates, and wishlist wants stay inside the same master card."
+            detail="Cards are grouped by name, set, and card number first. Normal, reverse holo, graded, promo, duplicates, and wants stay inside the same master card."
             action={<span className="trust-badge trust-badge--secure">Master-card view</span>}
           >
             <div className="et-mockup-stat-grid vault-live-master-stats" aria-label="Master card grouping summary">
@@ -646,7 +646,7 @@ export default function VaultPage(props) {
             <EtMockupSectionCard
               className="vault-live-folder-card"
               title="Folders"
-              detail="Collection folders keep cards, sealed products, favorites, family items, wishlist wants, and trade candidates separated."
+              detail="Collection folders keep cards, sealed products, favorites, family items, wants, and trade candidates separated."
               action={<span className="status-badge">{folderCards.length} folders</span>}
             >
               <div className="vault-live-folder-grid">
@@ -672,13 +672,13 @@ export default function VaultPage(props) {
                     <span className="vault-live-item-thumb" aria-hidden="true">{vaultItemDisplayImage(item) ? <PrivateStorageImage src={vaultItemDisplayImage(item)} alt="" /> : "Card"}</span>
                     <span>
                       <strong>{item.name}</strong>
-                      <small>{[vaultItemSetLabel(item), `Qty ${item.quantity || 1}`, vaultStatusLabel(normalizeVaultStatus(item))].filter(Boolean).join(" | ")}</small>
+                      <small>{[vaultItemSetLabel(item), `Qty ${item.quantity || 1}`, vaultStatusShown(normalizeVaultStatus(item))].filter(Boolean).join(" | ")}</small>
                     </span>
                   </button>
                 )) : (
                   <div className="empty-state small-empty-state">
-                    <h3>No recent Vault movement yet.</h3>
-                    <p>Add a card, sealed product, slab, binder page, or wants list want to start a protected collection trail.</p>
+                    <h3>No recent collection activity yet.</h3>
+                    <p>Add a card, sealed product, slab, binder page, or wanted item to start a protected collection trail.</p>
                   </div>
                 )}
               </div>
@@ -807,7 +807,7 @@ export default function VaultPage(props) {
         primaryAction={{ label: "Quick Add", icon: "plus", onClick: () => openVaultQuickAddFlow() }}
         secondaryActions={[
           { label: "Scan Item", icon: "scan", onClick: () => openVaultScanFlow() },
-          { label: "Vault Overview", icon: "vault", onClick: () => setVaultSubTab("overview") },
+          { label: "Collection overview", icon: "vault", onClick: () => setVaultSubTab("overview") },
         ]}
         utilityActions={[
           { label: "Search the app", icon: "search", onClick: () => openCompassSearch?.("vault_collection_compass") },

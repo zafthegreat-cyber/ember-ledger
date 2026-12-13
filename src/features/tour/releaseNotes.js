@@ -23,7 +23,7 @@ export const RELEASE_NOTES = [
     date: "2026-11-13",
     title: "Open beta, feedback button, calmer pages",
     body: "Anyone can join now, there is a Feedback button on every screen, crash reports are on (anonymous, opt-out in Privacy), and the main pages show less at once.",
-    highlights: ["Open to everyone", "Feedback button", "Quieter Home, Restocks, Vault, Market and Community"],
+    highlights: ["Open to everyone", "Feedback button", "Quieter Home, Restocks, Collection, Market and Community"],
     type: "App update",
     priority: "normal",
     ctaLabel: "Send feedback",

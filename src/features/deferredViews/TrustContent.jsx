@@ -108,7 +108,7 @@ export default function TrustContent({ scope }) {
     ];
     const lanternRouteRows = [
       { title: "Open Nest", body: "Review parent approvals, permissions, and family activity.", action: "Parent Center", onClick: () => setActiveTab("parentCenter") },
-      { title: "Open Exchange", body: "Compare Market, Harbor, and Business decisions before trading or selling.", action: "Exchange", onClick: () => setActiveTab("exchange") },
+      { title: "Open Exchange", body: "Compare Market, Listings, and Business decisions before trading or selling.", action: "Exchange", onClick: () => setActiveTab("exchange") },
       { title: "Open Restocks", body: "Use current local signals without unsafe restock-pattern details.", action: "Restocks", onClick: () => setActiveTab("scout") },
       { title: "Open Spark", body: "Review kid-pack, donation, and family participation requests.", action: "The Spark", onClick: () => setActiveTab("kidsProgram") },
     ];

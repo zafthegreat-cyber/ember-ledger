@@ -120,7 +120,7 @@ export default function AddAnythingContent({ scope }) {
     const destinationOptions = [
       { value: "vault", label: "Vault", helper: "Personal collection" },
       ...(sellerQuickAddActive && activeForgeWorkspace ? [{ value: "forge", label: "Business", helper: "Seller inventory" }] : []),
-      ...(sellerQuickAddActive && activeForgeWorkspace ? [{ value: "both", label: "Both", helper: "Vault and Business" }] : []),
+      ...(sellerQuickAddActive && activeForgeWorkspace ? [{ value: "both", label: "Both", helper: "Collection and Business" }] : []),
       { value: "wishlist", label: "Wishlist/Watch", helper: "Track for later" },
     ];
     // Built Nov 17 2026 (were "coming later"): each opens the scanner in its own mode.

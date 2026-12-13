@@ -21,7 +21,7 @@ const SPARK_WORDS = /\b(kid|kids|child|children|spark|giveaway|family|parent)\b/
 const DROP_WORDS = /\b(drop radar|prediction|predictions|predicted|forecast|drop|restock window|confirmed vs predicted|release)\b/i;
 const SCOUT_WORDS = /\b(scout|report|store|verified|confidence|trusted)\b/i;
 const SCOUT_POINTS_WORDS = /\b(scout points?|points|reputation|trusted reporter|earn points)\b/i;
-const QUICK_ADD_WORDS = /\b(quick add|add inventory|add item|center plus|\+ button|save to vault|save to forge)\b/i;
+const QUICK_ADD_WORDS = /\b(quick add|add inventory|add item|center plus|\+ button|save to vault|save to (?:my )?collection|save to forge)\b/i;
 const INVENTORY_IMPORT_WORDS = /\b(scan|scanner|barcode|upc|sku|receipt|bulk|import|paste list|multiple items|manual fallback|not in the catalog|not in catalog|catalog missing|add from a receipt|product not found|grouped with another|why did.*group)\b/i;
 const HEARTH_WORDS = /\b(hearth|home|what should i do next|daily command|today's best action)\b/i;
 const ALERT_WORDS = /\b(alert|alerts|notification|notifications|bell|in-app alerts|confirmed restock alert|predicted window alert)\b/i;
@@ -29,7 +29,7 @@ const SETTINGS_WORDS = /\b(settings|profile|notification|seller mode|workspace|w
 const CONTACT_WORDS = /\b(message admin|contact admin|send to admin|ask admin|support|help from admin|(?:ember & tide|code 3 tcg) help)\b/i;
 const SHOP_WORDS = /\b(card shop|local shop|family[-\s]?friendly shop|family[-\s]?friendly card shop|kid friendly shop|where should i buy|shop near me|featured partner|advertising partner|reasonable pricing|guarantee msrp|guaranteed msrp|follow a store|favorite store|report a restock at this store|report restock at this store|stores near me|find stores near me|browse by area|browse stores by area|stores by region|nearby areas|expand to another state|add more stores|suggest a store|store suggestion|add a store|adding stores|hidden store|inactive store|why is.*store hidden|admin store tools|store management)\b/i;
 const GENERAL_PAGE_HELP_WORDS = /\b(what can i do here|explain this page|what should i do next|what should i do first|what do i do first|help me|where do i start|what is this)\b/i;
-const VAULT_FORGE_WORDS = /\b(vault|forge|sell|sale price|planned sale|inventory|what should i do with this item|where did my forge item go|where did my item go)\b/i;
+const VAULT_FORGE_WORDS = /\b(vault|collection (?:and|or|vs\.?|versus) business|forge|sell|sale price|planned sale|inventory|what should i do with this item|where did my forge item go|where did my item go)\b/i;
 const VALUATION_WORDS = /\b(cost basis|market value|price missing|missing price|manual price|manual value|stale price|msrp|exact value|review prices?|price review|estimated profit|profit dashboard|planned sale price|planned price|collection worth|inventory worth|purchaser breakdown|zena and dillon|zena.*dillon|tax advice|financial advice)\b/i;
 const MARKET_WORDS = /\b(market|tidetradr|listing|seller|sold|trade|price|checkout|payment|pay through|buy through)\b/i;
 const TIDEPOOL_WORDS = /\b(tidepool|community post|post safely|why is my post pending|report a post|flag a post|can kids post|community board)\b/i;
@@ -217,28 +217,28 @@ export function buildEmberAssistFallbackResponse(question = "", context = {}) {
   }
 
   if (COLLECTION_GUIDANCE_WORDS.test(text)) {
-    return response("Start by deciding what the item is for: personal collection, set completion, trade, donation, or seller inventory. Vault keeps protected collection records; Business keeps business/seller records; Set Detail helps track owned and missing cards.", {
+    return response("Start by deciding what the item is for: personal collection, set completion, trade, donation, or seller inventory. Collection keeps the items you own; Business keeps business/seller records; Set Detail helps track owned and missing cards.", {
       actions: ["Go to Vault", "Open Quick Add", "Go to Business"],
       category: "Vault/Business inventory question",
     });
   }
 
   if (COLLECTING_GUIDANCE_WORDS.test(text)) {
-    return response("Collect around a clear goal: a favorite Pokemon, a set you can finish, a playable deck, or cards your family actually enjoys. Avoid chasing hype blindly; use Market Watch and Vault set progress to keep choices fair and affordable.", {
+    return response("Collect around a clear goal: a favorite Pokemon, a set you can finish, a playable deck, or cards your family actually enjoys. Avoid chasing hype blindly; use Market Watch and your set progress to keep choices fair and affordable.", {
       actions: ["Go to Vault", "Open Market"],
       category: "Market Watch question",
     });
   }
 
   if (/\b(what should i do first|what do i do first|where do i start)\b/i.test(text)) {
-    return response("Start with the piece that matches why you came in. Vault is for collection tracking, Business is for sellable/business inventory, Restocks is for confirmed store reports, and The Spark is for kid/family interest.", {
+    return response("Start with the piece that matches why you came in. Collection is for tracking what you own, Business is for sellable/business inventory, Restocks is for confirmed store reports, and The Spark is for kid/family interest.", {
       actions: ["Open Quick Add", "Go to Vault", "Go to Business"],
       category: "Other",
     });
   }
 
   if (QUICK_ADD_WORDS.test(text)) {
-    return response("Use the center plus or Quick Add to save something fast. Choose Vault for your collection, Business for sellable/business inventory, Restocks for a report, or Expenses/Mileage for records. You can add details later.", {
+    return response("Use the center plus or Quick Add to save something fast. Choose Collection for items you own, Business for sellable/business inventory, Restocks for a report, or Expenses/Mileage for records. You can add details later.", {
       actions: ["Open Quick Add", "Go to Vault", "Go to Business"],
       category: "Vault/Business inventory question",
     });
@@ -259,7 +259,7 @@ export function buildEmberAssistFallbackResponse(question = "", context = {}) {
       });
     }
     if (/\b(receipt|photo)\b/i.test(text)) {
-      return response("Receipt review is structured, not magic OCR. Upload or paste receipt text, then mark each line as Vault, Business, expense-only, supplies, mileage/gas, wishlist, or ignored before saving.", {
+      return response("Receipt review is structured, not magic OCR. Upload or paste receipt text, then mark each line as Collection, Business, expense-only, supplies, mileage/gas, wishlist, or ignored before saving.", {
         actions: ["Open Quick Add", "Open Expenses"],
         category: "Expenses/receipts/mileage question",
       });
@@ -295,7 +295,7 @@ export function buildEmberAssistFallbackResponse(question = "", context = {}) {
         category: "Other",
       });
     }
-    return response("Daily Points come from real completed Sparks, like adding useful Restocks proof or improving Vault records. Dismissing a Spark earns zero points, and rewards/redemption are planned for later.", {
+    return response("Daily Points come from real completed Sparks, like adding useful Restocks proof or improving collection records. Dismissing a Spark earns zero points, and rewards/redemption are planned for later.", {
       actions: ["Return to Home", "Open Quick Add"],
       category: "Other",
     });
@@ -494,7 +494,7 @@ export function buildEmberAssistFallbackResponse(question = "", context = {}) {
 
   if ((VAULT_FORGE_WORDS.test(text) && page !== "market") || ((page === "vault" || page === "forge") && (GENERAL_PAGE_HELP_WORDS.test(text) || /\b(scan cards?|missing card|missing item|photo|image|set completion|track set|binder|receipts? missing|missing receipts?|cost basis|log mileage|mileage|affects profit|profit)\b/i.test(text)))) {
     if (page === "vault" && /\b(scan cards?|card scan)\b/i.test(text)) {
-      return response("Use Quick Add, then Scan Cards. The current flow is review-first: add or correct card rows before anything saves to Vault.", {
+      return response("Use Quick Add, then Scan Cards. The current flow is review-first: add or correct card rows before anything saves to your collection.", {
         actions: ["Open Quick Add", "Go to Vault"],
         category: "Vault/Business inventory question",
       });
@@ -535,7 +535,7 @@ export function buildEmberAssistFallbackResponse(question = "", context = {}) {
     });
   }
 
-  if (MARKET_WORDS.test(text) || (page === "market" && (GENERAL_PAGE_HELP_WORDS.test(text) || /\b(scan.*upc|upc|compare prices?|price compare|compare price|add.*vault|add.*forge)\b/i.test(text)))) {
+  if (MARKET_WORDS.test(text) || (page === "market" && (GENERAL_PAGE_HELP_WORDS.test(text) || /\b(scan.*upc|upc|compare prices?|price compare|compare price|add.*(?:vault|collection)|add.*(?:forge|business))\b/i.test(text)))) {
     if (/\b(scan.*upc|upc)\b/i.test(text)) {
       return response("Use Quick Add, then Scan UPC or type the UPC/SKU manually. If there is no match, use Manual Entry or Request Missing Item instead of trusting a weak match.", {
         actions: ["Open Quick Add", "Open Market"],
@@ -548,8 +548,8 @@ export function buildEmberAssistFallbackResponse(question = "", context = {}) {
         category: "Market Watch question",
       });
     }
-    if (/\b(add.*vault|add.*forge)\b/i.test(text)) {
-      return response("Market items should go through Review before saving. Collector flows default to Vault; seller tools can route to Business when enabled.", {
+    if (/\b(add.*(?:vault|collection)|add.*(?:forge|business))\b/i.test(text)) {
+      return response("Market items should go through Review before saving. Collector flows default to your collection; seller tools can route to Business when enabled.", {
         actions: ["Open Market", "Open Quick Add"],
         category: "Market Watch question",
       });
@@ -598,7 +598,7 @@ export function buildEmberAssistFallbackResponse(question = "", context = {}) {
   }
 
   if (HEARTH_WORDS.test(text) || (page === "hearth" && GENERAL_PAGE_HELP_WORDS.test(text)) || (page === "general" && GENERAL_PAGE_HELP_WORDS.test(text))) {
-    return response("Home is your home base: check Your Next Move, then use Quick Add, Restocks, Vault, Business, or Market Watch depending on what needs attention next.", {
+    return response("Home is your home base: check Your Next Move, then use Quick Add, Restocks, Collection, Business, or Market Watch depending on what needs attention next.", {
       actions: ["Open Quick Add", "Open Restocks Report", "Go to Vault"],
       category: "Other",
     });

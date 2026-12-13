@@ -558,7 +558,7 @@ import { createTierPreviewProfile, normalizePreviewTier, resolveExperiencePresen
 import { ExperiencePresentationContext } from "./utils/experiencePresentationContext";
 import { AdminPlanPreviewControls, ExperiencePreferences } from "./components/ExperienceControls.jsx";
 import { APP_SETUP_PAGE_GROUPS, appSetupOptionAllowed, applyAppSetupRecommendation, buildAppSetupRecommendations, buildRecommendedAppPreferences, dismissAppSetupRecommendation, normalizeAppPersonalizationPreferences, sanitizeAppSetupVisibleKeys } from "./utils/appPersonalizationUtils";
-import { PURCHASER_NAME_MAX_LENGTH, CATEGORIES, VAULT_STATUS_OPTIONS, VAULT_CONDITIONS, FORGE_PHYSICAL_LOCATION_OPTIONS, ITEM_COMPARE_TYPES, normalizeItemCompareType, normalizeVaultStatus, vaultStatusLabel, isWishlistLikeVaultItem, hasValue, money, normalizeSearchText, catalogClassificationText, isCatalogCodeCardLike, catalogSourceSuggestsSealed, catalogNameSuggestsSealedProduct, isInventorySealedProduct, isInventoryCardProduct, detectCollectorItemVisualType, collectorVisualTypeLabel, vaultItemDisplayImage, MASTER_CARD_VARIANT_LABELS, inferMasterCardVariantType, vaultItemTypeLabel, vaultItemSetLabel, vaultCardNumberLabel, vaultVariantLabel, vaultItemLocationLabel, firstKnownVaultNumber, vaultItemLastUpdatedLabel, catalogHasStrongCardIndicators, classifyCatalogItem, getCatalogDisplayKind, toNumber, getCatalogImage, getImageSourceLabel, shortDate, forgePhysicalLocationLabel, PERSON_TYPE_OPTIONS, INFO_TOOLTIP_COPY, friendlyInventoryLabel, itemPurchaserName, itemPurchaserKey, summarizeBreakdownRows, inventoryGroupEntries, inventoryEntryLabel, statusClass, sealedProductFrameMeta, collectorShowcaseInitials, isCatalogCardProduct, GRADE_ASSIST_LOCAL_STORAGE_KEY } from "./features/vault/vaultItemHelpers.jsx";
+import { PURCHASER_NAME_MAX_LENGTH, CATEGORIES, VAULT_STATUS_OPTIONS, VAULT_CONDITIONS, FORGE_PHYSICAL_LOCATION_OPTIONS, ITEM_COMPARE_TYPES, normalizeItemCompareType, normalizeVaultStatus, vaultStatusLabel, vaultStatusShown, isWishlistLikeVaultItem, hasValue, money, normalizeSearchText, catalogClassificationText, isCatalogCodeCardLike, catalogSourceSuggestsSealed, catalogNameSuggestsSealedProduct, isInventorySealedProduct, isInventoryCardProduct, detectCollectorItemVisualType, collectorVisualTypeLabel, vaultItemDisplayImage, MASTER_CARD_VARIANT_LABELS, inferMasterCardVariantType, vaultItemTypeLabel, vaultItemSetLabel, vaultCardNumberLabel, vaultVariantLabel, vaultItemLocationLabel, firstKnownVaultNumber, vaultItemLastUpdatedLabel, catalogHasStrongCardIndicators, classifyCatalogItem, getCatalogDisplayKind, toNumber, getCatalogImage, getImageSourceLabel, shortDate, forgePhysicalLocationLabel, PERSON_TYPE_OPTIONS, INFO_TOOLTIP_COPY, friendlyInventoryLabel, itemPurchaserName, itemPurchaserKey, summarizeBreakdownRows, inventoryGroupEntries, inventoryEntryLabel, statusClass, sealedProductFrameMeta, collectorShowcaseInitials, isCatalogCardProduct, GRADE_ASSIST_LOCAL_STORAGE_KEY } from "./features/vault/vaultItemHelpers.jsx";
 import { editCatalogRow, markLocalCatalogSeedRows, replaceUneditedSeedCopies, shouldPersistLocalCatalogProduct } from "./utils/catalogSeedRows.mjs";
 import { describeRedactions, moderatorReportPreview } from "./utils/privateDetailRedaction.mjs";
 import { DONOR_NAME_NOTE, SPARK_CONTACT_CONSENT, SPONSOR_CONTACT_CONSENT } from "./utils/contactConsent.mjs";
@@ -1372,8 +1372,8 @@ const COMING_SOON_GROUPS = [
   },
   {
     key: "vault",
-    title: "Vault Expansion",
-    description: "Collection tools will expand after the core Vault, Set Mastery, and manual review flows stay stable.",
+    title: "Collection plans",
+    description: "Collection tools will expand after the core collection, Set Mastery, and manual review flows stay stable.",
     defaultStatus: "Planned",
     tone: "planned",
     features: [
@@ -1384,9 +1384,9 @@ const COMING_SOON_GROUPS = [
       { name: "Keep Pile", description: "A clearer way to protect favorites and long-term collection items.", status: "Planned", userType: "Collectors" },
       { name: "Kid Pack Pile", description: "A staging area for items that could become child-safe Spark packs.", status: "Planned", userType: "Families" },
       { name: "Deck Builder", description: "Tools for building and tracking playable decks from owned cards.", status: "Future Phase", userType: "Players" },
-      { name: "Practice Table / Vault Play", description: "A learning-first play surface, not a full public battle engine.", status: "Delayed", userType: "Families" },
-      { name: "Learn with My Cards", description: "Lessons and prompts based on cards already in a user's Vault.", status: "Future Phase", userType: "Families" },
-      { name: "Wishlist", description: "A deeper wishlist and chase-list surface connected to Vault and Market.", status: "Planned", userType: "Collectors" },
+      { name: "Practice Table", description: "A learning-first play surface, not a full public battle engine.", status: "Delayed", userType: "Families" },
+      { name: "Learn with My Cards", description: "Lessons and prompts based on cards already in your collection.", status: "Future Phase", userType: "Families" },
+      { name: "Wishlist", description: "A deeper wants list and chase list connected to your collection and Market.", status: "Planned", userType: "Collectors" },
       { name: "Family Gift List", description: "Private family gift ideas without exposing child profiles publicly.", status: "Safety Review", userType: "Families" },
       { name: "Condition/Grading Helper", description: "Manual condition guidance that remains clearly separate from official grading.", status: "In Design", userType: "Collectors" },
       { name: "Backup/Export", description: "More complete export and recovery options for collection records.", status: "Planned", userType: "All users" },
@@ -1460,7 +1460,7 @@ const COMING_SOON_GROUPS = [
       { name: "Public Community Feed", description: "Open feeds are delayed until moderation and child-safety controls are much stronger.", status: "Delayed", userType: "Community" },
       { name: "Open Messaging", description: "Open direct messaging is not appropriate for the current family safety model.", status: "Delayed", userType: "Community" },
       { name: "Public Shop Reviews", description: "Reviews require careful moderation, dispute handling, and fairness rules.", status: "Delayed", userType: "Shops" },
-      { name: "Full Vault Play Battle Engine", description: "A full battle system is outside the current core app stabilization work.", status: "Delayed", userType: "Players" },
+      { name: "Full Battle Engine", description: "A full battle system is outside the current core app stabilization work.", status: "Delayed", userType: "Players" },
       { name: "Nationwide Restocks", description: "Restocks expansion will wait until local data quality and moderation are reliable.", status: "Delayed", userType: "Restocks users" },
       { name: "Real-Money Wallet", description: "Wallets introduce payment, compliance, and risk concerns that are not planned now.", status: "Delayed", userType: "Marketplace users" },
       { name: "Complex Shipping System", description: "Shipping support is delayed until selling workflows are mature and safe.", status: "Delayed", userType: "Sellers" },
@@ -1683,7 +1683,7 @@ const IMPORT_SOURCE_GUIDES = [
     value: "no_tracker",
     label: "No current tracker",
     mode: BATCH_INTAKE_MODES.TRANSFER,
-    instructions: "Start with Bulk Add, scanner, or manual add to build your Vault or Business inventory.",
+    instructions: "Start with Bulk Add, scanner, or manual add to build your collection or Business inventory.",
     bestFormat: "Use Bulk Add search, paste list, or manual rows.",
   },
   {
@@ -1731,10 +1731,10 @@ const IMPORT_FIELD_OPTIONS = [
   { value: "msrp", label: "MSRP", aliases: ["msrp", "retail"] },
 ];
 const IMPORT_DESTINATION_OPTIONS = [
-  { value: "Vault", label: "Vault" },
+  { value: "Vault", label: "Collection" },
   { value: "Forge", label: "Business Inventory" },
   { value: "Wishlist", label: "Wishlist" },
-  { value: "Both", label: "Vault + Business" },
+  { value: "Both", label: "Collection + Business" },
   { value: "Skip", label: "Ignore / do not import" },
 ];
 const IMPORT_CONDITION_OPTIONS = ["Unknown", "Sealed", "Opened", "Damaged", "Near Mint", "Lightly Played", "Moderately Played", "Heavily Played"];
@@ -2338,7 +2338,7 @@ const BLANK_QUICK_FIND_FORM = {
 };
 const SCAN_DESTINATIONS = [
   { value: "none", label: "Choose after review" },
-  { value: "vault", label: "Vault" },
+  { value: "vault", label: "Collection" },
   { value: "forge", label: "Business" },
   { value: "wishlist", label: "Wishlist" },
   { value: "expense_only", label: "Expense only" },
@@ -2350,7 +2350,7 @@ const SCAN_DESTINATIONS = [
   { value: "scout_report", label: "Restocks Report" },
 ];
 const RECEIPT_REVIEW_DESTINATIONS = [
-  { value: "vault", label: "Vault" },
+  { value: "vault", label: "Collection" },
   { value: "forge", label: "Business" },
   { value: "expense_only", label: "Expense Only" },
   { value: "wishlist", label: "Wishlist" },
@@ -2359,7 +2359,7 @@ const RECEIPT_DESTINATION_LABELS = {
   expense_only: "Expense only",
   ignore: "Ignore",
   forge: "Business",
-  vault: "Vault",
+  vault: "Collection",
   wishlist: "Wishlist",
 };
 const ADD_DESTINATION_ALIASES = {
@@ -2707,7 +2707,7 @@ const UPGRADE_VALUE_PREVIEWS = {
   hearth: {
     title: "What upgrading unlocks next",
     detail: "A beta-safe preview of how higher plans add more tracking capacity and planning room without changing today's local-first tools.",
-    now: "Free keeps Home, Vault, Restocks basics, Market search, The Spark, and helper guidance useful now.",
+    now: "Free keeps Home, Collection, Restocks basics, Market search, The Spark, and helper guidance useful now.",
     upgrade: "Plus and Family plans add more saved planning depth when enabled.",
     status: "Limits apply to this device for now.",
     bullets: ["More cross-page reminders", "Deeper saved history", "Family planning context"],
@@ -2721,8 +2721,8 @@ const UPGRADE_VALUE_PREVIEWS = {
     bullets: ["More watched stores", "Broader current-signal coverage", "Pattern Protected stays on"],
   },
   vault: {
-    title: "Vault upgrade preview",
-    detail: "Collection organization can grow beyond the starter Vault without implying live pricing or backend inventory changes.",
+    title: "Collection upgrade preview",
+    detail: "Collection organization can grow beyond the starter collection without implying live pricing or backend inventory changes.",
     now: "Free keeps item profiles, collection sets, wishlist, sealed product, and review-first adds.",
     upgrade: "Upgraded plans can expand sets, profile depth, and family organization when enabled.",
     status: "Works on this device.",
@@ -12897,7 +12897,7 @@ export default function App() {
       .map(([key]) => key);
 
   const multiDestinationDestinationLabel = (destination) => ({
-    vault: "Vault",
+    vault: "Collection",
     wishlist: "Wishlist",
     forge: "Business",
     tidetradr: "Market",
@@ -13021,8 +13021,8 @@ export default function App() {
         }
       }
       if (form.destinations?.vault) {
-        push(requiredQuantityError("vault-quantity", "Vault quantity", form.vault?.quantity));
-        push(optionalMoneyError("vault-unit-cost", "Vault cost basis", form.vault?.unitCost));
+        push(requiredQuantityError("vault-quantity", "Collection quantity", form.vault?.quantity));
+        push(optionalMoneyError("vault-unit-cost", "Collection cost basis", form.vault?.unitCost));
       }
       if (form.destinations?.wishlist) {
         push(requiredQuantityError("wishlist-quantity", "Wishlist quantity", form.wishlist?.quantity));
@@ -13323,7 +13323,7 @@ export default function App() {
   function validateVaultDraft(form) {
     if (!String(form.name || "").trim()) return "Item name is required.";
     if (!Number.isFinite(Number(form.quantity)) || Number(form.quantity) < 1) return "Quantity must be at least 1.";
-    if (!String(form.vaultStatus || "").trim()) return "Vault status is required.";
+    if (!String(form.vaultStatus || "").trim()) return "Status is required.";
     if (!isNumericDraft(form.marketPrice)) return "Market value must be a number.";
     if (!isNumericDraft(form.msrpPrice)) return "MSRP must be a number.";
     if (!isNumericDraft(form.unitCost)) return "Cost paid must be a number.";
@@ -17758,7 +17758,7 @@ export default function App() {
   async function resetBetaLocalData() {
     const confirmed = await confirmDestructive({
       title: "Clear private beta data?",
-      message: "This clears saved beta records on this device, including local Vault, Business, Restocks, Community, workspace, and suggestion data. This cannot be undone.",
+      message: "This clears saved beta records on this device, including your local collection, Business, Restocks, Community, workspace, and suggestion data. This cannot be undone.",
       confirmLabel: "Clear local data",
     });
 
@@ -19845,8 +19845,8 @@ export default function App() {
       if (!await persistScannerIntake(destination, destination === "ignore" ? "discarded" : "confirmed")) return;
       closeInventoryScanner();
       setVaultToast(destination === "ignore"
-        ? "Scanner result ignored. No Vault or Business item was saved."
-        : "Scanner result saved as expense-only review. No Vault or Business item was created.");
+        ? "Scanner result ignored. No collection or Business item was saved."
+        : "Scanner result saved as expense-only review. No collection or Business item was created.");
       return;
     }
     if (destination === "tidetradr") {
@@ -19979,7 +19979,7 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
 
   function openVaultDisplayCaseFlow(item = {}, options = {}) {
     if (!item?.id && !options.seed?.itemId) {
-      setVaultToast("Open a Vault Item Profile first, then add it to Display Case.");
+      setVaultToast("Open an item first, then add it to Display Case.");
       return;
     }
     const draft = buildVaultDisplayCaseDraft(item, options.seed || {});
@@ -21333,7 +21333,7 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
       seed,
       destinations: { vault: true },
     });
-    setVaultToast(`${seed.itemName || event.title || "Release item"} is ready to save to Vault. You can edit details later.`);
+    setVaultToast(`${seed.itemName || event.title || "Release item"} is ready to save to your collection. You can edit details later.`);
   }
 
   function openVaultMoveToForgeFlow() {
@@ -23107,11 +23107,11 @@ function openVaultQuickAdd({ category = "Personal collection", productType = "",
           language: shared.language,
           createdAt: now,
         }, vaultWorkspace);
-        pendingInventoryCreates.push({ record: vaultItem, successMessage: `Added to Vault (${vaultWorkspace?.name || "Workspace"})` });
+        pendingInventoryCreates.push({ record: vaultItem, successMessage: `Added to Collection (${vaultWorkspace?.name || "Workspace"})` });
         saveConfirmationEntries.push({ destination: "Vault", quantity: vaultQuantity });
       }
     } catch (error) {
-      failures.push(`Vault failed: ${error.message || "Could not save"}`);
+      failures.push(`Collection failed: ${error.message || "Could not save"}`);
     }
 
     try {
@@ -25129,7 +25129,7 @@ function mapCatalog(row) {
   function openTradeValueFlow(item = {}, options = {}) {
     const sourceEntry = inventoryGroupEntries(item).find((entry) => Number(entry.quantity || 0) > 0) || item;
     if (!sourceEntry?.id) {
-      setVaultToast("Choose a saved Vault or Business item before starting a trade.");
+      setVaultToast("Choose a saved collection or Business item before starting a trade.");
       return;
     }
     const draft = createTradeDraft({
@@ -25253,7 +25253,7 @@ function mapCatalog(row) {
   }
 
   function tradeSourceLabelForKind(sourceKind = "") {
-    if (sourceKind === "vault") return "Vault";
+    if (sourceKind === "vault") return "Collection";
     if (sourceKind === "forge") return "Business";
     if (sourceKind === "manual") return "Manual";
     return "Inventory";
@@ -25392,7 +25392,7 @@ function mapCatalog(row) {
   function addReceivedTradeItemToVault(recordId = lastSavedTradeRecordId) {
     const record = findTradeRecord(recordId);
     if (!record) {
-      setTradeMessage("Save the trade before updating Vault.");
+      setTradeMessage("Save the trade before updating your collection.");
       return;
     }
     if (!String(record.receivedName || "").trim()) {
@@ -25400,7 +25400,7 @@ function mapCatalog(row) {
       return;
     }
     if (record.receivedVaultItemId && items.some((item) => String(item.id || "") === String(record.receivedVaultItemId))) {
-      setTradeMessage("Received Through Trade is already linked to Vault.");
+      setTradeMessage("Received Through Trade is already linked to your collection.");
       return;
     }
     const newItem = buildReceivedVaultItemFromTrade(record);
@@ -25414,14 +25414,14 @@ function mapCatalog(row) {
       collectionUpdate: "Received Through Trade added to Vault.",
       inventoryMutation: "explicit_vault_update",
     });
-    setTradeMessage("Received Through Trade added to Vault. No given item was deleted.");
-    setVaultToast("Received item added to Vault.");
+    setTradeMessage("Received Through Trade added to your collection. No given item was deleted.");
+    setVaultToast("Received item added to your collection.");
   }
 
   function markGivenTradeItemMoved(recordId = lastSavedTradeRecordId) {
     const record = findTradeRecord(recordId);
     if (!record) {
-      setTradeMessage("Save the trade before updating Vault.");
+      setTradeMessage("Save the trade before updating your collection.");
       return;
     }
     const linkedItemId = record.vaultLinkedSourceItemId || (record.sourceKind === "vault" ? record.sourceItemId : "");
@@ -25443,7 +25443,7 @@ function mapCatalog(row) {
       summary: `Moved through trade for ${record.receivedName || "received item"}.`,
       createdAt: now,
     };
-    const itemNote = `Moved Through Trade via Trade Ledger ${record.id}. Code 3 TCG kept the Vault record and did not delete the item.`;
+    const itemNote = `Moved Through Trade via Trade Ledger ${record.id}. Code 3 TCG kept the collection record and did not delete the item.`;
     setItems((current) => current.map((entry) =>
       String(entry.id || "") === String(item.id)
         ? {
@@ -25470,14 +25470,14 @@ function mapCatalog(row) {
       collectionUpdate: "Given item marked Moved Through Trade. Vault record was kept.",
       inventoryMutation: "explicit_vault_update",
     });
-    setTradeMessage("Given item marked Moved Through Trade. Code 3 TCG kept the Vault record and did not delete it.");
+    setTradeMessage("Given item marked Moved Through Trade. Code 3 TCG kept the collection record and did not delete it.");
     setVaultToast("Given Vault item marked moved through trade.");
   }
 
   function keepGivenTradeItemInVault(recordId = lastSavedTradeRecordId) {
     const record = findTradeRecord(recordId);
     if (!record) {
-      setTradeMessage("Save the trade before updating Vault.");
+      setTradeMessage("Save the trade before updating your collection.");
       return;
     }
     if (!record.vaultLinkedSourceItemId) {
@@ -26023,7 +26023,7 @@ function mapCatalog(row) {
       movedFromVaultAt: now,
       dateMovedToForge: now,
       acquisitionType: "moved_from_vault",
-      actionNotes: `Moved from The Vault${sourceItem.actionNotes ? ` | ${sourceItem.actionNotes}` : ""}`,
+      actionNotes: `Moved from Collection${sourceItem.actionNotes ? ` | ${sourceItem.actionNotes}` : ""}`,
       createdAt: now,
       updatedAt: now,
     }, targetForgeWorkspace);
@@ -27285,7 +27285,7 @@ function renderTideTradrHeader() {
       <EtMockupSectionCard
         className="market-mockup-search tidetradr-summary-card market-page-heading"
         title="Market research desk"
-        detail="Search cards, sealed products, UPCs, SKUs, and sets before saving a watch, comparing value, or moving an item into Vault or Exchange."
+        detail="Search cards, sealed products, UPCs, SKUs, and sets before saving a watch, comparing value, or moving an item into your collection or Exchange."
         action={<EtMockupButton variant="secondary" className="market-deal-shortcut" onClick={() => openDealFinderModal()}>Check Deal</EtMockupButton>}
       >
         <form className="catalog-search-form market-search-form" onSubmit={submitCatalogSearch}>
@@ -27353,7 +27353,7 @@ function renderTideTradrHeader() {
           </div>
           <div className="market-mode-strip" aria-label="Market guidance">
             <span>{adaptiveSellerToolsVisible ? "Seller comps" : "Collector values"}</span>
-            <span>{adaptiveSellerToolsVisible ? "Business ready" : "Vault ready"}</span>
+            <span>{adaptiveSellerToolsVisible ? "Business ready" : "Collection ready"}</span>
             <span>Honest labels</span>
             <button type="button" className="secondary-button" onClick={() => openDealFinderModal()}>Check Deal</button>
           </div>
@@ -27827,7 +27827,7 @@ function renderMarketIntelligencePanel() {
             ))}
           </div>
           {savedSignalCount < 2 ? (
-            <p className="market-intelligence-helper">Planning samples are placeholders. Save watchlist, Price Memory, Vault, or Compare Table items to replace them.</p>
+            <p className="market-intelligence-helper">Planning samples are placeholders. Save watchlist, Price Memory, collection, or Compare Table items to replace them.</p>
           ) : null}
         </section>
 
@@ -27958,7 +27958,7 @@ function renderItemCompareTableSection() {
       ) : (
         <EtMockupEmptyState
           title="Your Compare Table is empty."
-          detail="Add 2 to 4 cards or sealed products from Market, Vault, Price Memory, or a manual note. Missing values stay unknown instead of becoming fake prices."
+          detail="Add 2 to 4 cards or sealed products from Market, your collection, Price Memory, or a manual note. Missing values stay unknown instead of becoming fake prices."
           action={<EtMockupButton onClick={() => openItemComparisonFlow(null, { source: "market-compare-empty" })}>Add Item to Compare</EtMockupButton>}
         />
       )}
@@ -27972,7 +27972,7 @@ function renderWishlistIsoPlanningSection({ compact = false, surface = "vault" }
     ? "Save wants from Market research without creating seller offers or automatic matches."
     : surface === "forge"
       ? "Keep trade wants visible before comparing values in Business."
-      : "Plan wanted cards, sealed products, supplies, set goals, and Kid Pack items separately from owned Vault records.";
+      : "Plan wanted cards, sealed products, supplies, set goals, and Kid Pack items separately from what you own.";
   return (
     <EtMockupSectionCard
       className={`wishlist-iso-planning-card wishlist-iso-planning-card--${surface}${compact ? " is-compact" : ""}`}
@@ -28365,7 +28365,7 @@ function renderVaultHeader() {
   return (
     <div className="vault-mockup-header">
       <EtMockupHero
-        brand="Vault Intelligence"
+        brand="Overview"
         title="Collection"
         detail="A structured command center for owned cards, sealed products, slabs, variants, wishlist gaps, storage, condition, and value confidence before anything moves to Exchange."
         mark={BRAND_ASSETS.mark}
@@ -28386,13 +28386,13 @@ function renderVaultHeader() {
 
       <EtMockupSectionCard
         className="vault-mockup-controls vault-command-center"
-        title="Vault operations"
+        title="Manage your collection"
         detail="Add items, scan products, review collection health, and move between collection, wishlist, set, and portfolio surfaces."
       >
-        <div className="et-mockup-action-grid vault-mockup-primary-actions" aria-label="Vault primary actions">
+        <div className="et-mockup-action-grid vault-mockup-primary-actions" aria-label="Main collection actions">
           <EtMockupActionCard
             title="Add Item"
-            detail="Cards, sealed, graded, duplicates, or wishlist wants with review before saving."
+            detail="Cards, sealed, graded, duplicates, or wanted items, with review before saving."
             meta="Primary"
             icon="vault"
             tone="vault"
@@ -28421,21 +28421,21 @@ function renderVaultHeader() {
             onClick={() => setCollectionManagerOpen(true)}
           />
         </div>
-        <div className="vault-mockup-ai-actions" aria-label="Vault helper actions">
+        <div className="vault-mockup-ai-actions" aria-label="Collection helpers">
           {renderAiAssistActions([
-            { label: "Summarize Vault", onClick: () => void runVaultAiSummary() },
+            { label: "Summarize collection", onClick: () => void runVaultAiSummary() },
             { label: "Find missing details", onClick: () => void runVaultMissingDetailsAssist() },
             { label: "Help identify variant", onClick: () => void runVariantAssist(vaultSearch) },
           ])}
         </div>
         <div className="vault-mockup-overview-shell">
-          <span className="section-kicker">Vault Overview</span>
+          <span className="section-kicker">Collection overview</span>
           {(
         vaultIsEmpty ? (
-          <div className="vault-empty-overview-card" aria-label="Vault empty overview">
+          <div className="vault-empty-overview-card" aria-label="Empty collection overview">
             <EtMockupEmptyState
-              title="Your Vault is ready."
-              detail="Start with one card, slab, binder page, sealed product, or wishlist want. Vault keeps owned, sealed, wanted, and exchange-ready records clearly separated."
+              title="Your collection is ready."
+              detail="Start with one card, slab, binder page, sealed product, or wanted item. Owned, sealed, wanted, and exchange-ready items stay clearly separated."
               action={(
                 <div className="quick-actions">
                   <button type="button" onClick={openVaultQuickAddFlow}>Add to Collection</button>
@@ -28472,7 +28472,7 @@ function renderVaultHeader() {
         )
           )}
         </div>
-        <div className="standard-page-header-tabs vault-mockup-tabs" role="tablist" aria-label="Vault sections">
+        <div className="standard-page-header-tabs vault-mockup-tabs" role="tablist" aria-label="Collection sections">
           {vaultTabs.map((tab) => (
             <button
               type="button"
@@ -28742,7 +28742,7 @@ function renderForgeAccessState() {
         </div>
         <EtMockupEmptyState
           title="Separate from Collection."
-          detail="Vault stays your protected collection. Business is where optional seller records, receipts, mileage, and sales planning live."
+          detail="Your collection stays protected. Business is where optional seller records, receipts, mileage, and sales planning live."
           action={<EtMockupButton variant="secondary" onClick={() => setActiveTab("dashboard")}>Return to Home</EtMockupButton>}
         />
       </EtMockupRightRail>
@@ -29035,7 +29035,7 @@ function renderForgeBusinessCommandPanel() {
           <div className="compact-card-header">
             <div>
               <h4>Trade records</h4>
-              <p>Record what you gave, what you got, estimated values, proof, and notes. Saving a trade never changes Vault or Business inventory counts.</p>
+              <p>Record what you gave, what you got, estimated values, proof, and notes. Saving a trade never changes your collection or Business counts.</p>
             </div>
             <button type="button" className="secondary-button" onClick={() => openAddTradeFlow({ source: "forge-trade-history-card" })}>Log a Trade</button>
           </div>
@@ -29045,7 +29045,7 @@ function renderForgeBusinessCommandPanel() {
                 <span>{record.tradeDate ? shortDate(record.tradeDate) : shortDate(record.createdAt)}</span>
                 <strong>{record.sourceItemName || "Item traded"} for {record.receivedName || "received item"}</strong>
                 <small>{record.resultLabel || record.guidance || "Trade saved"} | {record.difference || record.difference === 0 ? money(Math.abs(Number(record.difference || 0))) : "Unknown Balance"} | {record.inventoryMutation === "none" ? "Inventory unchanged" : "Collection Update"}</small>
-                <small>{record.vaultLinkedSourceItemId ? `Vault Link: ${record.vaultLinkedSourceName || record.sourceItemName}` : `Trade Source: ${record.tradeSource || tradeSourceLabelForKind(record.sourceKind)}`}</small>
+                <small>{record.vaultLinkedSourceItemId ? `Collection link: ${record.vaultLinkedSourceName || record.sourceItemName}` : `Trade Source: ${record.tradeSource || tradeSourceLabelForKind(record.sourceKind)}`}</small>
                 {record.receivedVaultItemId || record.givenVaultItemStatus ? (
                   <small>Collection Update: {[record.receivedVaultItemId ? "Received Through Trade" : "", record.givenVaultItemStatus || ""].filter(Boolean).join(" | ")}</small>
                 ) : null}
@@ -29133,7 +29133,7 @@ function renderForgeMockupRail() {
           <span>No checkout</span>
           <span>No payment processing</span>
           <span>No marketplace posting</span>
-          <span>No Vault data behavior change</span>
+          <span>Your collection stays as it is</span>
           <span>Review before sale</span>
           <span>Business tools are private</span>
         </div>
@@ -31417,9 +31417,9 @@ function renderForgeBusinessLedgerPanel() {
         addArchiveRow({
           key: `vault-archive-${item.id || rows.length}`,
           group: "Vault",
-          title: item.name || item.itemName || "Vault record",
-          detail: `${vaultStatusLabel(normalizeVaultStatus(item))} | Qty ${item.quantity || 1}`,
-          status: vaultStatusLabel(normalizeVaultStatus(item)),
+          title: item.name || item.itemName || "Collection item",
+          detail: `${vaultStatusShown(normalizeVaultStatus(item))} | Qty ${item.quantity || 1}`,
+          status: vaultStatusShown(normalizeVaultStatus(item)),
           date: firstDate(item.updatedAt, item.updated_at, item.createdAt, item.created_at),
           value: vaultItemTotalMarketValue(item) ? money(vaultItemTotalMarketValue(item)) : "",
           proofLabel: proofAttached ? "Item proof saved" : "Proof needed",
@@ -31730,7 +31730,7 @@ function renderForgeBusinessLedgerPanel() {
         title: item.name || "Vault item",
         subtitle: vaultItemSetLabel(item) || vaultItemTypeLabel(item) || "Vault item",
         image: vaultItemDisplayImage(item),
-        status: vaultStatusLabel(normalizeVaultStatus(item)),
+        status: vaultStatusShown(normalizeVaultStatus(item)),
         valueLabel: vaultItemTotalMarketValue(item) ? `${money(vaultItemTotalMarketValue(item))} saved estimate` : "No value saved yet",
         detail: [vaultItemTypeLabel(item), `Qty ${item.quantity || 1}`].filter(Boolean).join(" | "),
       };
@@ -33601,9 +33601,9 @@ function renderForgeBusinessLedgerPanel() {
     latestVaultActivityItem
       ? {
           id: `home-vault-${latestVaultActivityItem.id}`,
-          label: "The Vault",
+          label: "Collection",
           title: latestVaultActivityItem.name,
-          detail: `${vaultStatusLabel(normalizeVaultStatus(latestVaultActivityItem))} | ${money(Number(latestVaultActivityItem.quantity || 0) * Number(latestVaultActivityItem.marketPrice || 0))}`,
+          detail: `${vaultStatusShown(normalizeVaultStatus(latestVaultActivityItem))} | ${money(Number(latestVaultActivityItem.quantity || 0) * Number(latestVaultActivityItem.marketPrice || 0))}`,
           action: () => setActiveTab("vault"),
         }
       : null,
@@ -36506,7 +36506,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
 
   function focusCatalogDetailConditionEditor() {
     if (!selectedCatalogDetailIsCard || selectedCatalogDetailIsCodeCard) {
-      setVaultToast("Condition editing is available when adding a card to Vault, Business, or Wishlist.");
+      setVaultToast("Condition editing is available when adding a card to your collection, Business, or Wants.");
       return;
     }
     document.querySelector(".catalog-version-picker select")?.focus?.();
@@ -38836,7 +38836,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     const suggestion = summarizeVaultCollection(activeVaultItems);
     return showAiSuggestion(AI_FEATURE_AREAS.VAULT_SUMMARY, {
       ...suggestion,
-      title: "Vault summary",
+      title: "Collection summary",
       relatedEntityType: "vault",
     });
   }
@@ -38848,11 +38848,11 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       (/card|single|graded|slab/i.test(String(item.productType || item.category || "")) && !item.variant && !item.finish)
     );
     return showAiSuggestion(AI_FEATURE_AREAS.VAULT_SUMMARY, {
-      title: "Vault missing details",
-      inputSummary: `${missing.length} Vault rows need details`,
+      title: "Missing item details",
+      inputSummary: `${missing.length} collection items need details`,
       outputSummary: missing.length
         ? `Find missing details: ${missing.slice(0, 6).map((item) => item.name || item.itemName).filter(Boolean).join("; ")}${missing.length > 6 ? ` and ${missing.length - 6} more` : ""}. Review condition, variant, cost, market value, and storage location before saving changes.`
-        : "No obvious Vault detail gaps found in the current filtered view.",
+        : "No obvious missing details found in the current filtered view.",
       confidenceScore: missing.length ? 74 : 60,
       relatedEntityType: "vault",
     });
@@ -39237,7 +39237,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     ];
     const modeRows = [
       { key: "budget", title: "Collector / family", helper: "Simple family-friendly collection tools.", active: normalizeUserType(userType) === "budget" || normalizeDashboardPreset(dashboardPreset) === "budget_parent" },
-      { key: "collector", title: "Collector", helper: "Vault, Restocks, Market Watch, and community.", active: normalizeUserType(userType) === "collector" && normalizeDashboardPreset(dashboardPreset) !== "seller" },
+      { key: "collector", title: "Collector", helper: "Collection, Restocks, Market Watch, and community.", active: normalizeUserType(userType) === "collector" && normalizeDashboardPreset(dashboardPreset) !== "seller" },
       { key: "seller", title: "Seller / business", helper: "Business, receipts, mileage, sales, and Payout Assist.", active: context.sellerToolsEnabled },
     ];
 
@@ -39881,7 +39881,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       { label: "Scan rhythm", value: `${dailyTideToday.scannerStreak || 0} day`, helper: "Card and receipt review habit" },
     ];
     const profileActivity = [
-      { label: "Vault cards", value: activeVaultItems.length },
+      { label: "Collection items", value: activeVaultItems.length },
       { label: "Restock reports", value: scoutSnapshot.reports?.length || 0 },
       { label: "Market listings", value: marketplaceListings.length },
       { label: "Business items", value: forgeInventoryItems.length },
@@ -41839,7 +41839,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               <div className="compact-card-header">
                 <div>
                   <h3>Linked items</h3>
-                  <p>Search existing Vault or Business items, then link this receipt as proof.</p>
+                  <p>Search your collection or Business items, then link this receipt as proof.</p>
                 </div>
                 <button type="button" className="secondary-button" onClick={() => openReceiptAddItemFlow(receipt)}>
                   Add item from receipt
@@ -41849,7 +41849,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 <input
                   value={receiptLinkQuery}
                   onChange={(event) => setReceiptLinkQuery(event.target.value)}
-                  placeholder="Search Vault or Business items"
+                  placeholder="Search collection or Business items"
                 />
               </Field>
               <div className="receipt-link-candidates">
@@ -41857,7 +41857,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                   <div className="receipt-linked-row" key={item.id}>
                     <div>
                       <strong>{item.name || item.itemName}</strong>
-                      <span>{[vaultItemSetLabel(item), vaultItemTypeLabel(item), isForgeInventoryItem(item) ? "Business" : isWishlistItemRecord(item) ? "Wishlist" : "Vault"].filter(Boolean).join(" · ")}</span>
+                      <span>{[vaultItemSetLabel(item), vaultItemTypeLabel(item), isForgeInventoryItem(item) ? "Business" : isWishlistItemRecord(item) ? "Wishlist" : "Collection"].filter(Boolean).join(" · ")}</span>
                     </div>
                     <button type="button" className="secondary-button" onClick={() => void linkReceiptToItem(receipt, item)}>
                       Link receipt
@@ -41872,7 +41872,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                   <div className="receipt-linked-row is-linked" key={item.id}>
                     <div>
                       <strong>{item.name || item.itemName}</strong>
-                      <span>{[vaultItemSetLabel(item), vaultItemTypeLabel(item), isForgeInventoryItem(item) ? "Business" : isWishlistItemRecord(item) ? "Wishlist" : "Vault"].filter(Boolean).join(" · ")}</span>
+                      <span>{[vaultItemSetLabel(item), vaultItemTypeLabel(item), isForgeInventoryItem(item) ? "Business" : isWishlistItemRecord(item) ? "Wishlist" : "Collection"].filter(Boolean).join(" · ")}</span>
                     </div>
                     <button type="button" className="ghost-button" onClick={() => void unlinkReceiptFromItem(receipt, item)}>
                       Unlink
@@ -42015,7 +42015,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
           <section className="trade-value-success-card">
             <span className="trust-badge trust-badge--verified">Saved locally</span>
             <h3>Trade saved to your Trade Ledger.</h3>
-            <p>No Vault or Business inventory counts were changed automatically. Use Collection Update if you want to connect this Trade Memory to Vault.</p>
+            <p>No collection or Business counts were changed automatically. Use Collection Update if you want to connect this Trade Memory to your collection.</p>
             <div className="trade-comparison-grid">
               <div>
                 <span>What You Gave</span>
@@ -42034,7 +42034,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               </div>
             </div>
             <div className="trade-vault-link-row">
-              <span>Vault Link</span>
+              <span>Collection link</span>
               <strong>{savedVaultSourceLinked ? savedTradeRecord?.vaultLinkedSourceName || "Linked Vault item" : "Manual trade memory"}</strong>
               <small>{savedTradeRecord?.tradeSourceLabel || "Trade Source: Manual entry"}</small>
             </div>
@@ -42044,15 +42044,15 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
             <div className="compact-card-header">
               <div>
                 <span className="section-kicker">Collection Update</span>
-                <h4>Update Vault</h4>
-                <p>Link trades to Vault so your collection story stays connected.</p>
+                <h4>Update your collection</h4>
+                <p>Link trades to your collection so its story stays connected.</p>
               </div>
               <strong>{savedTradeRecord?.collectionUpdateStatus === "not_started" || !savedTradeRecord ? "Optional" : "Updated"}</strong>
             </div>
             <div className="trade-collection-update-grid">
               <div>
-                <strong>Add Received Item to Vault</strong>
-                <span>Add what you received into Vault so it becomes part of your collection record.</span>
+                <strong>Add Received Item to Collection</strong>
+                <span>Add what you received so it becomes part of your collection.</span>
                 <small>{savedReceivedAdded ? `Received Through Trade: ${savedTradeRecord?.receivedVaultItemName || "Vault item"}` : "User-triggered only. Nothing is added automatically."}</small>
               </div>
               <div>
@@ -42062,7 +42062,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               </div>
             </div>
             <div className="quick-actions trade-collection-update-actions">
-              <button type="button" onClick={() => addReceivedTradeItemToVault(savedRecordId)} disabled={!savedTradeRecord || savedReceivedAdded}>Add Received Item to Vault</button>
+              <button type="button" onClick={() => addReceivedTradeItemToVault(savedRecordId)} disabled={!savedTradeRecord || savedReceivedAdded}>Add Received Item to Collection</button>
               <button type="button" className="secondary-button" onClick={() => markGivenTradeItemMoved(savedRecordId)} disabled={!savedTradeRecord || !savedVaultSourceLinked || savedGivenMarked}>Mark Given Item</button>
               {savedVaultSourceLinked ? (
                 <button type="button" className="ghost-button" onClick={() => keepGivenTradeItemInVault(savedRecordId)} disabled={!savedTradeRecord || savedGivenKept || savedGivenMarked}>Keep in your Collection</button>
@@ -42112,7 +42112,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               </div>
               <strong>{comparison.outgoingLabel}</strong>
             </div>
-            <Field label="Trade Source" help="Choose an existing Vault or Business item when it is already tracked, or leave this blank and enter a manual item below.">
+            <Field label="Trade Source" help="Choose an existing collection or Business item when it is already tracked, or leave this blank and enter a manual item below.">
               <select
                 value={tradeDraft.sourceItemId}
                 onChange={(event) => {
@@ -42129,15 +42129,15 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 <option value="">Manual item / choose saved item</option>
                 {tradeSourceOptions.map((option) => (
                   <option key={`${option.sourceKind}-${option.id}`} value={option.id}>
-                    {option.label} - {option.sourceKind === "forge" ? "Business" : "Vault"} - {option.valueLabel}
+                    {option.label} - {option.sourceKind === "forge" ? "Business" : "Collection"} - {option.valueLabel}
                   </option>
                 ))}
               </select>
             </Field>
             <div className={`trade-vault-link-card ${selectedVaultSourceLinked ? "is-linked" : ""}`}>
-              <span>Vault Link</span>
+              <span>Collection link</span>
               <strong>{selectedVaultSourceLinked ? sourceTitle : `${selectedSourceLabel} Trade Source`}</strong>
-              <small>{selectedVaultSourceLinked ? "Linked Vault item will appear on the saved Trade Memory. Vault still will not update until you choose Update Vault." : "Manual and Business trades save safely, with Vault update options after the trade is saved."}</small>
+              <small>{selectedVaultSourceLinked ? "Linked collection item will appear on the saved Trade Memory. Your collection will not change until you choose to update it." : "Manual and Business trades save safely, with collection update options after the trade is saved."}</small>
             </div>
             <Field label="What You Gave" error={tradeMessage && validation.errors.sourceItemId ? validation.errors.sourceItemId : ""}>
               <input
@@ -42189,7 +42189,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
             <MasterCardFamilyNote masterCard={sourceMasterCard} />
             <div className="trade-exact-copy-note">
               <strong>Exact copy check</strong>
-              <span>Select the specific raw, graded, sealed-related, or duplicate copy before saving trade history. Saving this review still does not change Vault or Business inventory.</span>
+              <span>Select the specific raw, graded, sealed-related, or duplicate copy before saving trade history. Saving this review still does not change your collection or Business inventory.</span>
             </div>
           </div>
 
@@ -42304,7 +42304,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
             <div>
               <span>Trade Balance</span>
               <strong>{comparison.resultLabel}</strong>
-              <small>Saving history does not edit Vault or Business records.</small>
+              <small>Saving history does not edit collection or Business records.</small>
             </div>
           </div>
         </section>
@@ -42323,7 +42323,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                   <span>{shortDate(record.tradeDate || record.createdAt)}</span>
                   <strong>{record.sourceItemName} for {record.receivedName}</strong>
                   <small>{record.resultLabel || record.guidance} | {record.inventoryMutation === "none" ? "Inventory unchanged" : "Review item records"}</small>
-                  <small>{record.vaultLinkedSourceItemId ? `Vault Link: ${record.vaultLinkedSourceName || record.sourceItemName}` : `Trade Source: ${record.tradeSource || tradeSourceLabelForKind(record.sourceKind)}`}</small>
+                  <small>{record.vaultLinkedSourceItemId ? `Collection link: ${record.vaultLinkedSourceName || record.sourceItemName}` : `Trade Source: ${record.tradeSource || tradeSourceLabelForKind(record.sourceKind)}`}</small>
                 </article>
               ))}
             </div>
@@ -42402,7 +42402,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 <option value="">Manual item / choose collection item</option>
                 {vaultOptions.map((option) => (
                   <option key={`compass-vault-${option.id}`} value={option.id}>
-                    {option.label} - Vault - {option.valueLabel}
+                    {option.label} - Collection - {option.valueLabel}
                   </option>
                 ))}
               </select>
@@ -42758,7 +42758,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
 
         <section className="spark-gift-disclaimer-card spark-kid-pack-privacy-card" aria-label="Kid Pack privacy helper">
           <strong>Keep child details private. Use initials, group names, or simple notes when needed.</strong>
-          <span>Kids & Community is about helping kids feel welcomed, included, and excited to collect. Kid Packs are local planning records and do not deplete Vault, Giving Ledger gifts, shipping, or any backend supply in beta.</span>
+          <span>Kids & Community is about helping kids feel welcomed, included, and excited to collect. Kid Packs are local planning records and do not deplete your collection, Giving Ledger gifts, shipping, or any backend supply in beta.</span>
         </section>
 
         {sparkKidPackMessage ? <p className="field-error trade-value-message" role="status">{sparkKidPackMessage}</p> : null}
@@ -43338,7 +43338,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         <section className="vault-collection-set-form-card">
           <div className="compact-card-header">
             <div>
-              <span className="trust-badge trust-badge--secure">Vault Item groups</span>
+              <span className="trust-badge trust-badge--secure">Item groups</span>
               <h4>Set Shelf details</h4>
               <p>Create simple personal sets for favorites, sealed product, slabs, kids' collections, trade binders, or master set goals.</p>
             </div>
@@ -43440,7 +43440,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     }
     if (activeFlowModal?.type === "vaultQuickAdd") {
       return {
-        title: "Vault Quick Add",
+        title: "Add to Collection",
         description: "Search Market Watch, scan, manually add, import, or save a wishlist item.",
         size: "small",
       };
@@ -44006,7 +44006,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
           <select value={expenseForm.receiptSplitMode || "expense_only"} onChange={(e) => updateExpenseForm("receiptSplitMode", e.target.value)}>
             <option value="expense_only">Create expense only</option>
             <option value="forge">Create / attach Business inventory later</option>
-            <option value="vault">Send to Vault later</option>
+            <option value="vault">Send to Collection later</option>
             <option value="split_business_personal">Split business / personal</option>
             <option value="attach_existing">Attach to existing item</option>
           </select>
@@ -44423,7 +44423,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
   function renderForgeQuickAddFlowContent() {
     const options = [
       { key: "inventory", title: "Add Inventory", helper: "Review a matched item before saving to Business.", onClick: () => openProductAddFlow({ source: "forge-quick-add-inventory", destinations: { forge: true } }) },
-      { key: "bulk", title: "Bulk Add", helper: "Stage multiple Business, Vault, or Wishlist items for review.", onClick: () => openBulkAddFlow("Forge") },
+      { key: "bulk", title: "Bulk Add", helper: "Stage multiple Business, Collection, or Wants items for review.", onClick: () => openBulkAddFlow("Forge") },
       { key: "sale", title: "Add Sale", helper: "Record revenue and profit.", onClick: () => openAddSaleFlow() },
       { key: "expense", title: "Add Expense", helper: "Receipts, fees, supplies.", onClick: () => openAddExpenseFlow() },
       { key: "mileage", title: "Add Mileage", helper: "Business trip tracking.", onClick: () => openAddMileageFlow() },
@@ -44520,7 +44520,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       <div className="vault-quick-add-panel">
         <div className="vault-add-review-note">
           <strong>Review before saving.</strong>
-          <span>Vault add paths stage details first. Already have this card? Add it as a variant or duplicate under the same master card.</span>
+          <span>You check the details first. Already have this card? Add it as a variant or duplicate under the same master card.</span>
         </div>
         <div className="vault-quick-add-grid">
           {options.map((option) => (
@@ -44856,7 +44856,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         updateMultiDestinationSection,
         updateMultiDestinationToggle,
         vaultSetCompletionRows,
-        vaultStatusLabel,
+        vaultStatusShown,
         workspaceSelectorOptions,
         workspaceTypeLabel,
       }} />
@@ -44893,14 +44893,14 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
             }}>
               <span>
                 <strong>{item.name}</strong>
-                <small>{vaultStatusLabel(normalizeVaultStatus(item))} | Qty {item.quantity || 1}</small>
+                <small>{vaultStatusShown(normalizeVaultStatus(item))} | Qty {item.quantity || 1}</small>
               </span>
               <em>{money(Number(item.marketPrice || 0) * Number(item.quantity || 1))}</em>
             </button>
           ))}
         </div>
         {movableVaultItems.length > 10 ? (
-          <p className="compact-subtitle">Showing 10 of {movableVaultItems.length}. Use Vault Items filters to open a specific item.</p>
+          <p className="compact-subtitle">Showing 10 of {movableVaultItems.length}. Use the collection filters to open a specific item.</p>
         ) : null}
       </div>
     );
@@ -45574,10 +45574,10 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       { key: "permission-needed", label: "Permission Needed", helper: "Locked state clarity" },
     ];
     const tierRows = [
-      { title: "Free", body: "Start with Vault, Market, three Restocks watched stores, and one child profile.", status: "Real starter app" },
+      { title: "Free", body: "Start with Collection, Market, three Restocks watched stores, and one child profile.", status: "Real starter app" },
       { title: "Plus", body: "More capacity, smarter collection tools, alerts, and saved product context.", status: "Collector growth" },
       { title: "Family", body: "Parent-guided tools, Spark participation, and kid-safe defaults.", status: "Family safe" },
-      { title: "Pro / Seller", body: "Business workspace, Harbor listing health, receipts, proof, and sales organization.", status: "Optional" },
+      { title: "Pro / Seller", body: "Business workspace, listing health, receipts, proof, and sales organization.", status: "Optional" },
       { title: "Shop Partner", body: "Trusted family friend updates and Spark support placeholders.", status: "Admin reviewed" },
       { title: "Beta / Admin", body: "Protected access for testing, review queues, and operations.", status: "Permission gated" },
     ];
@@ -45603,7 +45603,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     ];
     const notificationRows = [
       { title: "Restock signals", body: "Current reports and Worth the Trip labels are helpful without raw pattern history.", status: "Current only" },
-      { title: "Family reminders", body: "Spark events, safe trade review, and Vault tasks can be suggested without pressure.", status: "Calm alerts" },
+      { title: "Family reminders", body: "Spark events, safe trade review, and collection tasks can be suggested without pressure.", status: "Calm alerts" },
       { title: "No rush feed", body: "No guaranteed stock, auto-buy prompts, vendor schedules, or employee details.", status: "Anti-scalper" },
     ];
     const permissionRows = [
@@ -46898,7 +46898,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               <p className="section-kicker">Archive / Proof History</p>
               <h3>One trustworthy trail for records and evidence.</h3>
               <p>
-                Archive brings sales, trades, donations, Restocks proof, Harbor issues, receipts, and closed records into one private review surface.
+                Archive brings sales, trades, donations, Restocks proof, listing issues, receipts, and closed records into one private review surface.
               </p>
             </div>
             <span className="status-badge">Local beta archive</span>
@@ -46951,7 +46951,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
           ) : (
             <div className="small-empty-state archive-proof-empty-state">
               <strong>No archive records yet.</strong>
-              <span>Save a sale, trade, receipt, restock report, Harbor listing, issue note, or Spark gift to start the proof trail.</span>
+              <span>Save a sale, trade, receipt, restock report, listing, issue note, or Spark gift to start the proof trail.</span>
               <button type="button" className="secondary-button" onClick={() => { setExchangeSection("forge"); setActiveTab("exchange"); }}>Open Exchange</button>
             </div>
           )}
@@ -47050,7 +47050,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         <>
           <div className="drawer-info-card utility-card utility-card-wide">
             <strong>App identity</strong>
-            <p className="compact-subtitle">Vault = collect. Business = sell. Restocks = find. Community = share. Catalog = know. Deal Finder = decide. Scanner = add anything.</p>
+            <p className="compact-subtitle">Collection = collect. Business = sell. Restocks = find. Community = share. Catalog = know. Deal Finder = decide. Scanner = add anything.</p>
             <div className="tcg-os-link-grid">
               {TCG_OS_MODES.map((mode) => (
                 <button type="button" className="drawer-link" key={mode.key} onClick={() => openOperatingSystemFeature(mode.key)}>
@@ -47638,7 +47638,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     vaultMarketValueDisplay,
     vaultSearch,
     vaultSetCompletionRows,
-    vaultStatusLabel,
+    vaultStatusShown,
     vaultSubTab,
     vaultTypeFilter,
     visibleVaultCollectionSets,
@@ -49181,7 +49181,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                   <input
                     value={feedbackForm.page}
                     onChange={(event) => setFeedbackForm((current) => ({ ...current, page: event.target.value }))}
-                    placeholder="Home, Restocks, The Vault..."
+                    placeholder="Home, Restocks, Collection..."
                   />
                 </Field>
                 <Field label={feedbackDialogCopy.stepsLabel}>
@@ -49264,11 +49264,11 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
           <section className="location-modal" role="dialog" aria-modal="true" aria-labelledby="vault-listing-title" onClick={(event) => event.stopPropagation()}>
             <div>
               <h2 id="vault-listing-title">Create listing from Collection?</h2>
-              <p>Do you want to copy this item to a listing or move it out of Vault first?</p>
+              <p>Do you want to copy this item to a listing or move it out of your collection first?</p>
             </div>
             <div className="drawer-info-card">
               <strong>{vaultListingDecision.name}</strong>
-              <p className="compact-subtitle">Qty {vaultListingDecision.quantity || 1} | {vaultStatusLabel(normalizeVaultStatus(vaultListingDecision))}</p>
+              <p className="compact-subtitle">Qty {vaultListingDecision.quantity || 1} | {vaultStatusShown(normalizeVaultStatus(vaultListingDecision))}</p>
             </div>
             <div className="location-modal-actions">
               <button type="button" onClick={() => handleVaultMarketplaceDecision("copy")}>Create Listing Only</button>
@@ -50077,7 +50077,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
           <form className="location-modal vault-transfer-modal" role="dialog" aria-modal="true" aria-labelledby="vault-duplicate-title" onSubmit={confirmVaultDuplicateItem} onClick={(event) => event.stopPropagation()}>
             <div>
               <h2 id="vault-duplicate-title">Duplicate Item</h2>
-              <p>Useful when you have multiples and want a separate Vault record.</p>
+              <p>Useful when you have more than one and want a separate record.</p>
             </div>
             <div className="vault-transfer-summary">
               <strong>{vaultDuplicateItem.item.name}</strong>
@@ -50481,7 +50481,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                   {scanDestination === "vault" || scanDestination === "forge" || scanDestination === "wishlist"
                     ? `Next: open the shared Add review screen for ${scannerDestinationLabel(scanDestination)}. You can edit quantity, condition, price, location, and notes before saving.`
                     : scanDestination === "expense_only"
-                      ? "Expense-only saves the scanner review only. It does not create a Vault or Business item."
+                      ? "Expense-only saves the scanner review only. It does not create a collection or Business item."
                       : scanDestination === "ignore"
                         ? "Ignore records the review as rejected and does not save an item."
                         : "Choose a destination before continuing. Nothing is saved automatically."}
@@ -50821,7 +50821,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                         <button type="button" className={item.verified ? "primary" : "secondary-button"} onClick={() => updateReceiptDraftItem(item.id, "verified", !item.verified)}>
                           {item.verified ? "Verified" : "Verify Items"}
                         </button>
-                        <button type="button" className="secondary-button" onClick={() => markReceiptDraftItemUse(item.id, RECEIPT_LINE_ENTRY_TYPES.INVENTORY, "vault")}>Destination: Vault</button>
+                        <button type="button" className="secondary-button" onClick={() => markReceiptDraftItemUse(item.id, RECEIPT_LINE_ENTRY_TYPES.INVENTORY, "vault")}>Destination: Collection</button>
                         <button type="button" className="secondary-button" onClick={() => markReceiptDraftItemUse(item.id, RECEIPT_LINE_ENTRY_TYPES.INVENTORY, "forge")}>Destination: Business</button>
                         <button type="button" className="secondary-button" onClick={() => markReceiptDraftItemUse(item.id, RECEIPT_LINE_ENTRY_TYPES.EXPENSE_ONLY, "expense_only")}>Expense Only</button>
                         <button type="button" className="secondary-button" onClick={() => markReceiptDraftItemUse(item.id, RECEIPT_LINE_ENTRY_TYPES.SUPPLIES, "expense_only")}>Supplies</button>
@@ -51437,6 +51437,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         vaultSetViewMode,
         vaultSort,
         vaultStatusLabel,
+        vaultStatusShown,
         vaultSubTab,
         vaultTypeFilter,
         vaultTypeOptions,

@@ -12,7 +12,7 @@ import { gradingDetails } from "../../utils/gradedCopies.mjs";
 import GradingFields from "../../components/GradingFields.jsx";
 import "./vault-edit-form.css";
 import { cardLanguageBadge, cardLanguageChoices, cardLanguagePriceLine, cardLanguagePriceRule, languageForCatalogCard, normalizeCardLanguage } from "../../utils/cardLanguage.mjs";
-import { MASTER_CARD_VARIANT_LABELS, MASTER_CARD_CONDITION_LABELS, INFO_TOOLTIP_COPY, PURCHASER_NAME_MAX_LENGTH, PERSON_TYPE_OPTIONS, normalizeCollectorShowcaseKind, COLLECTOR_SHOWCASE_KIND_LABELS, sealedProductFrameMeta, collectorShowcaseRarityLabel, collectorShowcaseRarityTone, collectorShowcaseInitials, COLLECTOR_SHOWCASE_RARITY_HELPER, inventoryGroupEntries, summarizeBreakdownRows, itemPurchaserName, hasValue, money, inventoryEntryLabel, shortDate, vaultItemDisplayImage, forgePhysicalLocationLabel, getCatalogImage, statusClass, gradeAssistRecordKey, loadGradeAssistDraft, isWishlistLikeVaultItem, vaultItemSetLabel, vaultItemTypeLabel, vaultItemLocationLabel, friendlyInventoryLabel, vaultCardNumberLabel, vaultVariantLabel, collectorVisualTypeLabel, detectCollectorItemVisualType, vaultStatusLabel, normalizeVaultStatus, vaultItemLastUpdatedLabel, gradeAssistValueComparison, saveGradeAssistDraft, isInventorySealedProduct, inferMasterCardVariantType, renderGenericProductImageFallback, getImageSourceLabel, VAULT_STATUS_OPTIONS, CATEGORIES, VAULT_CONDITIONS, VAULT_STORAGE_LOCATIONS, STATUSES, FORGE_PHYSICAL_LOCATION_OPTIONS, isCatalogCardProduct } from "./vaultItemHelpers.jsx";
+import { MASTER_CARD_VARIANT_LABELS, MASTER_CARD_CONDITION_LABELS, INFO_TOOLTIP_COPY, PURCHASER_NAME_MAX_LENGTH, PERSON_TYPE_OPTIONS, normalizeCollectorShowcaseKind, COLLECTOR_SHOWCASE_KIND_LABELS, sealedProductFrameMeta, collectorShowcaseRarityLabel, collectorShowcaseRarityTone, collectorShowcaseInitials, COLLECTOR_SHOWCASE_RARITY_HELPER, inventoryGroupEntries, summarizeBreakdownRows, itemPurchaserName, hasValue, money, inventoryEntryLabel, shortDate, vaultItemDisplayImage, forgePhysicalLocationLabel, getCatalogImage, statusClass, gradeAssistRecordKey, loadGradeAssistDraft, isWishlistLikeVaultItem, vaultItemSetLabel, vaultItemTypeLabel, vaultItemLocationLabel, friendlyInventoryLabel, vaultCardNumberLabel, vaultVariantLabel, collectorVisualTypeLabel, detectCollectorItemVisualType, vaultStatusLabel, vaultStatusShown, normalizeVaultStatus, vaultItemLastUpdatedLabel, gradeAssistValueComparison, saveGradeAssistDraft, isInventorySealedProduct, inferMasterCardVariantType, renderGenericProductImageFallback, getImageSourceLabel, VAULT_STATUS_OPTIONS, CATEGORIES, VAULT_CONDITIONS, VAULT_STORAGE_LOCATIONS, STATUSES, FORGE_PHYSICAL_LOCATION_OPTIONS, isCatalogCardProduct } from "./vaultItemHelpers.jsx";
 
 // Nov 27 2026 (non-English cards): the copy's language, picked the way its condition is.
 function CardLanguageField({ value, onChange }) {
@@ -735,8 +735,8 @@ function ForgeItemDetail({ item, marketItem, masterCard, onClose, onEdit, onDele
     ["Notes", item.notes],
     ["Planned Selling Price", priceByRole.planned?.displayValue],
     ["Source", item.sourceLocation || item.externalProductSource],
-    ["Original Vault Item", item.originalVaultItemId],
-    ["Moved From Vault", item.movedFromVaultAt || item.dateMovedToForge],
+    ["Original Collection Item", item.originalVaultItemId],
+    ["Moved From Collection", item.movedFromVaultAt || item.dateMovedToForge],
     ["Catalog Link", item.catalogProductName],
   ].filter(([, value]) => hasValue(value));
   const primaryDetails = [
@@ -927,7 +927,7 @@ function VaultGroupedCardDetail({ cardGroup, setSummary, onClose, onViewSet, onA
       </div>
       <div className="vault-master-detail-note">
         <strong>Master card model</strong>
-        <span>This is the card identity. Exact variants, duplicates, graded copies, and wants list wants are listed below so families do not have to hunt through scattered records.</span>
+        <span>This is the card identity. Exact variants, duplicates, graded copies, and wants are listed below so families do not have to hunt through scattered records.</span>
       </div>
       <div className="vault-detail-primary-actions">
         {setSummary ? <button type="button" className="secondary-button" onClick={() => onViewSet?.(setSummary)}>View Set</button> : null}
@@ -1010,7 +1010,7 @@ function VaultItemDetailContent({ item, marketItem, masterCard, setSummary, link
   const kidSafeNotes = item.kidSafeNotes || item.kid_safe_notes || item.familyNotes || item.family_notes || "";
   const profileDateAdded = item.dateAdded || item.addedAt || item.createdAt || item.created_at || "";
   const profileQuickDetails = [
-    ["Vault Item", item.name],
+    ["Item", item.name],
     ["Type", itemProfileKind],
     ["Condition Notes", manualConditionNotes || conditionLabel || "Condition not set yet."],
     ["Estimated Value", profileEstimatedValue || "No value saved yet. Add an estimate when you are ready."],
@@ -1030,7 +1030,7 @@ function VaultItemDetailContent({ item, marketItem, masterCard, setSummary, link
     ["Checklist", setSummary?.checklistStatus || "Set checklist unavailable"],
   ].filter(([, value]) => hasValue(value));
   const primaryDetails = [
-    ["Status", vaultStatusLabel(normalizeVaultStatus(item))],
+    ["Status", vaultStatusShown(normalizeVaultStatus(item))],
     ["Condition", conditionLabel || "Not set"],
     ["Location", locationLabel],
     ["Receipt / Proof", proofStatus],
@@ -1039,7 +1039,7 @@ function VaultItemDetailContent({ item, marketItem, masterCard, setSummary, link
   const advancedDetails = [
     ["Quantity", item.quantity],
     ["Owner / Purchaser", showPurchaserSummary ? purchaserSummaryLabel : itemPurchaserName(item)],
-    ["Vault Location", locationLabel],
+    ["Location", locationLabel],
     ["MSRP", priceByRole.msrp?.displayValue],
     ["Market Value", marketDisplay],
     ["Set / Collection", setLabel],
@@ -1054,13 +1054,13 @@ function VaultItemDetailContent({ item, marketItem, masterCard, setSummary, link
     ["SKU", item.sku],
     ["UPC / Barcode", item.barcode],
     ["Last Updated", vaultItemLastUpdatedLabel(item)],
-    ["Status", vaultStatusLabel(normalizeVaultStatus(item))],
+    ["Status", vaultStatusShown(normalizeVaultStatus(item))],
   ].filter(([, value]) => hasValue(value));
   const ownershipDetails = [
     ["Quantity", item.quantity],
     ["Owner / Purchaser", showPurchaserSummary ? purchaserSummaryLabel : itemPurchaserName(item)],
-    ["Vault Location", locationLabel],
-    ["Status", vaultStatusLabel(normalizeVaultStatus(item))],
+    ["Location", locationLabel],
+    ["Status", vaultStatusShown(normalizeVaultStatus(item))],
   ].filter(([, value]) => hasValue(value));
   const valueDetails = [
     ["MSRP", priceByRole.msrp?.displayValue],
@@ -1183,7 +1183,7 @@ function VaultItemDetailContent({ item, marketItem, masterCard, setSummary, link
     ? {
       label: "Recommendation: Watch",
       title: "Watch before buying.",
-      detail: "This is a wishlist item. Track target price and availability before turning it into an owned Vault record.",
+      detail: "This is on your wants list. Track target price and availability before you buy it.",
       action: () => onCheckMarket?.(item),
       cta: "Check in Market",
     }
@@ -1207,7 +1207,7 @@ function VaultItemDetailContent({ item, marketItem, masterCard, setSummary, link
           ? {
             label: "Recommendation: Price check",
             title: "Save a value estimate.",
-            detail: "Vault needs a saved estimate before it can compare hold, sell, and trade paths honestly.",
+            detail: "Save an estimate first to compare hold, sell, and trade paths honestly.",
             action: () => onCheckMarket?.(item),
             cta: "Check in Market",
           }
@@ -1288,7 +1288,7 @@ function VaultItemDetailContent({ item, marketItem, masterCard, setSummary, link
     { key: "market", label: "Market", detail: "Check value context", action: () => onCheckMarket?.(item) },
     { key: "compare", label: "Compare", detail: "Raw, graded, or sealed options", action: () => onAddToCompare?.(item) },
     itemIsWishlist
-      ? { key: "owned", label: "Mark owned", detail: "Move from want to Vault", action: () => onMarkOwned?.(item) }
+      ? { key: "owned", label: "Mark owned", detail: "Move from wanted to owned", action: () => onMarkOwned?.(item) }
       : { key: "forge", label: "Business", detail: "Trade or seller review", action: () => onStartTrade?.(item) },
   ];
 
@@ -1300,8 +1300,8 @@ function VaultItemDetailContent({ item, marketItem, masterCard, setSummary, link
           <h3>{item.name}</h3>
           <p className="compact-subtitle">
             {showVaultSellerTools
-              ? "Vault keeps collection records protected. Move or copy to Business when this becomes business stock."
-              : "Vault keeps collection records protected, readable, and separate from seller tools."}
+              ? "Your collection records stay protected. Move or copy to Business when this becomes business stock."
+              : "Your collection records stay protected, readable, and separate from seller tools."}
           </p>
         </div>
         <button type="button" className="secondary-button" onClick={onClose}>Close</button>
@@ -1385,7 +1385,7 @@ function VaultItemDetailContent({ item, marketItem, masterCard, setSummary, link
       <section className="vault-item-intelligence-board" aria-label="collection item intelligence">
         <div className="vault-item-intelligence-heading">
           <div>
-            <span className="trust-badge trust-badge--verified">Vault Intelligence</span>
+            <span className="trust-badge trust-badge--verified">Collection insights</span>
             <h4>Hold, sell, trade, or clean up first.</h4>
             <p>Item-specific condition, value, liquidity, confidence, and proof readiness. Manual saved data only; not grading, authentication, or live pricing.</p>
           </div>
@@ -1475,10 +1475,10 @@ function VaultItemDetailContent({ item, marketItem, masterCard, setSummary, link
           </article>
         </div>
       </section>
-      <section className="vault-item-profile-panel" aria-label="Vault Item Profile">
+      <section className="vault-item-profile-panel" aria-label="Item profile">
         <div className="vault-item-profile-heading">
           <div>
-            <span className="trust-badge trust-badge--secure">Vault Item</span>
+            <span className="trust-badge trust-badge--secure">Collection item</span>
             <h4>Item Profile</h4>
             <p>Family View keeps the item details, notes, and next actions in one safe collector record.</p>
           </div>
@@ -1511,7 +1511,7 @@ function VaultItemDetailContent({ item, marketItem, masterCard, setSummary, link
           ) : null}
         </div>
       </section>
-      <section className="vault-profile-usefulness-grid" aria-label="Vault Item usefulness">
+      <section className="vault-profile-usefulness-grid" aria-label="What this item is useful for">
         <article className="vault-profile-usefulness-card">
           <span>Profile details</span>
           <h4>Condition / language / variant</h4>
@@ -1571,7 +1571,7 @@ function VaultItemDetailContent({ item, marketItem, masterCard, setSummary, link
           <span>{masterCard.ownedTotal || 0} owned across {masterCard.variantCount || masterCard.variants?.length || 0} grouped variant{(masterCard.variantCount || masterCard.variants?.length || 0) === 1 ? "" : "s"}.</span>
         </div>
       ) : null}
-      <section className="vault-profile-actions-panel" aria-label="Vault Item actions">
+      <section className="vault-profile-actions-panel" aria-label="Item actions">
         <div>
           <span className="trust-badge trust-badge--secure">Actions</span>
           <h4>Next safe actions</h4>
@@ -1895,7 +1895,7 @@ function CompactInventoryCard({
     const itemType = vaultItemTypeLabel(item);
     const setLabel = vaultItemSetLabel(item);
     const totalMarket = valuation.estimatedMarketValue || 0;
-    const statusLabel = vaultStatusLabel(normalizeVaultStatus(item));
+    const status = normalizeVaultStatus(item);
     const conditionLabel = item.conditionName || item.condition || item.grade || "";
     const manualConditionNotes = item.conditionNotes || item.condition_notes || item.conditionNote || item.condition_note || "";
     const conditionCheckedAt = item.conditionCheckedAt || item.condition_checked_at || "";
@@ -1930,7 +1930,7 @@ function CompactInventoryCard({
             <h3>{item.name}</h3>
             <p className="compact-subtitle">{[setLabel || itemType || "Collection item", cardLanguageBadge(item.language)].filter(Boolean).join(" · ")}</p>
           </div>
-          <span className={statusClass(statusLabel)}>{statusLabel}</span>
+          <span className={statusClass(vaultStatusLabel(status))}>{vaultStatusShown(status)}</span>
         </div>
 
         <div className="vault-card-main">
@@ -2122,15 +2122,6 @@ function CompactInventoryCard({
   );
 }
 
-// Dec 6 2026 (simpler app): plain names in the edit form's Status list. Only the shown text changes:
-// saved records keep the stored names (vaultStatusLabel), which the app matches by name when it
-// reads a record back.
-const VAULT_STATUS_SHOWN = { wishlist: "Wanted", ready_for_forge: "Ready to sell", moved_to_forge: "Moved to selling" };
-function vaultStatusShown(status = {}) {
-  const label = String(VAULT_STATUS_SHOWN[status.value] || status.label || status.value || "");
-  return label.charAt(0).toUpperCase() + label.slice(1).toLowerCase();
-}
-
 function VaultEditForm({
   form,
   setForm,
@@ -2222,7 +2213,7 @@ function VaultEditForm({
             <Field label="Status">
               <select value={form.vaultStatus || normalizeVaultStatus(form)} onChange={(event) => setVaultStatus(event.target.value)}>
                 {VAULT_STATUS_OPTIONS.map((status) => (
-                  <option key={status.value} value={status.value}>{vaultStatusShown(status)}</option>
+                  <option key={status.value} value={status.value}>{vaultStatusShown(status.value)}</option>
                 ))}
               </select>
             </Field>

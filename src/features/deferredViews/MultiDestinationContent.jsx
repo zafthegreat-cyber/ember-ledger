@@ -102,7 +102,7 @@ export default function MultiDestinationContent({ scope }) {
     updateMultiDestinationSection,
     updateMultiDestinationToggle,
     vaultSetCompletionRows,
-    vaultStatusLabel,
+    vaultStatusShown,
     workspaceSelectorOptions,
     workspaceTypeLabel,
   } = scope;
@@ -326,7 +326,7 @@ export default function MultiDestinationContent({ scope }) {
           </div>
           <div>
             <span>Destination</span>
-            <strong>{selectedDestinationOptions.length ? selectedDestinationOptions.map((option) => option.title).join(", ") : "Choose Vault or Business next"}</strong>
+            <strong>{selectedDestinationOptions.length ? selectedDestinationOptions.map((option) => option.title).join(", ") : "Choose Collection or Business next"}</strong>
           </div>
         </div> : null}
         {marketAddFlowActive && selectedCatalog && multiDestinationStep !== "item" ? (
@@ -774,7 +774,7 @@ export default function MultiDestinationContent({ scope }) {
           <h3>Destinations</h3>
           <div className="quick-add-destination-helper">
             <strong>Where should this item go?</strong>
-            <span>{marketAddFlowActive ? "Review before saving. Choose the destination now, then correct quantity, owner, notes, price, and source details before submit." : "Vault is for your collection. Business is for business inventory. Wishlist and Market Watch are optional tracking destinations."}</span>
+            <span>{marketAddFlowActive ? "Review before saving. Choose the destination now, then correct quantity, owner, notes, price, and source details before submit." : "Collection is for items you own and keep. Business is for business inventory. Wants and Market Watch are optional tracking destinations."}</span>
           </div>
           {fieldError("destination") ? (
             <p className="field-error destination-field-error" role="alert" data-validation-field="destination">
@@ -817,14 +817,14 @@ export default function MultiDestinationContent({ scope }) {
           <section className="flow-form-section destination-settings">
             <h3>Collection Settings</h3>
             <div className="flow-form-grid">
-              {renderDestinationWorkspaceField("vault", "Vault Workspace")}
-              <Field label="Quantity for Vault" fieldId="vault-quantity" error={fieldError("vault-quantity")}>
+              {renderDestinationWorkspaceField("vault", "Collection Workspace")}
+              <Field label="Quantity for Collection" fieldId="vault-quantity" error={fieldError("vault-quantity")}>
                 <input aria-invalid={Boolean(fieldError("vault-quantity"))} type="number" min="1" value={multiDestinationForm.vault.quantity} onChange={(event) => updateMultiDestinationSection("vault", "quantity", event.target.value)} />
               </Field>
               <Field label="Status / Location">
                 <select value={multiDestinationForm.vault.vaultStatus} onChange={(event) => updateMultiDestinationSection("vault", "vaultStatus", event.target.value)}>
                   {VAULT_STATUS_OPTIONS.filter((status) => status.value !== "all").map((status) => (
-                    <option key={status.value} value={status.value}>{status.label}</option>
+                    <option key={status.value} value={status.value}>{vaultStatusShown(status.value)}</option>
                   ))}
                 </select>
               </Field>
@@ -853,8 +853,8 @@ export default function MultiDestinationContent({ scope }) {
               <Field label="Storage Location">
                 <input value={multiDestinationForm.vault.storageLocation} onChange={(event) => updateMultiDestinationSection("vault", "storageLocation", event.target.value)} placeholder="Binder, shelf, box, display case..." list="code3-storage-location-options-add" /><datalist id="code3-storage-location-options-add">{knownStorageLocations(items || []).map((location) => <option key={location} value={location} />)}</datalist>
               </Field>
-              <Field label="Vault Notes">
-                <textarea value={multiDestinationForm.vault.notes} onChange={(event) => updateMultiDestinationSection("vault", "notes", event.target.value)} placeholder="Owned item notes for Vault only." />
+              <Field label="Collection Notes">
+                <textarea value={multiDestinationForm.vault.notes} onChange={(event) => updateMultiDestinationSection("vault", "notes", event.target.value)} placeholder="Notes for your collection only." />
               </Field>
             </div>
           </section>
@@ -864,7 +864,7 @@ export default function MultiDestinationContent({ scope }) {
           <section className="flow-form-section destination-settings">
             <h3>Wants Settings</h3>
             <p className="compact-subtitle">
-             Wants quantity is wanted quantity only. It does not count as owned Vault inventory or collection value.
+             Wants quantity is wanted quantity only. It does not count as something you own or add to your collection value.
             </p>
             <div className="flow-form-grid">
               {renderDestinationWorkspaceField("wishlist", "Wishlist Workspace")}
@@ -1019,7 +1019,7 @@ export default function MultiDestinationContent({ scope }) {
         {!selectedDestinationOptions.length ? (
           <section className="flow-form-section destination-settings">
             <h3>No destination selected</h3>
-            <p className="compact-subtitle">Go back to Choose Where and select Business, Vault, Wants, or Product Research before adding details.</p>
+            <p className="compact-subtitle">Go back to Choose Where and select Business, Collection, Wants, or Product Research before adding details.</p>
           </section>
         ) : null}
         </>
@@ -1100,7 +1100,7 @@ export default function MultiDestinationContent({ scope }) {
                 <div className="wizard-summary-card">
                   <span>Collection</span>
                   <strong>Qty {multiDestinationForm.vault.quantity || 1}</strong>
-                  <small>{[vaultStatusLabel(multiDestinationForm.vault.vaultStatus), multiDestinationForm.vault.purchaserName ? `Owner ${multiDestinationForm.vault.purchaserName}` : "", multiDestinationForm.vault.storageLocation, multiDestinationForm.vault.unitCost ? `Cost ${money(Number(multiDestinationForm.vault.unitCost))}` : ""].filter(Boolean).join(" | ")}</small>
+                  <small>{[vaultStatusShown(multiDestinationForm.vault.vaultStatus), multiDestinationForm.vault.purchaserName ? `Owner ${multiDestinationForm.vault.purchaserName}` : "", multiDestinationForm.vault.storageLocation, multiDestinationForm.vault.unitCost ? `Cost ${money(Number(multiDestinationForm.vault.unitCost))}` : ""].filter(Boolean).join(" | ")}</small>
                 </div>
               ) : null}
               {multiDestinationForm.destinations.wishlist ? (

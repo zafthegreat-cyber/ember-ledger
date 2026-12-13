@@ -534,7 +534,7 @@ export default function MenuDrawerContent({ scope }) {
                 <div className="drawer-links workspace-settings-panel">
                   <div className="drawer-info-card">
                     <strong>Current collection</strong>
-                    <p className="compact-subtitle">Vault, Wants, Business, dashboard stats, Product Research, and listings are filtered to this collection. Archived collections are hidden here by default.</p>
+                    <p className="compact-subtitle">Collection, Wants, Business, dashboard stats, Product Research, and listings are filtered to this collection. Archived collections are hidden here by default.</p>
                     <div className="settings-active-workspace-card">
                       <span>Active workspace</span>
                       <strong>{activeWorkspace?.name || "My Personal Space"}</strong>
@@ -566,7 +566,7 @@ export default function MenuDrawerContent({ scope }) {
                     <div className="settings-section-grid compact">
                       <article className="settings-section-card">
                         <strong>Personal workspace</strong>
-                        <span>Private collection space for personal Vault, wants list, and optional Personal Business Workspace records.</span>
+                        <span>Private space for your own collection, wants list, and optional Personal Business Workspace records.</span>
                       </article>
                       <article className="settings-section-card">
                         <strong>Code 3 TCG workspace</strong>
@@ -738,7 +738,7 @@ export default function MenuDrawerContent({ scope }) {
                     <label className="toggle-row forge-mode-toggle">
                       <span>
                         <strong>Always use Code 3 TCG Business</strong>
-                        <small>Open Business, Add Item, and Vault-to-Business transfers directly in Code 3 TCG.</small>
+                        <small>Open Business, Add Item, and collection-to-Business transfers directly in Code 3 TCG.</small>
                       </span>
                       <input
                         type="checkbox"
@@ -914,7 +914,7 @@ export default function MenuDrawerContent({ scope }) {
                 <div className="drawer-links">
                   <div className="drawer-info-card">
                     <strong>App identity</strong>
-                    <p className="compact-subtitle">Vault = collect. Business = sell. Restocks = find. Community = share. Catalog = know. Deal Finder = decide. Scanner = add anything.</p>
+                    <p className="compact-subtitle">Collection = collect. Business = sell. Restocks = find. Community = share. Catalog = know. Deal Finder = decide. Scanner = add anything.</p>
                     <div className="tcg-os-link-grid">
                       {TCG_OS_MODES.map((mode) => (
                         <button type="button" className="drawer-link" key={mode.key} onClick={() => runMenuAction(() => openOperatingSystemFeature(mode.key))}>
@@ -975,7 +975,7 @@ export default function MenuDrawerContent({ scope }) {
                     <div className="settings-mode-grid">
                       {[
                         { key: "budget", title: "Simple", helper: "Parents, families, and new collectors.", active: normalizeUserType(userType) === "budget" || normalizeDashboardPreset(dashboardPreset) === "budget_parent" },
-                        { key: "collector", title: "Collector", helper: "Vault, Restocks, Market, and Community.", active: normalizeUserType(userType) === "collector" && normalizeDashboardPreset(dashboardPreset) !== "seller" },
+                        { key: "collector", title: "Collector", helper: "Collection, Restocks, Market, and Community.", active: normalizeUserType(userType) === "collector" && normalizeDashboardPreset(dashboardPreset) !== "seller" },
                         { key: "seller", title: "Seller", helper: "Business, receipts, mileage, inventory, and sales.", active: normalizeUserType(userType) === "seller" || normalizeDashboardPreset(dashboardPreset) === "seller" },
                       ].map((mode) => (
                         <button
