@@ -92,10 +92,13 @@ export function numberPieceScore(cardNumber = "", parts = [], digitRuns = []) {
   for (const part of parts) {
     const [readNumber = "", readTotal = ""] = String(part || "").toLowerCase().replace(/\s+/g, "").split("/");
     const n = stripZeros(readNumber), t = stripZeros(readTotal);
+    // Dec 13 2026 (owner's Gloom 002/094 read as "002/054"): a number printed with zeros in front
+    // is as long as it is printed. "002" says as much as "102"; a bare "2" still says little.
+    const ownRead = n === own && (n.length >= 2 || /^0+[1-9]$/.test(readNumber));
     let points = 0;
     if (n && t && total) {
       if (n === own && t === total) points = 8;
-      else if (n === own && n.length >= 2 && differingPlaces(t, total) === 1) points = 5;
+      else if (ownRead && differingPlaces(t, total) === 1) points = 5;
       else if (t === total && t.length >= 2 && differingPlaces(n, own) === 1 && own.length >= 2) points = 4;
       else if (n === own && n.length >= 2 && t.length < total.length && total.startsWith(t)) points = 4;
       else if (t === total && t.length >= 2 && n.length < own.length && own.endsWith(n)) points = 3;
@@ -122,7 +125,7 @@ export function numberPieceScore(cardNumber = "", parts = [], digitRuns = []) {
     // number alone is worth the total alone, and with the total read as a run of its own
     // ("096" and "197" for 096/197) it is the number cut in two.
     const ownRun = digitRuns.some((run) => /^0\d{2}$/.test(String(run || "")) && stripZeros(run) === own);
-    if (ownRun) best = Math.max(best, total.length >= 3 && digitRuns.some((run) => String(run || "") === rawTotal) ? 5 : 2);
+    if (ownRun) best = Math.max(best, rawTotal.length >= 3 && digitRuns.some((run) => String(run || "") === rawTotal) ? 5 : 2);
   }
   return best;
 }
@@ -297,6 +300,12 @@ export function pickCardByClues({ name = "", otherNames = [], number = "", clues
   if (list[0].conflicts) return { ...none, choices: pinned ? [list[0].row] : [] };
   const picked = list[0];
   if (setAside.length && !picked.why.has("number")) return { ...none, ...offerOf([picked, ...setAside]) };
+  // Dec 13 2026 (owner's Gloom 002/094): its number was read, yet a stray "110", the HP and the
+  // word "drool" in its text (an attack of the other card) picked Gloom 42/110. When the number
+  // read from the card fits another printing better than the pick, both are offered and neither
+  // is filed.
+  const rivals = mainPrintings(scored.filter((entry) => entry !== picked && !entry.fromText && entry.numberPoints >= 3 && entry.numberPoints > picked.numberPoints));
+  if (rivals.length) return { ...none, ...offerOf([picked, ...rivals]) };
   const others = new Set(close.filter((entry) => entry !== picked).map((entry) => catalogPrintingKey(entry.row))).size;
   // The year and the set code say the same thing (which set), so together they are one kind.
   const kinds = new Set([...picked.why].map((kind) => (kind === "set" ? "year" : kind)));

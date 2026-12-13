@@ -613,3 +613,37 @@ Professor's Research|SV09: Journey Together|155/159|2025|0|
   found = await matchScanRowByClues(scanned("Brock's Vulpix", { hp: 50, numberParts: ["37/132"], years: [2000] }), { fetchCards: liveLookup() });
   assert.equal(named(found.card), "Brock's Vulpix | Gym Heroes 37/132");
 });
+
+test("a number printed with zeros counts as long as it is printed, and a better-read number stops a pick (Dec 13 2026)", () => {
+  // Rows and facts from the live catalog on Dec 13 2026. The owner's Gloom 002/094, its photo
+  // turned upside down, was read as "002/054", and was filed as Gloom 42/110.
+  const rows = [], facts = new Map();
+  for (const line of `
+Gloom|Undaunted|27/90|2010|80|Miracle Powder
+Gloom|Jungle|37/64|1999|60|Poisonpowder;Foul Oder
+Gloom (Delta Species)|Holon Phantoms|42/110|2006|70|Drool;Acid
+Gloom|Neo Genesis|036/111|2000|60|Strange Powder;Sticky Nectar
+Gloom (Cosmos Holo)|Miscellaneous Cards & Products|002/094|2026|70|Disperse Drool
+Gloom|ME02: Phantasmal Flames|002/094|2025|70|Disperse Drool
+Gloom|SV: Scarlet & Violet 151|044/165|2023|70|Semi-Blooming Energy;Drool
+Gloom|SV03: Obsidian Flames|002/197|2023|80|Inviting Scent;Leaf Step
+Gloom|SWSH: Crown Zenith|002/159|2023|70|Offensive Scent
+Gloom|SWSH11: Lost Origin|002/196|2022|80|Absorb`.trim().split("\n")) {
+    const [name, setName, cardNumber, year, hp, attacks] = line.split("|");
+    const id = `${setName} ${cardNumber}`;
+    rows.push({ id, name, setName, cardNumber });
+    facts.set(id, { year: Number(year), hp: Number(hp), attacks: attacks.split(";") });
+  }
+  const text = "The fluid that oozes from its mouth isn't drool";
+  const pick = (number, clues) => pickCardByClues({ name: "Gloom", number, text, clues: { years: [], numberParts: [number], digitRuns: [], ...clues } }, rows, facts);
+  let found = pick("002/054", { hp: 70, digitRuns: ["002", "054", "0949", "110", "094"] });
+  assert.equal(found.card?.id, "ME02: Phantasmal Flames 002/094");
+  assert.equal(numberPieceScore("002/094", ["002/054"]), 5, "the number whole, its total one digit off");
+  assert.equal(numberPieceScore("002/094", [], ["002", "094"]), 5, "the number and its total read apart");
+  assert.equal(numberPieceScore("2/98", ["2/95"]), 0, "a bare 2 beside another total says nothing");
+  assert.equal(numberPieceScore("002/197", ["002/054"]), 0, "nor does the number beside a total two digits off");
+  // The number read fits Gloom 27/90 better than the card the other clues pick: both are offered.
+  found = pick("27/95", { hp: 70, digitRuns: ["110"] });
+  assert.equal(found.card, null, "never filed against its own number");
+  assert.deepEqual(found.choices.map((card) => card.id), ["Holon Phantoms 42/110", "Undaunted 27/90"]);
+});
