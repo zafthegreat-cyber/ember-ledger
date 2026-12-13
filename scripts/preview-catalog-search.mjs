@@ -10,6 +10,7 @@ await mkdir(out, { recursive: true });
 const fixtureService = `
 export const normalizeCatalogQuery = value => String(value || '').trim().toLowerCase();
 export const detectCatalogSearchMode = () => 'general';
+export const catalogRowFitsSearchFilters = () => true;
 export const isCatalogSearchDebugEnabled = () => false;
 export const getCachedCatalogRecommendations = () => null;
 const pending = [];
