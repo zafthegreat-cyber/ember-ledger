@@ -212,10 +212,11 @@ export default function BetaReviewContent({ scope }) {
             <div className="compact-card-header">
               <div>
                 <h3>Beta Access Requests</h3>
-                <p>Approve, deny, waitlist, or reset requests. Supabase Shoreline rows appear first; local fallback access rows stay here.</p>
+                <p>From before sign-up opened to everyone.</p>
               </div>
               <span className="status-badge">{betaAccessRows.length} total</span>
             </div>
+            <p>An answer here is only a record. To block someone or let them back in, use User Management.</p>
             <div className="inventory-list compact-inventory-list">
               {betaAccessRows.length ? betaAccessRows.map((entry) => {
                 const backendRow = Boolean(entry.id && (shorelineState.adminBetaRequests || []).some((request) => request.id === entry.id));
@@ -247,7 +248,7 @@ export default function BetaReviewContent({ scope }) {
               }) : (
                 <div className="empty-state">
                   <h3>No beta requests yet</h3>
-                  <p>Signed-in users submit requests from the beta access welcome screen.</p>
+                  <p>Sign-up is open, so nobody has to ask for access.</p>
                 </div>
               )}
             </div>

@@ -2,7 +2,8 @@
 // both, on the real screens. Settings links to the one family form, and a Little Sparks request
 // that was already sent still reaches the admin and shows the family its answer.
 // The server is a stand-in: no real account, email or database is used. The database's own rules
-// are tested in test-contact-requests-postgres.mjs and test-little-sparks-postgres.mjs.
+// are tested in test-contact-requests-postgres.mjs, test-little-sparks-postgres.mjs and
+// test-beta-access-requests-postgres.mjs.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -22,7 +23,13 @@ function createStandInServer() {
   const spark = [], sponsor = [], little = [];
   const familyView = (row) => row && Object.fromEntries(Object.entries(row).filter(([key]) => key !== "adminNotes"));
   const refuse = (code, message) => { throw Object.assign(new Error(message), { code }); };
+  // A request for access from before sign-up opened to everyone. The app has no form for these any more.
+  const access = [{ id: "dddddddd-1111-4ccc-8ddd-000000000001", userId: PEOPLE.parent.id, fullName: "Early Asker", email: PEOPLE.parent.email, cityArea: "Norfolk, VA", collectorType: "parent_family",
+    reason: "Collecting with my kids.", rulesAgreed: true, status: "pending", adminNotes: "Older access note.", createdAt: "2026-10-30T12:00:00Z" }];
   const calls = {
+    my_beta_access_request: (person) => familyView(access.find((row) => row.userId === person?.id)) || null,
+    admin_list_beta_access_requests: () => access,
+    admin_review_beta_access_request: (person, { p_id: id, p_status: status, p_admin_notes: notes }) => Object.assign(access.find((row) => row.id === id), { status }, notes === null ? {} : { adminNotes: notes }),
     submit_sponsor_interest(person, { p_request_id: id, p_request: form }) {
       if (!sponsor.some((row) => row.id === id)) sponsor.push({ ...form, id, userId: person?.id || null, status: "new", adminNotes: "", createdAt: new Date().toISOString() });
       return { id, createdAt: sponsor.find((row) => row.id === id).createdAt };
@@ -49,6 +56,7 @@ function createStandInServer() {
     admin_review_little_sparks_application: (person, { p_id: id, p_status: status }) => Object.assign(little.find((entry) => entry.id === id), { status }),
   };
   return {
+    accessRequest: () => access[0],
     async call(name, args, personName) {
       const person = PEOPLE[personName];
       if (name.startsWith("admin_") && personName !== "admin") refuse("42501", "Only the owner and admins can do this.");
@@ -99,7 +107,7 @@ async function main() {
       }
       if (url.pathname === "/auth/v1/user") return reply(user);
       const rpc = url.pathname.match(/^\/rest\/v1\/rpc\/(.+)$/)?.[1];
-      if (/contact_request|spark_request|sponsor_interest|little_sparks/.test(rpc || "")) {
+      if (/contact_request|spark_request|sponsor_interest|little_sparks|beta_access_request/.test(rpc || "")) {
         if (/^admin_list_/.test(rpc)) inboxCallers.push(personName);
         if (offline) return route.abort();
         try { return await reply(await server.call(rpc, request.postDataJSON() || {}, personName)); }
@@ -291,6 +299,33 @@ async function main() {
     await expect(admin.page.getByText("No partner requests yet")).toBeVisible();
     pass("The retried partner request arrived once; an admin can archive it and then delete it after a second tap.");
 
+    // A request for access. Answering keeps a note nobody retyped, and says it does not block the account.
+    await openQueue("Beta Access");
+    const asker = admin.page.locator("article").filter({ hasText: "Early Asker" });
+    await expect(asker).toContainText("Collecting with my kids.");
+    await asker.getByRole("button", { name: "Waitlist", exact: true }).click();
+    await expect(asker.locator(".status-badge")).toHaveText("Waitlist");
+    assert.deepEqual([server.accessRequest().status, server.accessRequest().adminNotes], ["waitlist", "Older access note."]);
+    await openQueue("Beta Users");
+    await asker.getByPlaceholder("Private review note").fill("Spoke on the phone.");
+    await asker.getByRole("button", { name: "Approve", exact: true }).click();
+    await expect.poll(() => [server.accessRequest().status, server.accessRequest().adminNotes]).toEqual(["approved", "Spoke on the phone."]);
+    await openQueue("Beta Access");
+    await asker.getByRole("button", { name: "Denied", exact: true }).click();
+    const confirmDeny = admin.page.getByRole("dialog").filter({ hasText: "Deny this beta request?" });
+    await expect(confirmDeny).toContainText("It does not block their account.");
+    await fits(admin.page, "The access request queue");
+    await admin.page.screenshot({ path: path.join(out, "admin-access-deny.png") });
+    await confirmDeny.getByRole("button", { name: "Deny request" }).click();
+    await expect(asker.locator(".status-badge")).toHaveText("Denied");
+    assert.equal(server.accessRequest().adminNotes, "Spoke on the phone.");
+    for (const button of await asker.getByRole("button").all()) assert.ok((await button.boundingBox()).height >= 44, `${await button.textContent()} is too small to tap`);
+    await asker.evaluate((element) => element.scrollIntoView());
+    await admin.page.screenshot({ path: path.join(out, "admin-access-request.png") });
+    assert.ok(!(await onDevice(admin.page)).includes("Early Asker"));
+    await expect(admin.page.getByText("To block someone or let them back in, use User Management.")).toBeVisible();
+    pass("An admin answers an access request; a note is replaced only when retyped, and the screen says it does not change access.");
+
     // The answer reaches the family, without the private note.
     await go(family.page, "/settings");
     await openFamilyRequest("View Status");
@@ -310,6 +345,8 @@ async function main() {
     await family.page.screenshot({ path: path.join(out, "little-sparks-answered.png") });
     assert.ok(!(await family.page.locator("body").innerText()).includes("Private team note."));
     pass("After the answer the family sees Approved in Settings, and never the private note.");
+    assert.ok(!/Older access note|Spoke on the phone/.test(await family.page.locator("body").innerText() + await onDevice(family.page)));
+    pass("The person who asked for access never gets the private note.");
     assert.ok(inboxCallers.length && inboxCallers.every((name) => name === "admin"), `Inbox loaded by ${inboxCallers}`);
     pass("Only the admin's app ever asks for the inbox.");
     assert.deepEqual(errors, []);

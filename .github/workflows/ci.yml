@@ -124,6 +124,7 @@ jobs:
           node --no-warnings --test
           scripts/test-app-improvements.mjs
           scripts/test-backup-digest-security.mjs
+          scripts/test-beta-access-requests.mjs
           scripts/test-beta-readiness-sync-safety.mjs
           scripts/test-box-surface.mjs
           scripts/test-business-inventory-search.mjs
@@ -202,6 +203,8 @@ jobs:
         run: node --no-warnings scripts/test-contact-requests-postgres.mjs
       - name: Little Sparks applications (Postgres)
         run: node --no-warnings scripts/test-little-sparks-postgres.mjs
+      - name: Beta access requests (Postgres)
+        run: node --no-warnings scripts/test-beta-access-requests-postgres.mjs
       - name: Build
         run: npm run build
       - name: Chunk size report

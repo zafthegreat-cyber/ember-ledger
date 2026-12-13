@@ -10399,7 +10399,7 @@ export default function App() {
       const confirmed = await confirmDestructive({
         title: type === "beta" ? "Deny this beta request?" : "Deny this Kids Program request?",
         message: type === "beta"
-          ? `This blocks normal beta access for ${entry.fullName || entry.email || "this user"} until an admin changes it again.`
+          ? `This marks the request from ${entry.fullName || entry.email || "this person"} as denied. It does not block their account. To block someone, use Deny / Revoke in User Management.`
           : `This marks ${entry.guardianName || entry.email || "this family"} as denied until an admin changes it again.`,
         confirmLabel: type === "beta" ? "Deny request" : "Deny request",
         details: "This does not delete the account or private request data.",
@@ -10408,7 +10408,7 @@ export default function App() {
     }
     try {
       if (type === "beta") {
-        const request = await updateBetaAccessRequestStatus(entry.id, status, entry.adminNotes || "");
+        const request = await updateBetaAccessRequestStatus(entry.id, status, entry.adminNotesEdited ? entry.adminNotes : null);
         setShorelineState((current) => ({
           ...current,
           adminBetaRequests: (current.adminBetaRequests || []).map((item) => item.id === request.id ? request : item),
@@ -10585,7 +10585,7 @@ export default function App() {
     setShorelineState((current) => ({
       ...current,
       adminBetaRequests: (current.adminBetaRequests || []).map((entry) =>
-        String(entry.id) === String(requestId) ? { ...entry, adminNotes: note } : entry
+        String(entry.id) === String(requestId) ? { ...entry, adminNotes: note, adminNotesEdited: true } : entry
       ),
     }));
   }
