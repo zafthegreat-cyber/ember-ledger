@@ -45,7 +45,20 @@ export function catalogPickerQueryKey(query = "") {
  *   shown   rows left after the app's own filters
  *   page    the page number, when the screen does not show it elsewhere
  */
-export function catalogResultCount({ total = null, loaded = 0, shown = 0, query = "", page = null } = {}) {
+/**
+ * A count in words (#16 problem 3, Dec 12 2026): "120"; "about 12449", the database's guess for a search
+ * with a thousand or more matches (kind "estimate"); "at least 180", a ranked search whose matches fill
+ * its window (kind "atLeast"); "many" when there is no count.
+ */
+export function catalogCountWords(total = null, kind = "exact") {
+  if (total === null || total === undefined || total === "" || !Number.isFinite(Number(total))) return "many";
+  const count = Math.max(0, Math.floor(Number(total)));
+  if (kind === "estimate") return `about ${count}`;
+  if (kind === "atLeast") return `at least ${count}`;
+  return String(count);
+}
+
+export function catalogResultCount({ total = null, loaded = 0, shown = 0, query = "", page = null, kind = "exact" } = {}) {
   const totalNumber = total === null || total === undefined || total === "" || !Number.isFinite(Number(total))
     ? null
     : Math.max(0, Math.floor(Number(total)));
@@ -55,11 +68,15 @@ export function catalogResultCount({ total = null, loaded = 0, shown = 0, query 
   const allHidden = loadedRows > 0 && shownRows === 0;
   const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
   const cleanQuery = String(query || "").trim();
-  const headline = `${totalNumber === null ? "Many catalog results" : plural(totalNumber, "catalog result")}${cleanQuery ? ` for “${cleanQuery}”` : ""}.`;
+  const words = catalogCountWords(totalNumber, kind);
+  const countLabel = `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+  const exactNumber = totalNumber !== null && kind !== "estimate" && kind !== "atLeast";
+  const headline = `${totalNumber === null ? "Many catalog results" : exactNumber ? plural(totalNumber, "catalog result") : `${countLabel} catalog results`}${cleanQuery ? ` for “${cleanQuery}”` : ""}.`;
   const pageNumber = Number(page) >= 1 ? Math.floor(Number(page)) : null;
   const where = pageNumber ? `on page ${pageNumber}` : "on this page";
   return {
     total: totalNumber,
+    countLabel,
     loaded: loadedRows,
     shown: shownRows,
     filtered,

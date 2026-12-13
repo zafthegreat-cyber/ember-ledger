@@ -64,7 +64,7 @@ export default function MarketPage(props) {
   const submittedQuery = String(submittedCatalogSearch || "").trim();
   // #16 (Dec 12 2026): the catalog's count does not know the app's own filters (set on the Catalog page);
   // say how many of this page they kept instead of a count over "No catalog matches".
-  const marketCount = catalogResultCount({ total: marketResultCount, loaded: catalogPageLoadedCount, shown: catalogPageShownCount, query: submittedQuery });
+  const marketCount = catalogResultCount({ total: marketResultCount, loaded: catalogPageLoadedCount, shown: catalogPageShownCount, query: submittedQuery, kind: supabaseCatalogStatus.countKind });
   const currentPage = Math.max(1, Number(supabaseCatalogStatus.page) || 1);
   const resultKey = JSON.stringify([catalogSearchHasRun, submittedQuery, currentPage]);
   const [preview, setPreview] = useState({ key: "", count: 4 });
@@ -226,7 +226,7 @@ export default function MarketPage(props) {
                   ? `Search ${catalogGamesText} for cards, sealed products, sets, UPCs, or SKUs. Pokémon is searched first; pick a game, or add its name to your search. Other games can be tracked manually in Collection.`
                   : "Search the Pokémon catalog for cards, sealed products, sets, UPCs, or SKUs. Other games can be tracked manually in Collection; live catalog and price lookup for those games are not connected."}</p>
               </div>
-              <strong>{catalogSearchHasRun ? `${marketResultCount} results` : "Ready"}</strong>
+              <strong>{catalogSearchHasRun ? `${marketCount.countLabel} results` : "Ready"}</strong>
             </div>
 
             {showGameChoice || showLanguageChoice ? (

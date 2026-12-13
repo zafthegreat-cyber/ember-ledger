@@ -1,8 +1,8 @@
 import { compareCatalogProducts } from "../utils/catalogSortUtils";
 import { catalogCardQueryMatchesRow, exactNumberSpellings, getCatalogCollectorQuery } from "../utils/catalogResultIdentity.mjs";
 import { identifierEquivalents } from "../utils/barcodeIdentity.mjs";
-import { cardLanguageInQuery, catalogLanguageFor } from "../utils/cardLanguage.mjs";
-import { CATALOG_GAME_ALL, CATALOG_GAME_OTHERS, catalogSearchScope } from "../utils/catalogGames.mjs";
+import { CATALOG_SEARCH_LANGUAGE_AUTO, cardLanguageInQuery, catalogLanguageFor, catalogRowFitsSearchLanguage } from "../utils/cardLanguage.mjs";
+import { CATALOG_GAME_ALL, CATALOG_GAME_AUTO, CATALOG_GAME_OTHERS, catalogRowGame, catalogSearchScope } from "../utils/catalogGames.mjs";
 import {
   analyzeCatalogSearch,
   buildCatalogAliasSuggestions,
@@ -444,7 +444,19 @@ function rowHasStrongCardIndicators(row = {}) {
   );
 }
 
+// #16 (Dec 12 2026): a catalog row says what it is (catalog_item_type "card" or "sealed"), and the
+// database filters Cards, Sealed and Other by that (applyFilters), so a filtered search pages through
+// full pages. A row's kind here follows the same rule. "Code Card - ..." items are filed as sealed and
+// counted with cards, as the app's own rule does. Sealed items with the rarity "None" (fossils, puzzle
+// sets) stay sealed; the older rule below called anything with a rarity a card. Rows without the
+// column (the bundled catalog, the older view) keep the older rule.
+const CODE_CARD_NAME = "code card";
+
 function getCatalogSearchRowKind(row = {}) {
+  const type = String(row.catalog_item_type ?? row.catalogItemType ?? "").trim().toLowerCase();
+  if (type === "card") return isCatalogCodeCardRow(row) ? "code_card" : "card";
+  if (type === "sealed") return String(row.name || "").toLowerCase().includes(CODE_CARD_NAME) ? "code_card" : "sealed";
+  if (type) return "other";
   if (isCatalogCodeCardRow(row)) return "code_card";
   if (rowHasStrongCardIndicators(row)) return "card";
   if (rowSourceSuggestsSealed(row)) return "sealed";
@@ -549,6 +561,8 @@ function applyFilters(query, filters = {}) {
     setCode = "",
     // "" reads Pokémon (CATALOG_SEARCH_VIEW); a game id, "all" or "others" (ALL_GAMES_SEARCH_VIEW).
     game = "",
+    // The older view (pokemon_catalog_browse) has no catalog_item_type: Sealed by words, as before.
+    legacyView = false,
   } = filters;
 
   let next = !game ? query.eq("category", "Pokemon")
@@ -566,9 +580,35 @@ function applyFilters(query, filters = {}) {
   // A103 (2026-11-01): "Has image" means any saved image column, and the client
   // re-checks the page so no image-less row slips through from a cache.
   if (dataFilter === "Has image") next = next.or("image_url.not.is.null,image_small.not.is.null,image_large.not.is.null,image_small_url.not.is.null,image_large_url.not.is.null");
-  if (productGroup === "Sealed") next = next.or(SEALED_PRODUCT_DB_OR_CLAUSE);
+  if (legacyView) {
+    if (productGroup === "Sealed") next = next.or(SEALED_PRODUCT_DB_OR_CLAUSE);
+    return next;
+  }
+  // #16 (Dec 12 2026): Cards and Other are filtered here too, by the rule getCatalogSearchRowKind keeps.
+  if (productGroup === "Cards") next = next.or(`catalog_item_type.eq.card,and(catalog_item_type.eq.sealed,name.ilike.%${CODE_CARD_NAME}%)`);
+  if (productGroup === "Sealed") next = next.eq("catalog_item_type", "sealed").not("name", "ilike", `%${CODE_CARD_NAME}%`);
+  if (productGroup === "Other") next = next.or("catalog_item_type.is.null,catalog_item_type.not.in.(card,sealed)");
 
   return next;
+}
+
+/**
+ * Whether a catalog row (a database row or one of the app's products) fits a suggestion box's filters,
+ * as a search with them would (#16, Dec 12 2026). game: "auto" and "all" fit every game.
+ */
+export function catalogRowFitsSearchFilters(row = {}, { productGroup = "All", dataFilter = "All", game = CATALOG_GAME_AUTO, language = CATALOG_SEARCH_LANGUAGE_AUTO } = {}) {
+  if (!row) return false;
+  if (productGroup !== "All" && !rowMatchesProductGroup(row, productGroup)) return false;
+  const price = Number(row.market_price ?? row.marketPrice ?? row.market_value ?? row.marketValue ?? 0);
+  if (dataFilter === "Has market price" && !(price > 0)) return false;
+  if (dataFilter === "Missing price" && price > 0) return false;
+  if (dataFilter === "Has image" && !(row.image_url || row.image_small || row.image_large || row.imageUrl || row.imageSmall || row.imageLarge || row.image)) return false;
+  const rowGame = catalogRowGame(row);
+  if (game && game !== CATALOG_GAME_AUTO && game !== CATALOG_GAME_ALL) {
+    if (game === CATALOG_GAME_OTHERS ? rowGame === "pokemon" : rowGame !== game) return false;
+  }
+  // The Language choice is for Pokémon cards; other games are filed in English.
+  return rowGame !== "pokemon" || catalogRowFitsSearchLanguage(row, language);
 }
 
 /**
@@ -723,12 +763,16 @@ export function getCatalogRecommendationCacheKey({
   productGroup = "All",
   dataFilter = "All",
   limit = CATALOG_RECOMMENDATION_LIMIT,
+  game = "pokemon",
+  language = CATALOG_SEARCH_LANGUAGE_AUTO,
 } = {}) {
   return JSON.stringify({
     query: cleanCatalogSearch(query),
     productGroup,
     dataFilter,
     limit,
+    game,
+    language,
   });
 }
 
@@ -788,6 +832,24 @@ function catalogSearchCacheKey({
     force: Boolean(force),
     allowCompatibilityFallback: Boolean(allowCompatibilityFallback),
   });
+}
+
+// A ranked search's ranked window, shared by its pages (#16, Dec 12 2026).
+const catalogRankingCache = new Map();
+
+function getCachedRanking(key) {
+  const entry = catalogRankingCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.cachedAt > CATALOG_SEARCH_CACHE_TTL_MS) {
+    catalogRankingCache.delete(key);
+    return null;
+  }
+  return entry.ranking;
+}
+
+function setCachedRanking(key, ranking) {
+  catalogRankingCache.set(key, { cachedAt: Date.now(), ranking });
+  pruneMap(catalogRankingCache, 30);
 }
 
 function getCachedCatalogSearch(key) {
@@ -924,7 +986,7 @@ function rankRows(rows, analysis, exactTerm, sort) {
 }
 
 async function runViewRowsByMasterIds({ supabase, sourceName, masterIds, selectFields, pageSize, signal }) {
-  const uniqueIds = [...new Set((masterIds || []).filter(Boolean))].slice(0, Math.max(pageSize * 2, 20));
+  const uniqueIds = [...new Set((masterIds || []).filter(Boolean))].slice(0, Math.max(pageSize, 20));
   if (!uniqueIds.length) return [];
   let dbQuery = supabase
     .from(sourceName)
@@ -937,7 +999,11 @@ async function runViewRowsByMasterIds({ supabase, sourceName, masterIds, selectF
   return data || [];
 }
 
-async function runExactIdentifierSearch({ supabase, sourceName, query, barcode, mode, filters, sort, pageSize, selectFields = CATALOG_SELECT_FIELDS, exactFields = EXACT_FIELDS, signal }) {
+// #16 (Dec 12 2026): a barcode or ID search ranks all its matches (up to EXACT_MATCH_WINDOW) and pages
+// through them; before, every page was the first one.
+const EXACT_MATCH_WINDOW = 100;
+
+async function runExactIdentifierSearch({ supabase, sourceName, query, barcode, mode, filters, sort, page = 1, pageSize, selectFields = CATALOG_SELECT_FIELDS, exactFields = EXACT_FIELDS, signal }) {
   const cleanedQuery = cleanCatalogSearch(query);
   const cleanedBarcode = cleanCatalogSearch(barcode);
   const exactTerm = mode === "barcode" ? cleanedBarcode || cleanedQuery : cleanedQuery || cleanedBarcode;
@@ -951,9 +1017,9 @@ async function runExactIdentifierSearch({ supabase, sourceName, query, barcode, 
   const directClauses = terms.flatMap((term) => directFields.map((field) => `${field}.eq.${safeOrTerm(term)}`));
   let directQuery = supabase
     .from(sourceName)
-    .select(selectFields, { count: "estimated" });
+    .select(selectFields);
   directQuery = applyFilters(directQuery, filters);
-  directQuery = directQuery.or(directClauses.join(",")).limit(Math.max(pageSize, 20));
+  directQuery = directQuery.or(directClauses.join(",")).limit(EXACT_MATCH_WINDOW);
   directQuery = withAbortSignal(directQuery, signal);
 
   const [directResult, identifierResult] = await Promise.all([
@@ -966,7 +1032,7 @@ async function runExactIdentifierSearch({ supabase, sourceName, query, barcode, 
           .in("identifier_type", EXACT_IDENTIFIER_TYPES)
           .in("identifier_value", terms)
           .neq("status", "rejected")
-          .limit(Math.max(pageSize * 2, 40));
+          .limit(EXACT_MATCH_WINDOW * 2);
         identifierQuery = withAbortSignal(identifierQuery, signal);
         return await identifierQuery;
       } catch (error) {
@@ -979,20 +1045,22 @@ async function runExactIdentifierSearch({ supabase, sourceName, query, barcode, 
 
   const identifierRows = identifierResult.error ? [] : identifierResult.data || [];
   const identifierMasterIds = identifierRows.map((row) => row.catalog_item_id);
-  const identifierMatches = await runViewRowsByMasterIds({ supabase, sourceName, masterIds: identifierMasterIds, selectFields, pageSize, signal });
+  const identifierMatches = await runViewRowsByMasterIds({ supabase, sourceName, masterIds: identifierMasterIds, selectFields, pageSize: EXACT_MATCH_WINDOW, signal });
   const rankedRows = rankRows(
     filterRowsByProductGroup(dedupeRows([...(directResult.data || []), ...identifierMatches]), filters),
     analysis,
     exactTerm,
     sort,
   );
-  const rows = rankedRows.slice(0, pageSize);
+  const pageOffset = Math.max(0, (Number(page) || 1) - 1) * pageSize;
+  const rows = rankedRows.slice(pageOffset, pageOffset + pageSize);
 
   return {
     rows,
-    count: Math.max(rankedRows.length, rows.length),
+    count: rankedRows.length,
+    hasMore: pageOffset + pageSize < rankedRows.length,
     exactCount: rows.length,
-    exactMiss: rows.length === 0,
+    exactMiss: rankedRows.length === 0,
     aliasHints: analysis.didYouMean,
     phase: "exact",
   };
@@ -1011,14 +1079,31 @@ async function runTextSearchAgainstSource({ supabase, sourceName, query, barcode
   const remoteTextFields = broadMultiTokenSearch ? compactTextFieldsForBroadSearch(textFields) : textFields;
   const structuredSetProductSearch = (analysis.setMatches || []).length > 0 && (analysis.productMatches || []).length > 0;
   const structuredSealedSetSearch = filters.productGroup === "Sealed" && (analysis.setMatches || []).length > 0;
-  const clientRankedSearch = Boolean(collectorQuery || searchTerms.length > 1);
-  const candidateLimit = (collectorQuery || structuredSealedSetSearch || structuredSetProductSearch)
-    ? Math.min(Math.max(pageSize * Math.max(page, 1) * 6, 120), 300)
-    : sort === "bestMatch" && searchTerms.length > 1
-      ? Math.min(Math.max(pageSize * Math.max(page, 1) * 3, 60), 180)
-      : pageSize;
+  // #16 (Dec 12 2026): a search the app ranks itself (a card number, or several words or aliases in
+  // best-match order) ranks one window of candidates and pages through it, so its order and total are
+  // the same on every page (before, the window grew with the page). Every other search is paged by the
+  // database, one row past the page saying whether there is another.
+  const clientRankedSearch = Boolean(collectorQuery || (sort === "bestMatch" && searchTerms.length > 1));
+  const candidateLimit = !clientRankedSearch ? pageSize + 1
+    : collectorQuery || structuredSealedSetSearch || structuredSetProductSearch ? 300 : 180;
   const rangeStart = clientRankedSearch ? 0 : pageOffset;
   const rangeEnd = rangeStart + candidateLimit - 1;
+  const rankedPage = ({ rows: ranked, windowFull }) => ({
+    rows: ranked.slice(pageOffset, pageOffset + pageSize),
+    count: ranked.length,
+    hasMore: pageOffset + pageSize < ranked.length,
+    // The database had more matches than the window holds: there are at least this many.
+    countIsLowerBound: windowFull,
+    exactCount: 0,
+    exactMiss: false,
+    aliasHints: analysis.didYouMean,
+    phase: matchMode,
+  });
+  const rankingKey = clientRankedSearch
+    ? JSON.stringify([sourceName, filters, cleanedQuery, cleanedBarcode, mode, sort, matchMode, selectFields, textFields])
+    : "";
+  const cachedRanking = rankingKey ? getCachedRanking(rankingKey) : null;
+  if (cachedRanking) return rankedPage(cachedRanking);
   const orClause = !collectorQuery && remoteSearchTerms.length
     ? remoteSearchTerms.flatMap((term) =>
       remoteTextFields.map((field) => `${field}.ilike.${matchMode === "prefix" ? `${safeOrTerm(term)}%` : `%${safeOrTerm(term)}%`}`)
@@ -1033,9 +1118,10 @@ async function runTextSearchAgainstSource({ supabase, sourceName, query, barcode
     sortColumns = gameSearchSortColumns({ terms: wordTerms, expectedMatches });
   }
   const pageQuery = (columns) => {
+    // A ranked search counts what it ranks; the database counts a page it pages.
     let dbQuery = supabase
       .from(sourceName)
-      .select(selectFields, { count: "estimated" });
+      .select(selectFields, clientRankedSearch ? undefined : { count: "estimated" });
     dbQuery = applyFilters(dbQuery, filters);
     if (collectorQuery) {
       // The name and number usually live in separate columns. Retrieve bounded
@@ -1087,20 +1173,34 @@ async function runTextSearchAgainstSource({ supabase, sourceName, query, barcode
     }
   }
 
-  const rankedRows = rankRows(filterRowsByProductGroup(dedupeRows([...(data || []), ...priorityRows]), filters), analysis, exactTerm, sort);
-  const rows = rankedRows
-    .slice(clientRankedSearch ? pageOffset : 0)
-    .slice(0, pageSize);
+  const fetched = data || [];
+  if (clientRankedSearch) {
+    const ranking = {
+      rows: rankRows(filterRowsByProductGroup(dedupeRows([...fetched, ...priorityRows]), filters), analysis, exactTerm, sort),
+      windowFull: fetched.length >= candidateLimit,
+    };
+    setCachedRanking(rankingKey, ranking);
+    return rankedPage(ranking);
+  }
 
-  const filteredCount = filters.productGroup && filters.productGroup !== "All"
-    ? Math.max(rankedRows.length, pageOffset + rows.length)
-    : clientRankedSearch
-      ? Math.max(rankedRows.length, pageOffset + rows.length)
-      : count || rows.length;
+  const moreInDb = fetched.length > pageSize;
+  const pageRows = moreInDb ? fetched.slice(0, pageSize) : fetched;
+  const rows = rankRows(filterRowsByProductGroup(dedupeRows(pageRows), filters), analysis, exactTerm, sort);
+  // count=estimated is the exact count under the database's 1,000-row cap and the planner's guess at
+  // or above it; the last page knows the total exactly.
+  const dbCount = typeof count === "number" && Number.isFinite(count) ? count : null;
+  const seen = pageOffset + pageRows.length;
+  const exactDbCount = dbCount !== null && dbCount < 1000 ? dbCount : null;
+  const total = !pageRows.length ? exactDbCount ?? dbCount ?? 0
+    : exactDbCount !== null ? Math.max(exactDbCount, seen + (moreInDb ? 1 : 0))
+      : !moreInDb ? seen
+        : Math.max(dbCount ?? 0, seen + 1);
 
   return {
     rows,
-    count: filteredCount,
+    count: total,
+    hasMore: moreInDb,
+    countIsEstimate: exactDbCount === null && moreInDb,
     exactCount: 0,
     exactMiss: false,
     aliasHints: analysis.didYouMean,
@@ -1111,8 +1211,9 @@ async function runTextSearchAgainstSource({ supabase, sourceName, query, barcode
 async function runSearchAgainstSource({ supabase, sourceName, query, barcode, mode, filters, sort, page, pageSize, selectFields = CATALOG_SELECT_FIELDS, textFields = TEXT_SEARCH_FIELDS, exactFields = EXACT_FIELDS, signal }) {
   const exactTerm = mode === "barcode" ? cleanCatalogSearch(barcode) || cleanCatalogSearch(query) : cleanCatalogSearch(query) || cleanCatalogSearch(barcode);
   if (isExactIdentifierMode(mode, exactTerm)) {
-    const exactResult = await runExactIdentifierSearch({ supabase, sourceName, query, barcode, mode, filters, sort, pageSize, selectFields, exactFields, signal });
-    if (exactResult.rows.length) return exactResult;
+    const exactResult = await runExactIdentifierSearch({ supabase, sourceName, query, barcode, mode, filters, sort, page, pageSize, selectFields, exactFields, signal });
+    // A later page past the last match is an empty page of this search, not a reason to search the words.
+    if (exactResult.count) return exactResult;
     const fallbackResult = await runTextSearchAgainstSource({
       supabase,
       sourceName,
@@ -1236,6 +1337,20 @@ export async function fetchCardsByNumber({ supabase, number = "", limit = 60, la
   return { rows, facts };
 }
 
+// Whether a search has a page after this one: what the search found out (one row past the page, or the
+// ranked list), else the count.
+function catalogResultHasMore(result = {}, page = 1, pageSize = CATALOG_PAGE_SIZE) {
+  return typeof result.hasMore === "boolean" ? result.hasMore : page * pageSize < Number(result.count || 0);
+}
+
+// What the count is (#16, Dec 12 2026): "exact"; "estimate", the database's guess for a search with a
+// thousand or more matches; or "atLeast", a ranked search whose matches fill its window.
+function catalogResultCountKind(result = {}) {
+  if (result.countIsLowerBound) return "atLeast";
+  if (result.countIsEstimate) return "estimate";
+  return "exact";
+}
+
 export async function searchPokemonCatalog({
   supabase,
   query = "",
@@ -1333,16 +1448,19 @@ export async function searchPokemonCatalog({
     }
     let searchedLanguage = languageScope;
     let searchedGame = scope.game;
+    // #16 (Dec 12 2026): "no match at all" (count 0), not "an empty page", decides each fallback, so
+    // page 2 reads the catalog page 1 read (before, the fallbacks ran on page 1 only).
+    const noMatch = (found) => !found.rows.length && !Number(found.count);
     // Nothing English matched a search that named no language: every language is looked in
     // (a Japanese-only card or box typed by its English name).
-    if (anyLanguageWhenEmpty && !result.rows.length && page === 1) {
+    if (anyLanguageWhenEmpty && noMatch(result)) {
       result = await searchIn("");
       searchedLanguage = "";
     }
     // Nothing in Pokémon (the Market search box): every other game is looked in, so
     // "Scar Mastermind" finds the Lorcana card. A catalog without other games keeps the empty page.
-    // Its later pages are asked for with game "others" (searchedGame says so).
-    if (scope.fallback && !result.rows.length && page === 1) {
+    // The app also asks for later pages with game "others" (searchedGame says so).
+    if (scope.fallback && noMatch(result)) {
       try {
         const others = await searchIn("", CATALOG_GAME_OTHERS);
         if (others.rows.length) {
@@ -1358,7 +1476,8 @@ export async function searchPokemonCatalog({
       ...result,
       page,
       pageSize: normalizedPageSize,
-      hasMore: page * normalizedPageSize < result.count,
+      hasMore: catalogResultHasMore(result, page, normalizedPageSize),
+      countKind: catalogResultCountKind(result),
       usedFallback: false,
       sourceName: searchedGame === "pokemon" ? CATALOG_SEARCH_VIEW : ALL_GAMES_SEARCH_VIEW,
       searchedLanguage,
@@ -1393,7 +1512,7 @@ export async function searchPokemonCatalog({
       query: searchQuery,
       barcode,
       mode,
-      filters: { productGroup, productType, setName, dataFilter, rarity },
+      filters: { productGroup, productType, setName, dataFilter, rarity, legacyView: true },
       sort,
       page,
       pageSize: normalizedPageSize,
@@ -1406,7 +1525,8 @@ export async function searchPokemonCatalog({
       ...result,
       page,
       pageSize: normalizedPageSize,
-      hasMore: page * normalizedPageSize < result.count,
+      hasMore: catalogResultHasMore(result, page, normalizedPageSize),
+      countKind: catalogResultCountKind(result),
       usedFallback: true,
       sourceName: "pokemon_catalog_browse",
       searchMode: mode,
@@ -1442,6 +1562,9 @@ export async function getCatalogRecommendations({
   limit = CATALOG_RECOMMENDATION_LIMIT,
   productGroup = "All",
   dataFilter = "All",
+  // #16 (Dec 12 2026): the game and language the search box searches (see searchPokemonCatalog).
+  game = "pokemon",
+  language = CATALOG_SEARCH_LANGUAGE_AUTO,
   mapRow,
   signal,
 } = {}) {
@@ -1460,7 +1583,7 @@ export async function getCatalogRecommendations({
     };
   }
 
-  const cached = getCachedCatalogRecommendations({ query: cleaned, productGroup, dataFilter, limit });
+  const cached = getCachedCatalogRecommendations({ query: cleaned, productGroup, dataFilter, limit, game, language });
   if (cached) return { ...cached, cached: true };
 
   const aliasSuggestions = buildStaticAliasSuggestions(cleaned);
@@ -1472,6 +1595,8 @@ export async function getCatalogRecommendations({
     mode: mode === "id" ? "barcode" : mode,
     productGroup,
     dataFilter,
+    game,
+    language,
     sort: "bestMatch",
     page: 1,
     pageSize: Math.max(10, limit * 2),
@@ -1573,6 +1698,6 @@ export async function getCatalogRecommendations({
     searchPhase: result.searchPhase,
     cacheState: result.cacheState,
   };
-  setCachedCatalogRecommendations({ query: cleaned, productGroup, dataFilter, limit }, payload);
+  setCachedCatalogRecommendations({ query: cleaned, productGroup, dataFilter, limit, game, language }, payload);
   return payload;
 }

@@ -143,7 +143,7 @@ import {
 import { POKEMON_SETS } from "./data/pokemonSetCatalog";
 import { COLLECTIBLE_GAMES, getRecordGame } from "./utils/collectibleGames.mjs";
 import { CATALOG_GAME_AUTO, CATALOG_GAME_OTHERS, catalogGameName, catalogGameOptions, validCatalogGameChoice } from "./utils/catalogGames.mjs";
-import { CATALOG_CLIENT_FILTER_DEFAULTS, catalogClientFiltersActive, catalogPickerQueryKey, catalogRowFitsLanguageChoice, catalogRowIsOtherGame, catalogSearchModeFor } from "./utils/catalogSearchConsistency.mjs";
+import { CATALOG_CLIENT_FILTER_DEFAULTS, catalogClientFiltersActive, catalogCountWords, catalogPickerQueryKey, catalogRowFitsLanguageChoice, catalogRowIsOtherGame, catalogSearchModeFor } from "./utils/catalogSearchConsistency.mjs";
 import "./data/storeGroups";
 import { DEFAULT_STORE_STATE_CODE, STORE_DIRECTORY_STATES, detectStoreStateFromText, getStoreDirectoryState, normalizeStoreStateCode, storeStateShortName, storeStatesNear } from "./data/storeStates";
 import { MARKET_SOURCES, MARKET_STATUS, MARKET_STATUS_LABELS } from "./data/marketSources";
@@ -12179,6 +12179,9 @@ export default function App() {
       result,
     }) : null;
     const visibleMatchCount = combinedProducts.length;
+    // #16 (Dec 12 2026): a count of a thousand or more is the database's guess ("about"); a ranked search
+    // whose matches fill its window has at least that many.
+    const countKind = result.countKind || "exact";
     const loadedEnd = totalCount === null ? from + visibleMatchCount : Math.min(from + visibleMatchCount, totalCount);
     const missText = result.exactMiss ? " No exact barcode match found." : "";
     const fallbackText = result.usedFallback ? " Search is using the safe compatibility view for this beta build." : "";
@@ -12191,9 +12194,10 @@ export default function App() {
       page,
       pageSize,
       totalCount,
+      countKind,
       hasMore: Boolean(result.hasMore),
       message: visibleMatchCount
-        ? `Showing ${from + 1}-${loadedEnd} of ${totalCount ?? "many"} catalog matches.${gameText}${result.exactCount ? ` ${result.exactCount} exact match${result.exactCount === 1 ? "" : "es"} prioritized.` : ""}${missText}${fallbackText}`
+        ? `Showing ${from + 1}-${loadedEnd} of ${catalogCountWords(totalCount, countKind)} catalog matches.${gameText}${result.exactCount ? ` ${result.exactCount} exact match${result.exactCount === 1 ? "" : "es"} prioritized.` : ""}${missText}${fallbackText}`
         : `No matching products found. Try a different name, set, barcode, or product type.${missText}${fallbackText}`,
       error: "",
       exactMatchCount: result.exactCount || 0,
@@ -27299,6 +27303,8 @@ function renderTideTradrHeader() {
             mapRow={mapCatalog}
             productGroup={currentCatalogProductGroup()}
             dataFilter={catalogDataFilter}
+            game={catalogGame}
+            language={catalogLanguageFilter}
             inputClassName="search-input"
             placeholder="Search cards, sealed products, UPC, or SKU..."
             closeSignal={catalogSuggestionCloseSignal}
@@ -51572,6 +51578,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         clearCatalogFilters,
         catalogResultPage: Math.max(1, Number(supabaseCatalogStatus.page) || 1),
         catalogResultTotal: supabaseCatalogStatus.totalCount,
+        catalogResultCountKind: supabaseCatalogStatus.countKind || "exact",
         catalogResultHasMore: Boolean(supabaseCatalogStatus.hasMore),
         catalogResultLoading: Boolean(supabaseCatalogStatus.loading),
         goToCatalogPage,

@@ -4,7 +4,7 @@ Requested October 25, 2026. This is an app-wide implementation backlog, starting
 with shared controls used in Market, Vault and item entry. The existing feature
 train and June UI review describe earlier work; this list tracks a new pass.
 
-Status: **99 verified complete; 1 in progress; 0 queued.**
+Status: **100 verified complete; 0 in progress; 0 queued.**
 Items are refinements to inspect and implement, not claims that every existing
 feature is absent. Verify the current behavior before changing each queued item.
 Local implementation and verification are authorized. Production deployment,
@@ -39,7 +39,7 @@ when the stated outcome is implemented and its relevant check passes.
 | 13 | P1 | Distinguish exact identity matches from nearby suggestions before an item can be selected for pricing. | Complete |
 | 14 | P2 | Give empty catalog searches a useful recovery action while retaining the entered query. | Complete |
 | 15 | P2 | Restore search text and supported filters from a shared Market URL and browser Back navigation. | Complete |
-| 16 | P1 | Keep result count, current page and filters consistent across every catalog search entry point. | In progress |
+| 16 | P1 | Keep result count, current page and filters consistent across every catalog search entry point. | Complete |
 | 17 | P1 | Keep price source, as-of date, currency and applicable condition visible alongside each estimate. | Complete |
 | 18 | P1 | Explain incompatible language, printing, grading and currency when comparison values are withheld. | Complete |
 | 19 | P2 | Explain thin price coverage with a concrete next action instead of displaying a zero valuation. | Complete |
@@ -1342,6 +1342,42 @@ Nov 29 were checked again. The app's own part is fixed; the search service's par
   and search browser suites pass. Checked in the app preview: the Market count and hidden-page message,
   Clear filters, the Catalog page count and page buttons, the page-1 reset, and an Add search that
   leaves the Market's search alone.
+
+### December 12: catalog search service: full pages, steady counts, one catalog per search (#16 complete)
+
+The six problems left in `src/services/pokemonCatalogSearch.js` after the app's part (above). No database
+change: the filters use the `catalog_item_type` column the search views already have.
+
+- **Cards, Sealed and Other page properly (1).** Only Sealed was filtered in the database; Cards and Other
+  were filtered after each page arrived, so pages came up short and the count was wrong. All three are
+  now filtered in the database by the item's own type: Cards are cards plus "Code Card" items (filed as
+  sealed, counted with cards as the app does); Sealed is the other sealed items; Other is anything else
+  (no live rows today). The service's own kind rule follows the same column, so it no longer drops sealed
+  items that carry a rarity, like the 1,079 fossils, puzzle sets and counters filed with rarity "None".
+  The older compatibility view, which has no such column, keeps the older rule.
+  Known small difference: the app's own Market kind filter calls about 113 catalog cards "sealed" because
+  of words in their names; when one is on a Cards page, the page note says how many fit the filters.
+- **Several-word searches keep one total (2).** A search the app ranks itself (a card number, or words
+  that expand to more terms, like "eevee etb") ranked a window that grew with the page (150, then 180),
+  so the total changed between pages. It now ranks one window (180, or 300 for card numbers and set
+  searches), keeps it for 10 minutes, and pages through it. When the window is full the count says
+  "at least 180".
+- **One-word counts match the rows (3).** The rows are no longer filtered after counting, so the count is
+  what can be paged. Each page asks for one row past the page to know whether there is another. A count
+  of 1,000 or more is the database's guess and now says "about" (Market header, Catalog page, status line);
+  the last page gives the exact total.
+- **Every page reads the same catalog (7).** "Nothing in English, so every language" and "nothing in
+  Pokémon, so other games" were decided on page 1 only, so page 2 searched English or Pokémon again and
+  came back empty. Both are now decided by whether the first catalog has any match at all, on every page.
+- **Barcode and ID searches page (8).** They ranked up to 20 matches and always showed the first page, so
+  Next page repeated page 1. They now rank up to 100 matches and page through them.
+- **Suggestions follow the box (14).** The Market's suggestions now search its Game and Language choices
+  (before: Pokémon in any language), and the box's kind, data and own filters apply to the bundled
+  catalog's suggestions too, not only the database's.
+- **Checks.** `scripts/test-tracker-improvements.mjs` has a second #16 block (7 tests) with a stand-in
+  database that reads the filters the search sends. Run against the code before this change, the same
+  scenarios show each problem (a Sealed page missing the fossil, totals 150 then 180, an empty page 2,
+  barcode page 2 equal to page 1).
 
 ### December 12: screen moves no longer rebuild the set summary
 

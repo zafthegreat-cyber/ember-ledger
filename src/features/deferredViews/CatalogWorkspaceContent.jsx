@@ -63,6 +63,7 @@ export default function CatalogWorkspaceContent({ scope }) {
     clearCatalogFilters,
     catalogResultPage = 1,
     catalogResultTotal = null,
+    catalogResultCountKind = "exact",
     catalogResultHasMore = false,
     catalogResultLoading = false,
     goToCatalogPage,
@@ -471,7 +472,7 @@ Perfect Order ETB, Pokemon, Perfect Order, Elite Trainer Box, 123456789, 70.27, 
                     ? "Searching the catalog…"
                     : catalogSearchHasRun
                       ? (() => {
-                        const count = catalogResultCount({ total: catalogResultTotal, loaded: catalogPageLoadedCount, shown: catalogPageShownCount, query: submittedCatalogSearch, page: catalogResultPage });
+                        const count = catalogResultCount({ total: catalogResultTotal, loaded: catalogPageLoadedCount, shown: catalogPageShownCount, query: submittedCatalogSearch, page: catalogResultPage, kind: catalogResultCountKind });
                         return count.loaded ? `${count.headline} ${count.pageNote}` : `Showing ${filteredCatalogProducts.length} search results.`;
                       })()
                       : "Search from Market Watch first before browsing imported catalog rows."}

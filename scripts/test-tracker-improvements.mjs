@@ -2,7 +2,9 @@
 // (docs/APP_IMPROVEMENTS_100_2026_10_25.md). One describe block per item number.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "esbuild";
 
 import { calmScrollOptions, installReducedMotionScroll, prefersReducedMotion } from "../src/utils/reducedMotionScroll.mjs";
 import { readDismissedSyncNotice, rememberDismissedSyncNotice, syncNoticeKey } from "../src/features/persistence/syncNoticeDismissal.mjs";
@@ -36,7 +38,7 @@ import { fetchMarketSourceQuotes } from "../src/services/liveMarketSources.mjs";
 import { retryGuidance } from "../src/utils/retryGuidance.mjs";
 import { ebayBrowseState, integrationState, soldPricesState } from "../src/features/ownerCenter/integrationStatus.mjs";
 import { createSetCatalogLoader } from "../src/services/setCatalogLoader.mjs";
-import { catalogClientFiltersActive, catalogPickerQueryKey, catalogResultCount, catalogRowFitsLanguageChoice, catalogRowIsOtherGame, catalogSearchModeFor } from "../src/utils/catalogSearchConsistency.mjs";
+import { catalogClientFiltersActive, catalogCountWords, catalogPickerQueryKey, catalogResultCount, catalogRowFitsLanguageChoice, catalogRowIsOtherGame, catalogSearchModeFor } from "../src/utils/catalogSearchConsistency.mjs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
@@ -1327,12 +1329,12 @@ describe("#16 catalog search: one count, page and filter rule on every screen th
 
   it("the Market and the Catalog page use that count, and the Market says when filters hid the whole page", () => {
     const market = flat(read("src/pages/Market.jsx"));
-    assert.match(market, /const marketCount = catalogResultCount\(\{ total: marketResultCount, loaded: catalogPageLoadedCount, shown: catalogPageShownCount, query: submittedQuery \}\);/);
+    assert.match(market, /const marketCount = catalogResultCount\(\{ total: marketResultCount, loaded: catalogPageLoadedCount, shown: catalogPageShownCount, query: submittedQuery, kind: supabaseCatalogStatus\.countKind \}\);/);
     assert.match(market, /catalogSearchHasRun && marketCount\.allHidden \? \(/);
     assert.match(market, /\{catalogFiltersSet && clearCatalogFilters \? <button type="button" onClick=\{clearCatalogFilters\}>Clear filters<\/button> : null\}/);
     assert.match(market, /\(marketPreviewItems\.length \|\| \(catalogSearchHasRun && marketCount\.allHidden\)\)/, "the page buttons stay when the filters hid a page");
     const catalogPage = flat(read("src/features/deferredViews/CatalogWorkspaceContent.jsx"));
-    assert.match(catalogPage, /catalogResultCount\(\{ total: catalogResultTotal, loaded: catalogPageLoadedCount, shown: catalogPageShownCount, query: submittedCatalogSearch, page: catalogResultPage \}\)/);
+    assert.match(catalogPage, /catalogResultCount\(\{ total: catalogResultTotal, loaded: catalogPageLoadedCount, shown: catalogPageShownCount, query: submittedCatalogSearch, page: catalogResultPage, kind: catalogResultCountKind \}\)/);
     assert.match(catalogPage, /onClick=\{\(\) => goToCatalogPage\(catalogResultPage - 1\)\}>Previous page<\/button>/);
     assert.match(catalogPage, /onClick=\{\(\) => goToCatalogPage\(catalogResultPage \+ 1\)\}>Next page<\/button>/);
     assert.doesNotMatch(catalogPage, /paged search results\./);
@@ -1415,5 +1417,250 @@ describe("#16 catalog search: one count, page and filter rule on every screen th
     })("src");
     assert.ok(files.some((file) => file.endsWith(".jsx")), "the walk reads the screens");
     assert.deepEqual(files.filter((file) => /(?<!function )renderExchangeMarketCatalogSearchSection\(\)/.test(read(file))), []);
+  });
+});
+
+
+// #16 (Dec 12 2026): the six search-service problems left after the app's part (problems 1, 2, 3, 7, 8, 14).
+// A stand-in database that reads the filters the search sends: eq, neq, gt, ilike, not, in and PostgREST
+// or-trees (and(...), not.in, is.null); range and limit cut the rows; count "estimated" is exact under 1,000
+// and the planner's guess (estimate) at or above it, as PostgREST does with a 1,000-row cap.
+function fakeCatalogDb(tables, { estimate } = {}) {
+  const asked = [];
+  const likePattern = (value) => new RegExp(`^${String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*")}$`, "i");
+  const splitTop = (text) => {
+    const parts = [];
+    let depth = 0;
+    let current = "";
+    for (const ch of String(text)) {
+      if (ch === "(") depth += 1;
+      if (ch === ")") depth -= 1;
+      if (ch === "," && depth === 0) { parts.push(current); current = ""; } else current += ch;
+    }
+    if (current) parts.push(current);
+    return parts;
+  };
+  const cellFits = (row, column, op, value) => {
+    const cell = row[column];
+    if (op === "eq") return String(cell ?? "") === String(value);
+    if (op === "neq") return String(cell ?? "") !== String(value);
+    if (op === "gt") return Number(cell) > Number(value);
+    if (op === "ilike") return likePattern(value).test(String(cell ?? ""));
+    if (op === "is") return value === "null" ? cell === null || cell === undefined : String(cell) === String(value);
+    if (op === "in") return splitTop(String(value).replace(/^\(|\)$/g, "")).includes(String(cell ?? ""));
+    return true;
+  };
+  const orItemFits = (row, item) => {
+    if (item.startsWith("and(")) return splitTop(item.slice(4, -1)).every((part) => orItemFits(row, part));
+    if (item.startsWith("or(")) return splitTop(item.slice(3, -1)).some((part) => orItemFits(row, part));
+    const [column, ...rest] = item.split(".");
+    const negate = rest[0] === "not";
+    if (negate) rest.shift();
+    const [op, ...value] = rest;
+    const fits = cellFits(row, column, op, value.join("."));
+    return negate ? !fits : fits;
+  };
+  const callFits = (row, [name, ...args]) => {
+    if (["eq", "neq", "gt", "ilike"].includes(name)) return cellFits(row, args[0], name, args[1]);
+    if (name === "not") return !cellFits(row, args[0], args[1], args[2]);
+    if (name === "in") return (args[1] || []).map(String).includes(String(row[args[0]] ?? ""));
+    if (name === "or") return splitTop(args[0]).some((item) => orItemFits(row, item));
+    return true;
+  };
+  return {
+    asked,
+    from(source) {
+      const request = { source, calls: [] };
+      asked.push(request);
+      const query = new Proxy({}, {
+        get(_, method) {
+          if (method === "then") {
+            return (done, fail) => {
+              let rows = (tables[source] || []).filter((row) => request.calls.every((call) => callFits(row, call)));
+              const options = request.calls.find(([name]) => name === "select")?.[2] || {};
+              const total = rows.length;
+              const count = !options.count ? null : options.count === "exact" || total < 1000 ? total : estimate ?? total;
+              if (options.head) return Promise.resolve({ data: null, error: null, count }).then(done, fail);
+              const range = request.calls.find(([name]) => name === "range");
+              if (range) rows = rows.slice(range[1], range[2] + 1);
+              const limit = request.calls.find(([name]) => name === "limit");
+              if (limit) rows = rows.slice(0, limit[1]);
+              return Promise.resolve({ data: rows, error: null, count }).then(done, fail);
+            };
+          }
+          return (...args) => { request.calls.push([method, ...args]); return query; };
+        },
+      });
+      return query;
+    },
+  };
+}
+
+describe("#16 the catalog search service: full pages, steady counts, one catalog per search (problems 1, 2, 3, 7, 8, 14)", () => {
+  const flat = (text) => text.replace(/\s+/g, " ");
+  // Each scenario searches its own words: the search keeps a cache by words, filters and page.
+  let service;
+  const loadService = async () => {
+    if (service) return service;
+    const out = new URL("../artifacts/qa/tracker-16/", import.meta.url);
+    mkdirSync(out, { recursive: true });
+    const outfile = fileURLToPath(new URL("catalog-search.mjs", out));
+    await build({ entryPoints: [fileURLToPath(new URL("../src/services/pokemonCatalogSearch.js", import.meta.url))], bundle: true, outfile, format: "esm", platform: "node", define: { "import.meta.env": "{}" }, logLevel: "error" });
+    service = await import(`${pathToFileURL(outfile)}?tracker16`);
+    return service;
+  };
+  const pokemon = (id, fields) => ({ id, category: "Pokemon", game: "pokemon", language: "English", set_name: "Test Set", ...fields });
+  const viewRequests = (db, view) => db.asked.filter((request) => request.source === view && !request.calls.some(([name, , options]) => name === "select" && options?.head));
+  const ids = (result) => result.rows.map((row) => row.id);
+
+  it("Cards, Sealed and Other are filtered in the database, so every page is full and the count is the database's (problem 1)", async () => {
+    const { searchPokemonCatalog, CATALOG_SEARCH_VIEW, catalogRowFitsSearchFilters } = await loadService();
+    const cards = Array.from({ length: 60 }, (_, index) => pokemon(`card-${index}`, { name: `Pikachu ${index}`, catalog_item_type: "card", card_number: String(index + 1), rarity: "Common" }));
+    const sealed = [1, 2, 3].map((index) => pokemon(`box-${index}`, { name: `Pikachu Collection Box ${index}`, catalog_item_type: "sealed", product_type: "Collection Box", is_sealed: true }));
+    // Sealed with a rarity: the older rule called it a card and dropped it from a Sealed page.
+    const fossil = pokemon("fossil", { name: "Pikachu Fossil Puzzle", catalog_item_type: "sealed", rarity: "None", is_sealed: true });
+    const codeCards = [1, 2].map((index) => pokemon(`code-${index}`, { name: `Code Card - Pikachu Tin ${index}`, catalog_item_type: "sealed", is_sealed: true }));
+    const db = fakeCatalogDb({ [CATALOG_SEARCH_VIEW]: [...cards, ...sealed, fossil, ...codeCards] });
+
+    const sealedPage1 = await searchPokemonCatalog({ supabase: db, query: "pikachu", productGroup: "Sealed", pageSize: 2, force: true });
+    assert.equal(sealedPage1.rows.length, 2, "a full page");
+    assert.equal(sealedPage1.count, 4, "three boxes and the fossil; code cards count with cards");
+    assert.equal(sealedPage1.hasMore, true);
+    const sealedPage2 = await searchPokemonCatalog({ supabase: db, query: "pikachu", productGroup: "Sealed", page: 2, pageSize: 2, force: true });
+    assert.equal(sealedPage2.rows.length, 2);
+    assert.equal(sealedPage2.hasMore, false);
+    assert.deepEqual([...ids(sealedPage1), ...ids(sealedPage2)].sort(), ["box-1", "box-2", "box-3", "fossil"]);
+
+    const cardsPage1 = await searchPokemonCatalog({ supabase: db, query: "pikachu", productGroup: "Cards", pageSize: 50, force: true });
+    assert.equal(cardsPage1.rows.length, 50);
+    assert.equal(cardsPage1.count, 62, "60 cards and 2 code cards");
+    const cardsPage2 = await searchPokemonCatalog({ supabase: db, query: "pikachu", productGroup: "Cards", page: 2, pageSize: 50, force: true });
+    assert.equal(cardsPage2.rows.length, 12);
+    assert.equal(cardsPage2.hasMore, false);
+    const other = await searchPokemonCatalog({ supabase: db, query: "pikachu", productGroup: "Other", pageSize: 50, force: true });
+    assert.deepEqual(other.rows, []);
+    assert.equal(other.count, 0);
+
+    const filters = viewRequests(db, CATALOG_SEARCH_VIEW).flatMap((request) => request.calls.filter(([name]) => name === "or" || name === "not" || name === "eq").map((call) => call.slice(1).join(" ")));
+    assert.ok(filters.includes("catalog_item_type.eq.card,and(catalog_item_type.eq.sealed,name.ilike.%code card%)"), "Cards");
+    assert.ok(filters.includes("catalog_item_type sealed") && filters.includes("name ilike %code card%"), "Sealed");
+    assert.ok(filters.includes("catalog_item_type.is.null,catalog_item_type.not.in.(card,sealed)"), "Other");
+
+    assert.equal(catalogRowFitsSearchFilters(fossil, { productGroup: "Sealed" }), true);
+    assert.equal(catalogRowFitsSearchFilters(codeCards[0], { productGroup: "Cards" }), true);
+    assert.equal(catalogRowFitsSearchFilters(codeCards[0], { productGroup: "Sealed" }), false);
+  });
+
+  it("a ranked search (several words) ranks one window and pages through it: the same count on every page (problem 2)", async () => {
+    const { searchPokemonCatalog, CATALOG_SEARCH_VIEW } = await loadService();
+    // "etb" also searches "elite trainer box": two search terms, ranked by the app.
+    const rows = Array.from({ length: 200 }, (_, index) => pokemon(`etb-${index}`, { name: `Eevee Elite Trainer Box ${index}`, catalog_item_type: "sealed", product_type: "Elite Trainer Box", is_sealed: true }));
+    const db = fakeCatalogDb({ [CATALOG_SEARCH_VIEW]: rows });
+    const pages = [];
+    for (const page of [1, 2, 3, 4]) pages.push(await searchPokemonCatalog({ supabase: db, query: "eevee etb", mode: catalogSearchModeFor("eevee etb"), page, pageSize: 50, force: true }));
+    assert.deepEqual(pages.map((result) => result.count), [180, 180, 180, 180], "before, the window grew with the page and so did the count");
+    assert.deepEqual(pages.map((result) => result.countKind), ["atLeast", "atLeast", "atLeast", "atLeast"], "the window was full: at least that many");
+    assert.deepEqual(pages.map((result) => result.rows.length), [50, 50, 50, 30]);
+    assert.deepEqual(pages.map((result) => result.hasMore), [true, true, true, false]);
+    assert.equal(new Set(pages.flatMap(ids)).size, 180, "no row on two pages");
+    const ranges = viewRequests(db, CATALOG_SEARCH_VIEW).map((request) => request.calls.find(([name]) => name === "range")).filter(Boolean);
+    assert.deepEqual(ranges.map(([, from, to]) => [from, to]), [[0, 179]], "one window, read once, shared by the pages");
+  });
+
+  it("a one-word search is paged by the database, and a count of 1,000 or more says it is a guess (problem 3)", async () => {
+    const { searchPokemonCatalog, CATALOG_SEARCH_VIEW } = await loadService();
+    const few = Array.from({ length: 120 }, (_, index) => pokemon(`ev-${index}`, { name: `Eevee ${index}`, catalog_item_type: "card", card_number: String(index + 1) }));
+    let db = fakeCatalogDb({ [CATALOG_SEARCH_VIEW]: few });
+    const first = await searchPokemonCatalog({ supabase: db, query: "eevee", pageSize: 50, force: true });
+    assert.equal(first.count, 120);
+    assert.equal(first.countKind, "exact");
+    assert.equal(first.hasMore, true);
+    assert.deepEqual(viewRequests(db, CATALOG_SEARCH_VIEW).map((request) => request.calls.find(([name]) => name === "range")?.slice(1)), [[0, 50]], "one row past the page says whether there is another");
+    const last = await searchPokemonCatalog({ supabase: db, query: "eevee", page: 3, pageSize: 50, force: true });
+    assert.equal(last.rows.length, 20);
+    assert.equal(last.hasMore, false);
+    assert.equal(last.count, 120);
+
+    const many = Array.from({ length: 1200 }, (_, index) => pokemon(`en-${index}`, { name: `Energy ${index}`, catalog_item_type: "card", card_number: String(index + 1) }));
+    db = fakeCatalogDb({ [CATALOG_SEARCH_VIEW]: many }, { estimate: 3400 });
+    const guessed = await searchPokemonCatalog({ supabase: db, query: "energy", pageSize: 50, force: true });
+    assert.equal(guessed.count, 3400);
+    assert.equal(guessed.countKind, "estimate");
+    assert.equal(guessed.hasMore, true);
+    const end = await searchPokemonCatalog({ supabase: db, query: "energy", page: 24, pageSize: 50, force: true });
+    assert.deepEqual([end.rows.length, end.hasMore, end.count, end.countKind], [50, false, 1200, "exact"], "the last page knows the total");
+  });
+
+  it("every page of a search reads the catalog its first page read: any language, other games (problem 7)", async () => {
+    const { searchPokemonCatalog, CATALOG_SEARCH_VIEW, ALL_GAMES_SEARCH_VIEW } = await loadService();
+    const japanese = Array.from({ length: 70 }, (_, index) => pokemon(`jp-${index}`, { name: `Snorlax ${index}`, catalog_item_type: "card", language: "Japanese", card_number: String(index + 1) }));
+    let db = fakeCatalogDb({ [CATALOG_SEARCH_VIEW]: japanese });
+    const page1 = await searchPokemonCatalog({ supabase: db, query: "snorlax", pageSize: 50, force: true });
+    const page2 = await searchPokemonCatalog({ supabase: db, query: "snorlax", page: 2, pageSize: 50, force: true });
+    assert.deepEqual([page1.rows.length, page1.searchedLanguage, page1.hasMore], [50, "", true]);
+    assert.deepEqual([page2.rows.length, page2.searchedLanguage], [20, ""], "before, page 2 searched English again and came back empty");
+
+    const english = Array.from({ length: 60 }, (_, index) => pokemon(`jig-${index}`, { name: `Jigglypuff ${index}`, catalog_item_type: "card", card_number: String(index + 1) }));
+    const japaneseToo = english.map((row) => ({ ...row, id: `jp-${row.id}`, language: "Japanese" }));
+    db = fakeCatalogDb({ [CATALOG_SEARCH_VIEW]: [...english, ...japaneseToo] });
+    const englishPage2 = await searchPokemonCatalog({ supabase: db, query: "jigglypuff", page: 2, pageSize: 50, force: true });
+    assert.deepEqual([englishPage2.rows.length, englishPage2.searchedLanguage], [10, "English"], "English matched: page 2 stays English");
+
+    const luffy = Array.from({ length: 60 }, (_, index) => ({ id: `op-${index}`, name: `Luffy ${index}`, category: "One Piece", game: "one-piece", language: "English", catalog_item_type: "card", card_number: String(index + 1) }));
+    db = fakeCatalogDb({ [CATALOG_SEARCH_VIEW]: [], [ALL_GAMES_SEARCH_VIEW]: luffy });
+    const othersPage2 = await searchPokemonCatalog({ supabase: db, query: "luffy", page: 2, pageSize: 50, force: true, game: "auto" });
+    assert.deepEqual([othersPage2.rows.length, othersPage2.searchedGame], [10, "others"], "Pokémon has nothing on any page: page 2 is the other games' page 2");
+  });
+
+  it("a barcode or ID search pages through its matches instead of repeating page 1 (problem 8)", async () => {
+    const { searchPokemonCatalog, CATALOG_SEARCH_VIEW } = await loadService();
+    const rows = Array.from({ length: 70 }, (_, index) => pokemon(`bc-${index}`, { name: `Shared Barcode Item ${index}`, catalog_item_type: "sealed", barcode: "820650851234", is_sealed: true }));
+    const db = fakeCatalogDb({ [CATALOG_SEARCH_VIEW]: rows });
+    const first = await searchPokemonCatalog({ supabase: db, query: "820650851234", barcode: "820650851234", mode: "barcode", pageSize: 50, force: true });
+    const second = await searchPokemonCatalog({ supabase: db, query: "820650851234", barcode: "820650851234", mode: "barcode", page: 2, pageSize: 50, force: true });
+    assert.deepEqual([first.rows.length, first.count, first.hasMore], [50, 70, true]);
+    assert.deepEqual([second.rows.length, second.count, second.hasMore], [20, 70, false]);
+    assert.equal(ids(first).filter((id) => ids(second).includes(id)).length, 0, "page 2 is not page 1 again");
+  });
+
+  it("suggestions search the box's game and language, and its filters reach the bundled suggestions too (problem 14)", async () => {
+    const { getCatalogRecommendations, getCachedCatalogRecommendations, catalogRowFitsSearchFilters, ALL_GAMES_SEARCH_VIEW, CATALOG_SEARCH_VIEW } = await loadService();
+    const scar = { id: "lor-1", name: "Scar - Mastermind", category: "Disney Lorcana", game: "lorcana", language: "English", catalog_item_type: "card", card_number: "1" };
+    const db = fakeCatalogDb({ [CATALOG_SEARCH_VIEW]: [], [ALL_GAMES_SEARCH_VIEW]: [scar] });
+    const result = await getCatalogRecommendations({ supabase: db, query: "mastermind", game: "lorcana", limit: 5 });
+    assert.ok(result.suggestions.some((suggestion) => suggestion.product?.id === "lor-1"));
+    assert.ok(viewRequests(db, ALL_GAMES_SEARCH_VIEW).every((request) => request.calls.some(([name, column, value]) => name === "eq" && column === "game" && value === "lorcana")));
+    assert.ok(getCachedCatalogRecommendations({ query: "mastermind", limit: 5, game: "lorcana" }));
+    assert.equal(getCachedCatalogRecommendations({ query: "mastermind", limit: 5 }), null, "a Pokémon box does not reuse a Lorcana box's suggestions");
+
+    const englishPikachu = { name: "Pikachu", game: "pokemon", language: "English", catalog_item_type: "card", marketPrice: 2 };
+    assert.equal(catalogRowFitsSearchFilters(englishPikachu, { language: "Japanese" }), false);
+    assert.equal(catalogRowFitsSearchFilters(scar, { language: "Japanese" }), true, "other games are filed in English and ignore the Language choice");
+    assert.equal(catalogRowFitsSearchFilters(englishPikachu, { game: "others" }), false);
+    assert.equal(catalogRowFitsSearchFilters(englishPikachu, { game: "auto" }), true);
+    assert.equal(catalogRowFitsSearchFilters(englishPikachu, { productGroup: "Sealed" }), false);
+    assert.equal(catalogRowFitsSearchFilters(englishPikachu, { dataFilter: "Missing price" }), false);
+
+    const box = flat(read("src/components/SmartCatalogSearchBox.jsx"));
+    assert.match(box, /\.filter\(\(result\) => catalogRowFitsSearchFilters\(result\.item \|\| \{\}, \{ productGroup, dataFilter, game, language \}\)\)/);
+    assert.match(box, /\.filter\(\(suggestion\) => typeof suggestionFilter !== "function" \|\| suggestionFilter\(suggestion\)\)/, "a box's own filter reaches the bundled suggestions");
+    assert.match(box, /dataFilter, game, language, mapRow: mapRowRef\.current,/);
+    assert.match(box, /getCachedCatalogRecommendations\(\{ query: deferredValue, productGroup, dataFilter, limit: maxSuggestions, game, language \}\)/);
+    assert.match(flat(read("src/App.jsx")), /dataFilter=\{catalogDataFilter\} game=\{catalogGame\} language=\{catalogLanguageFilter\}/, "the Market's box follows its Game and Language choices");
+  });
+
+  it("the count says when it is a guess or a floor, on the Market, the Catalog page and the status line (problem 3)", () => {
+    assert.equal(catalogCountWords(120), "120");
+    assert.equal(catalogCountWords(3400, "estimate"), "about 3400");
+    assert.equal(catalogCountWords(180, "atLeast"), "at least 180");
+    assert.equal(catalogCountWords(null, "estimate"), "many");
+    assert.equal(catalogResultCount({ total: 3400, kind: "estimate", query: "energy" }).headline, "About 3400 catalog results for “energy”.");
+    assert.equal(catalogResultCount({ total: 180, kind: "atLeast" }).headline, "At least 180 catalog results.");
+    assert.equal(catalogResultCount({ total: 120 }).countLabel, "120");
+    const market = flat(read("src/pages/Market.jsx"));
+    assert.match(market, /\$\{marketCount\.countLabel\} results/);
+    const app = flat(read("src/App.jsx"));
+    assert.match(app, /of \$\{catalogCountWords\(totalCount, countKind\)\} catalog matches\./);
+    assert.match(app, /catalogResultCountKind: supabaseCatalogStatus\.countKind \|\| "exact",/);
   });
 });
