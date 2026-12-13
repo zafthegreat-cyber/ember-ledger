@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildRestockMapRows, describeLatestReport, RESTOCK_MAP_RECENT_HOURS } from "../src/features/restocks/restockMapRows.js";
+import { CITY_ONLY_ZOOM, openingAfterReports, openingView } from "../src/features/restocks/restockMapOpening.mjs";
 
 const now = Date.parse("2026-11-17T18:00:00Z");
 const hoursAgo = (h) => new Date(now - h * 3600000).toISOString();
@@ -71,8 +72,51 @@ test("wiring: Find > Restocks loads the state's store directory and the map wait
   assert.match(read("src/features/flipScout/screens/RestocksScreen.jsx"), /storesLoading=\{Boolean\(restockMap\.storesLoading\)\}/);
   const card = read("src/features/restocks/RestockMapCard.jsx");
   assert.match(card, /pins=\{storesLoading \? \[\] : pins\}/, "no guessed pins while the directory loads");
-  assert.match(card, /busiestPoints\(/, "with nothing reported or followed it opens on the busiest town");
+  assert.match(read("src/features/restocks/restockMapOpening.mjs"), /busiestPoints\(/, "with nothing reported or followed it opens on the busiest town");
   assert.doesNotMatch(card, /maxPins: 60\b/, "pins follow the map instead of a fixed 60");
+});
+
+const pin = (id, lat, lng, extra = {}) => ({ id, lat, lng, estimated: false, followed: false, ...extra, row: { report: extra.report || null } });
+const norfolk = [pin("n1", 36.85, -76.28), pin("n2", 36.86, -76.27), pin("n3", 36.84, -76.29)];
+
+test("opening view: the chosen area, else reported or followed stores, else the busiest town", () => {
+  const area = { lat: 33.4, lng: -111.9 };
+  assert.deepEqual(openingView(norfolk, { area, radius: 10 }), { center: area, zoom: 11, firstId: "n1" });
+  const quiet = openingView([pin("f1", 38.85, -77.3), ...norfolk]);
+  assert.deepEqual(quiet.fit.map((item) => item.id).sort(), ["n1", "n2", "n3"], "nothing reported: the busiest town");
+  const reported = openingView([pin("f1", 38.85, -77.3, { report: {} }), ...norfolk]);
+  assert.deepEqual([reported.fit.map((item) => item.id), reported.firstId], [["f1"], "f1"]);
+  const followed = openingView([pin("f1", 38.85, -77.3, { followed: true, estimated: true }), ...norfolk]);
+  assert.deepEqual([followed.firstId, followed.maxZoom], ["f1", CITY_ONLY_ZOOM], "a store placed by city opens on the town, not closer");
+  assert.equal(openingView([]).firstId, "");
+});
+
+test("reports that load after the map opened change where it opens, once there is one to show", () => {
+  const opening = { ...openingView(norfolk), key: "stores:ready" };
+  assert.deepEqual(openingAfterReports(opening, norfolk), {}, "no reported or followed store: nothing changes");
+  assert.deepEqual(openingAfterReports(opening, []), {});
+  const late = [pin("f1", 38.85, -77.3, { report: {} }), ...norfolk];
+  const moved = openingAfterReports(opening, late);
+  assert.deepEqual([moved.firstId, moved.fit.map((item) => item.id)], ["f1", ["f1"]]);
+  assert.notEqual(moved.key, opening.key, "a new key is what moves the map");
+  const known = { ...openingView(late), key: "stores:ready" };
+  assert.deepEqual(openingAfterReports(known, late), {}, "already opened there: the map stays put");
+  const area = { lat: 36.85, lng: -76.28 };
+  const inArea = openingAfterReports({ ...openingView(norfolk, { area }), key: "area:x" }, [pin("n2", 36.86, -76.27, { report: {} }), norfolk[0]], { area });
+  assert.deepEqual(inArea, { firstId: "n2" }, "with an area chosen only the store shown changes; the map stays on the area");
+});
+
+test("wiring: Find > Restocks loads reports and tells the map when they are in", async () => {
+  const { readFileSync } = await import("node:fs");
+  const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+  const app = read("src/App.jsx");
+  // Dec 13 2026: reports and followed stores loaded only on Scout, so a fresh visit to the map had neither.
+  assert.match(app, /const restockMapOpen = activeTab === "flipScout" && flipScoutView === "restocks";/);
+  assert.match(app, /const scoutDataNeeded = activeTab === "scout" \|\| restockMapOpen \|\|/);
+  assert.match(app, /\}, \[activeTab, flipScoutView, adminToolsVisible,/, "switching to Restocks inside Find loads them too");
+  // From the moment you are signed in: an admin sees the map before the profile (and so the load) is ready.
+  assert.match(app, /reportsLoading: signedInWithSupabase && !guestPreviewActive && !scoutBackendSync\.loaded && !scoutBackendSync\.error/);
+  assert.match(read("src/features/flipScout/screens/RestocksScreen.jsx"), /reportsLoading=\{Boolean\(restockMap\.reportsLoading\)\}/);
 });
 
 test("with a chosen area, only nearby stores show, nearest first, followed stores kept", () => {

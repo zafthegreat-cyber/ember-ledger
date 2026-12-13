@@ -8,6 +8,7 @@
 // Nov 28 2026 ("fix the blurry tiles on high-DPI screens"): the streets are drawn with MapLibre for the
 // screen's real pixels (checked on a 2x phone) and sit exactly under the pins; when the style cannot load,
 // the OSM pictures come back with their Referer and credit.
+// Dec 13 2026: reports that load after the map opened re-center it once, unless the map is already in use.
 // Map pictures and the map style are answered locally so the test never calls a map server.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -22,6 +23,97 @@ const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
 const STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
 // A one-layer style: enough for MapLibre to draw, with nothing fetched from the internet.
 const STYLE = JSON.stringify({ version: 8, sources: {}, layers: [{ id: "land", type: "background", paint: { "background-color": "#d8d2c8" } }] });
+// Reports come from the server a moment after the stores, and the app's local test mode never asks it. So the
+// card is drawn alone on an empty page of the app's own server, with reports handed to it late.
+// Two towns about 170 miles apart: the map opens on the busier one (Norfolk); the late report is in Fairfax.
+async function checkLateReports(browser) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce", serviceWorkers: "block" });
+  await context.route("https://tile.openstreetmap.org/**", (route) => route.fulfill({ status: 200, contentType: "image/png", body: PIXEL }));
+  await context.route("https://tiles.openfreemap.org/**", (route) => (route.request().url() === STYLE_URL ? route.fulfill({ status: 200, contentType: "application/json", body: STYLE }) : route.fulfill({ status: 404, body: "" })));
+  await context.route("**/__qa/late-reports", (route) => route.fulfill({ status: 200, contentType: "text/html", body: '<!doctype html><html><body><main id="root" class="app" data-theme="light"></main></body></html>' }));
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  try {
+    await page.goto(`${appUrl.origin}/__qa/late-reports`, { waitUntil: "load" });
+    await page.evaluate(async () => {
+      // What the app's page sets up for the dev server's React plugin.
+      Object.assign(window, { $RefreshReg$: () => {}, $RefreshSig$: () => (type) => type, __vite_plugin_react_preamble_installed__: true });
+      // The app's own copy of React, at the address its entry file uses.
+      const entry = await (await fetch("/src/main.jsx")).text();
+      const address = (name) => new RegExp('"([^"]*/' + name + '\\.js[^"]*)"').exec(entry)[1];
+      const load = (url) => import(url).then((module) => module.default || module);
+      const React = await load(address("react"));
+      const { createRoot } = await load(address("react-dom_client"));
+      await import("/src/index.css");
+      await import("/src/App.css");
+      const { default: RestockMapCard } = await import("/src/features/restocks/RestockMapCard.jsx");
+      const town = (prefix, count, lat, lng, city) => Array.from({ length: count }, (_, index) => ({ id: prefix + index, name: city + " Store " + index, retailer: "Target", city, state: "VA", latitude: lat + index * 0.004, longitude: lng + index * 0.004 }));
+      const stores = [...town("n", 12, 36.85, -76.28, "Norfolk"), ...town("f", 4, 38.85, -77.3, "Fairfax")];
+      const report = (storeId) => ({ storeId, status: "confirmed", productName: "Booster box", observedAt: new Date(Date.now() - 3600000).toISOString() });
+      let root = null;
+      const show = (props) => root.render(React.createElement(RestockMapCard, { stores, stateCode: "VA", isFollowed: () => false, onReportAtStore: () => {}, ...props }));
+      window.qaOpen = () => { root?.unmount(); root = createRoot(document.getElementById("root")); show({ reports: [], reportsLoading: true }); };
+      window.qaReports = (...ids) => show({ reports: ids.map(report), reportsLoading: false });
+    });
+    const map = page.locator(".restock-slippy");
+    const center = async () => (await map.getAttribute("data-center")).split(",").map(Number);
+    const storeCard = page.locator(".restock-map-card__store-copy strong");
+    const near = (spot, lat, lng) => Math.abs(spot[0] - lat) < 0.3 && Math.abs(spot[1] - lng) < 0.3;
+    const open = async () => {
+      await page.evaluate(() => window.qaOpen());
+      await expect.poll(async () => near(await center(), 36.87, -76.26), { message: "With no reports yet, the map opens on the busiest town", timeout: 15000 }).toBe(true);
+      await expect(storeCard).toHaveText(/^Norfolk Store/);
+    };
+
+    await open();
+    await page.evaluate(() => window.qaReports("f1"));
+    await expect.poll(async () => near(await center(), 38.854, -77.296), { message: "Late reports re-center an untouched map on the reported store", timeout: 5000 }).toBe(true);
+    await expect(storeCard).toHaveText("Fairfax Store 1");
+    await expect(page.locator(".restock-pin.is-selected.is-confirmed")).toBeVisible();
+
+    // Only the first load does that: a report that comes in afterwards leaves the map where it is.
+    const settled = await center();
+    await page.evaluate(() => window.qaReports("n3", "f1"));
+    await expect(page.locator(".restock-map-card__head p")).toHaveText(/^2 stores with a report/);
+    await page.waitForTimeout(300);
+    assert.deepEqual(await center(), settled, "A later report does not move the map");
+
+    // Someone already using the map keeps their place: a drag, a button on the map, or a button in the card.
+    const uses = {
+      "a drag": async () => {
+        const box = await page.locator(".restock-slippy__canvas").boundingBox();
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(box.x + box.width / 2 - 60, box.y + box.height / 2 - 30, { steps: 4 });
+        await page.mouse.up();
+      },
+      "the zoom button": () => page.getByRole("button", { name: "Zoom in", exact: true }).click(),
+      "an arrow key": async () => { await page.locator(".restock-slippy__canvas").focus(); await page.keyboard.press("ArrowRight"); },
+      "a button in the card": () => page.getByRole("button", { name: "Report here", exact: true }).click(),
+    };
+    for (const [name, use] of Object.entries(uses)) {
+      await open();
+      await use();
+      await page.waitForTimeout(300);
+      const kept = await center();
+      const shownStore = await storeCard.innerText();
+      await page.evaluate(() => window.qaReports("f1"));
+      await expect(page.locator(".restock-map-card__head p")).toHaveText(/^1 store with a report/);
+      await page.waitForTimeout(300);
+      assert.deepEqual(await center(), kept, `After ${name}, late reports leave the map alone`);
+      assert.equal(await storeCard.innerText(), shownStore, `After ${name}, the store under the map stays the same`);
+    }
+    assert.deepEqual(errors, [], "No page errors");
+    console.log("PASS restock map late reports");
+  } catch (error) {
+    await page.screenshot({ path: path.join(output, "late-reports-failure.png") }).catch(() => {});
+    throw error;
+  } finally {
+    await context.close();
+  }
+}
+
 // style "ok": the sharp base map draws (on the narrowest phone, where its two-part credit is tightest).
 // style "down": its style fails, so the OSM pictures are the fallback.
 const cases = [{ width: 320, height: 568, theme: "light", scale: 2, style: "ok" }, { width: 390, height: 844, theme: "dark", scale: 3, style: "down" }];
@@ -31,6 +123,8 @@ const cases = [{ width: 320, height: 568, theme: "light", scale: 2, style: "ok" 
   const browser = await chromium.launch({ headless: true, args: ["--enable-unsafe-swiftshader"] });
   let step = "start"; let page;
   try {
+    step = "late reports";
+    await checkLateReports(browser);
     for (const item of cases) {
       const prefix = `${item.width}-${item.theme}`;
       const context = await browser.newContext({ viewport: { width: item.width, height: item.height }, deviceScaleFactor: item.scale, colorScheme: item.theme, reducedMotion: "reduce", serviceWorkers: "block", hasTouch: false, geolocation: { latitude: 38.3032, longitude: -77.4605 }, permissions: ["geolocation"] });
@@ -110,7 +204,8 @@ const cases = [{ width: 320, height: 568, theme: "light", scale: 2, style: "ok" 
         assert.equal(await card.locator('.restock-slippy__vector [tabindex]:not([tabindex="-1"])').count(), 0, "The base map adds nothing to tab through");
         assert.equal(await card.locator(".restock-slippy__vector").getAttribute("aria-hidden"), "true", "Screen readers hear the map once, not MapLibre's own region");
       } else {
-        assert.ok(tileRequests > 0, "Map pictures are requested");
+        // The browser asks for the pictures a moment after the map switches to them.
+        await expect.poll(() => tileRequests, { message: "Map pictures are requested" }).toBeGreaterThan(0);
         // OpenStreetMap's tile policy (Nov 27 2026): browsers send a Referer with every tile.
         assert.deepEqual([...tileReferers], [`${appUrl.origin}/`], `Every tile request sends the site as its Referer (${[...tileReferers].join(", ")})`);
         assert.equal(await card.locator(".restock-slippy__vector").count(), 0, "The base map that could not draw is gone");
@@ -208,7 +303,7 @@ const cases = [{ width: 320, height: 568, theme: "light", scale: 2, style: "ok" 
       await page.mouse.move(from.x + 260, from.y + 180, { steps: 8 });
       await page.mouse.up();
       if (sharp) await baseUnderPins("Dragged far");
-      else assert.ok(tileRequests > requestsBefore, "Moving the map loads new map pictures (the old map could only shift about 50 px)");
+      else await expect.poll(() => tileRequests, { message: "Moving the map loads new map pictures (the old map could only shift about 50 px)" }).toBeGreaterThan(requestsBefore);
       step = `${prefix}: keyboard`;
       const beforeKeys = await center();
       await canvas.focus();
