@@ -240,10 +240,6 @@ export function defaultStoreRegionForState(value = DEFAULT_STORE_STATE_CODE) {
   return getStoreDirectoryState(value)?.defaultRegion || "";
 }
 
-export function otherStoreRegionForState(value = DEFAULT_STORE_STATE_CODE) {
-  return getStoreDirectoryState(value)?.otherRegion || "";
-}
-
 export function storeStateForRegion(region = "") {
   return REGION_STATE.get(String(region || "").trim()) || "";
 }
@@ -328,12 +324,6 @@ export function storeStatesNear(lat, lon, miles = 25, limit = 6) {
     .sort((a, b) => a.km - b.km || a.code.localeCompare(b.code))
     .slice(0, limit)
     .map((entry) => entry.code);
-}
-
-export function storeStateFromCoords(lat, lon) {
-  const coords = storeCoords({ latitude: lat, longitude: lon });
-  if (!coords) return "";
-  return nearestRegion(coords, STORE_DIRECTORY_STATES, 150)?.state || "";
 }
 
 // Best guess at a supported state from free-text home area ("23320",

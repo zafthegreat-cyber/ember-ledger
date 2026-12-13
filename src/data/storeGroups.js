@@ -1,10 +1,4 @@
-import {
-  defaultStoreRegionForState,
-  getStoreDirectoryState,
-  otherStoreRegionForState,
-  storeRegionsForState,
-  storeStateName,
-} from "./storeStates.js";
+import { defaultStoreRegionForState, storeStateName } from "./storeStates.js";
 
 export const STORE_GROUP_ORDER = [
   "Target",
@@ -27,17 +21,8 @@ export const STORE_GROUP_ORDER = [
 // Virginia names are kept for existing callers; every directory state and its
 // regions (VA, MD, DC and NC have regions) live in storeStates.js.
 export const STORE_COUNTRY = "United States";
-export const VIRGINIA_STORE_COUNTRY = STORE_COUNTRY;
 export const VIRGINIA_STORE_STATE = storeStateName("VA");
-export const VIRGINIA_STORE_STATE_CODE = "VA";
 export const DEFAULT_VIRGINIA_REGION = defaultStoreRegionForState("VA");
-
-export const VIRGINIA_REGIONS = storeRegionsForState("VA");
-
-export const VIRGINIA_REGION_CITY_HINTS = Object.fromEntries([
-  ...getStoreDirectoryState("VA").regions.map((region) => [region.name, region.cities]),
-  [otherStoreRegionForState("VA"), []],
-]);
 
 export const STORE_RETAILERS = [
   "Walmart",
@@ -71,8 +56,6 @@ export const STORE_RETAILERS = [
   "Bookstores",
   "Other Pokemon-carrying Retailers",
 ];
-
-export const VIRGINIA_RETAILERS = STORE_RETAILERS;
 
 export const POKEMON_STOCK_LIKELIHOOD_OPTIONS = [
   "high",
@@ -116,38 +99,3 @@ export const CHAIN_CONFIDENCE_DEFAULTS = {
   Bookstores: { carriesPokemonLikely: true, pokemonConfidence: "medium" },
   "Other Pokemon-carrying Retailers": { carriesPokemonLikely: true, pokemonConfidence: "unknown" },
 };
-
-export const VIRGINIA_STORE_IMPORT_FIELDS = [
-  "retailer",
-  "store_name",
-  "nickname",
-  "address",
-  "city",
-  "state",
-  "zip_code",
-  "region",
-  "phone",
-  "store_number",
-  "retailer_store_id",
-  "latitude",
-  "longitude",
-  "source",
-  "source_url",
-  "notes",
-  "country",
-  "active",
-  "pokemon_stock_likelihood",
-  "last_verified_at",
-  "verified_by",
-  "confidence",
-  "store_type",
-  "family_friendly_approved",
-  "supports_kids_access",
-  "supports_msrp_or_reasonable_pricing",
-  "agreed_to_community_motto",
-  "offers_kid_events",
-  "offers_trade_nights",
-  "advertising_partner",
-  "featured_partner",
-  "partner_notes",
-];

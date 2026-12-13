@@ -92,17 +92,3 @@ export const VIRGINIA_STORE_SEED_STATUS = [
     instructions: "Cached directory matches only. Restocks restock confidence still comes from user reports and history.",
   },
 ];
-
-export async function loadVirginiaStoreSeedStatus() {
-  if (typeof fetch !== "function") return VIRGINIA_STORE_SEED_STATUS;
-  try {
-    const generatedRows = await loadGeneratedVirginiaStores();
-    return VIRGINIA_STORE_SEED_STATUS.map((status) =>
-      status.source === "openstreetmap-overpass-cache"
-        ? { ...status, count: generatedRows.length }
-        : status
-    );
-  } catch {
-    return VIRGINIA_STORE_SEED_STATUS;
-  }
-}
