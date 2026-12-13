@@ -4,12 +4,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { projectedUnitValue, remainingStockCost, savedTotalCost, savedUnitCost } from "../src/utils/businessInventoryTotals.mjs";
 import { suggestedInventorySaleCogsMajorUnits } from "../src/features/flipScout/exactInventoryCost.js";
-import { saleCostIsMissing, salesToReviewCost, saleWithCost } from "../src/utils/saleCostReview.mjs";
+import { saleCostIsMissing, saleCostUnknown, salesToReviewCost, saleWithCost } from "../src/utils/saleCostReview.mjs";
 import { isCompletedSale, localDay, monthLabel, profitByMonth, saleForDisplay, saleItemName } from "../src/utils/salesHistory.mjs";
 import { readSellSales, soldUnitsByItem, unitsLeft, unitsLeftAfterSellSales } from "../src/utils/sellStock.mjs";
 import { notesWithItemPurpose, notesWithoutPurpose, readLegacyPurpose, savedItemPurpose, writeLegacyPurpose } from "../src/utils/legacyPurposeMetadata.mjs";
 import { profitCostNotice } from "../src/utils/sellNotices.mjs";
 import { FLIP_SCOUT_STORAGE_KEY } from "../src/features/flipScout/constants.js";
+import { getDashboardSummary, getSaleReportingProjection } from "../src/features/flipScout/selectors.js";
+import { calculateSaleResults } from "../src/features/flipScout/calculations.js";
 import { routeStateFromPath } from "../src/utils/appRouteState.js";
 
 const read = (path) => fs.readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -27,6 +29,39 @@ test("the cost typed when an item was added is the cost of its sale", () => {
   assert.equal(savedTotalCost({ id: "y", quantity: 4, allocatedItemCost: 50, unitCost: 1 }), 50);
 });
 
+test("a $10 card sold for $30 with a $4 fee made $16, and a new cost counts from the next sale", () => {
+  const profit = (item) => calculateSaleResults({ grossSalePrice: "30", sellingFees: "4", allocatedCostOfGoodsSold: suggestedInventorySaleCogsMajorUnits(item, [], 1) }).realizedProfit;
+  assert.equal(profit(card), 16);
+  assert.equal(profit({ ...card, unitCost: 12 }), 14);
+});
+
+test("a sale with no known cost has no profit, and totals leave it out", () => {
+  const saved = { ...sale, netProceeds: 26, realizedProfit: 26 };
+  assert.equal(saleCostUnknown(saved), true);
+  assert.equal(getSaleReportingProjection(saved, {}).costKnown, false);
+  // "It was free" and a cost are both answers.
+  assert.equal(saleCostUnknown(saleWithCost(saved, "0")), false);
+  assert.equal(saleCostUnknown(saleWithCost(saved, 10)), false);
+  // Records that hold only the finished numbers: the profit shows a cost came off.
+  assert.equal(saleCostUnknown({ netProceeds: 43, realizedProfit: 21 }), false);
+  assert.equal(saleCostUnknown({ ...oldSale, costBasis: 0 }), true);
+  assert.equal(saleCostUnknown(saleForDisplay(oldSale)), false);
+  const known = { ...saleWithCost(saved, 10), id: "known" };
+  const summary = getDashboardSummary({ sales: [saved, known], inventory: [], deals: [], purchases: [], expenses: [] });
+  assert.deepEqual([summary.realizedProfit, summary.salesWithoutCost], [16, 1]);
+  const [month] = profitByMonth({ sales: [saved, known] });
+  assert.deepEqual([month.sales, month.unknown, month.revenue, month.profit], [2, 1, 60, 16]);
+});
+
+test("every place that shows a sale's profit says when its cost is not known", () => {
+  assert.match(read("src/components/SaleFormFields.jsx"), /costUnknown\?'Not known'/);
+  assert.match(read("src/components/SaleSavedReceipt.jsx"), /saleCostUnknown\(sale\)\?/);
+  assert.match(read("src/components/MonthlyProfit.jsx"), /noProfitYet \? 'Not known'/);
+  const page = read("src/pages/EverydayWorkspaces.jsx");
+  assert.equal((page.match(/effectiveProfit\)/g) || []).length, 1, "only the helper that checks the cost may print a sale's profit");
+  assert.match(read("src/features/workspaces/WorkspaceHomePage.jsx"), /view\.thisMonth\.unknown === view\.thisMonth\.sales \? "Not known"/);
+});
+
 test("the seller's own price comes before what an item is worth", () => {
   assert.equal(projectedUnitValue({ marketValue: 110, marketPrice: 110, salePrice: 125 }), 125);
   assert.equal(projectedUnitValue({ marketValue: 110, salePrice: 0 }), 110);
@@ -36,7 +71,7 @@ test("the seller's own price comes before what an item is worth", () => {
 test("sales saved with no cost are listed with the profit they should have had", () => {
   const [row, ...rest] = salesToReviewCost([sale], [card]);
   assert.equal(rest.length, 0);
-  assert.deepEqual([row.cost, row.profitBefore, row.profitAfter], [10, 26, 16]);
+  assert.deepEqual([row.cost, row.profitAfter], [10, 16]);
   const fixed = saleWithCost({ ...sale, _recordOrigin: "repository" }, row.cost);
   assert.equal(fixed.realizedProfit, 16);
   assert.equal(fixed._recordOrigin, undefined);
@@ -45,14 +80,16 @@ test("sales saved with no cost are listed with the profit they should have had",
   assert.equal(sale.allocatedCostOfGoodsSold, 0);
 });
 
-test("a typed 0 is an answer, and drafts, returns, old-page sales and items with no cost are left out", () => {
+test("a typed 0 is an answer, and drafts, returns and old-page sales are left out", () => {
   assert.equal(saleCostIsMissing({ allocatedCostOfGoodsSold: "0" }), false);
   assert.equal(saleCostIsMissing({ allocatedCostOfGoodsSold: "" }), true);
   const left = (change, item = card) => salesToReviewCost([{ ...sale, ...change }], [item]).length;
   assert.equal(left({ allocatedCostOfGoodsSold: "0" }), 0);
   assert.equal(left({ status: "Draft" }), 0);
   assert.equal(left({ _recordOrigin: "legacy" }), 0);
-  assert.equal(left({}, { ...card, unitCost: 0 }), 0);
+  // An item with no cost, or one that is gone, is listed too: the person types the cost.
+  assert.equal(salesToReviewCost([sale], [{ ...card, unitCost: 0 }])[0].cost, null);
+  assert.equal(salesToReviewCost([sale], [])[0].cost, null);
   assert.equal(left({}, { ...card, provenanceManaged: true }), 0);
 });
 
@@ -111,7 +148,7 @@ test("an item put up for sale stays for sale after it is saved and loaded", () =
 });
 
 test("the profit warning counts sales saved without a cost", () => {
-  assert.match(profitCostNotice({ salesMissingCost: 2 }), /^Profit may be too high: 2 sales were saved without a cost\./);
+  assert.equal(profitCostNotice({ salesMissingCost: 2 }), "Not counted in profit: 2 sales with no saved cost.");
   assert.equal(profitCostNotice({}), "");
 });
 

@@ -29123,8 +29123,8 @@ function renderForgeBusinessCommandPanel() {
                 </div>
                 <dl>
                   <div><dt>Gross</dt><dd>{money(sale.grossSale || sale.finalSalePrice || 0)}</dd></div>
-                  <div><dt>Cost</dt><dd>{money(sale.costBasis || sale.itemCost || 0)}</dd></div>
-                  <div><dt>Profit</dt><dd>{money(sale.estimatedProfitLoss ?? sale.netProfit ?? 0)}</dd></div>
+                  <div><dt>Cost</dt><dd>{Number(sale.costBasis || sale.itemCost) ? money(sale.costBasis || sale.itemCost) : "Not recorded"}</dd></div>
+                  <div><dt>Profit</dt><dd>{Number(sale.costBasis || sale.itemCost) ? money(sale.estimatedProfitLoss ?? sale.netProfit ?? 0) : "Not known"}</dd></div>
                 </dl>
               </article>
             )) : (
@@ -47407,8 +47407,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         <div className="preview-grid sales-record-metrics">
           <div><span>Gross</span><strong>{money(sale.grossSale)}</strong></div>
           <div><span>Net proceeds</span><strong>{money(sale.netProceeds || sale.grossSale - sale.platformFees - sale.shippingCost)}</strong></div>
-          <div><span>Cost basis</span><strong>{money(sale.costBasis || sale.itemCost)}</strong></div>
-          <div><span>Profit/loss</span><strong>{money(sale.estimatedProfitLoss || sale.netProfit)}</strong></div>
+          <div><span>Cost basis</span><strong>{Number(sale.costBasis || sale.itemCost) ? money(sale.costBasis || sale.itemCost) : "Not recorded"}</strong></div>
+          <div><span>Profit/loss</span><strong>{Number(sale.costBasis || sale.itemCost) ? money(sale.estimatedProfitLoss || sale.netProfit) : "Not known"}</strong></div>
         </div>
         <p className="compact-subtitle">
           Fees {money((sale.platformFees || 0) + (sale.paymentProcessingFees || 0))} | Shipping/supplies {money((sale.shippingCost || 0) + (sale.suppliesCost || 0))}

@@ -44,7 +44,8 @@ const amount = value => (Number.isFinite(Number(value)) ? Number(value) : 0);
 const cents = value => Math.round(value * 100) / 100;
 
 /**
- * Money by month, newest first. Profit is what the sales made after their costs; expenses are the
+ * Money by month, newest first. Profit is what the sales made after their costs (`unknown` counts
+ * the sales with no known cost, which have no profit yet and are left out); expenses are the
  * business part of each saved expense, and "after expenses" takes them off. Records with no date
  * are kept in their own row at the end.
  */
@@ -52,14 +53,15 @@ export function profitByMonth({ sales = [], expenses = [], state = {} } = {}) {
   const months = new Map();
   const row = date => {
     const key = monthOf(date);
-    if (!months.has(key)) months.set(key, { month: key, sales: 0, revenue: 0, profit: 0, expenses: 0 });
+    if (!months.has(key)) months.set(key, { month: key, sales: 0, unknown: 0, revenue: 0, profit: 0, expenses: 0 });
     return months.get(key);
   };
   for (const sale of sales.filter(isCompletedSale)) {
     const entry = row(sale.saleDate);
     entry.sales += 1;
     entry.revenue += amount(sale.grossSalePrice);
-    entry.profit += getSaleReportingProjection(sale, state).effectiveProfit;
+    const { costKnown, effectiveProfit } = getSaleReportingProjection(sale, state);
+    if (costKnown) entry.profit += effectiveProfit; else entry.unknown += 1;
   }
   for (const expense of expenses) {
     const share = filled(expense.businessPercentage) ? Math.min(100, Math.max(0, amount(expense.businessPercentage))) / 100 : 1;

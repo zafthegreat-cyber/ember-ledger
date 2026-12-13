@@ -6,6 +6,7 @@ import {
   inventoryRecordCostMajorUnits,
   inventorySaleAccountingProjection,
 } from "./exactInventoryCost.js";
+import { saleCostUnknown } from "../../utils/saleCostReview.mjs";
 
 export function formatCurrency(value, options = {}) {
   const parsed = safeNumber(value, 0);
@@ -70,6 +71,8 @@ export function getSaleReportingProjection(sale = {}, state = {}) {
   const returnedCogs = returns.applicationIds.length ? exactSum([exactMinor(sale.allocatedCostOfGoodsSold, "Original sale cost"), -returns.cogsReversalMinor]) / 100 : originalCogs;
   const returnedProfit = returns.applicationIds.length ? exactSum([saleNetMinor(sale), -returns.refundMinor, -exactMinor(sale.allocatedCostOfGoodsSold, "Original sale cost"), returns.cogsReversalMinor]) / 100 : originalProfit;
   const base = {
+    // False: nobody saved what the item cost, so effectiveProfit is not a profit yet.
+    costKnown: !saleCostUnknown(sale),
     originalCogs,
     cogsAdjustment: -restoredCogs,
     effectiveCogs: returnedCogs,
@@ -94,6 +97,7 @@ export function getSaleReportingProjection(sale = {}, state = {}) {
     ? safeNumber(sale.netProceeds ?? calculated.netProceeds) - effectiveCogs
     : accounting.effectiveRealizedProfitMinorUnits / 100;
   return Object.freeze({
+    costKnown: true,
     originalCogs: accounting.originalCogsMinorUnits / 100,
     cogsAdjustment: accounting.cogsAdjustmentMinorUnits / 100 - restoredCogs,
     effectiveCogs,
@@ -131,6 +135,7 @@ export function getActualVsProjectedRows(state = {}, now = new Date()) {
     const itemSales = sales.filter((sale) => sale.inventoryItemId === item.id && String(sale.status || "").toLowerCase() === "completed");
     const accounting = itemSales.map((sale) => getSaleReportingProjection(sale, state));
     const actualSalesProceeds = accounting.reduce((total, projection) => total + projection.effectiveNetProceeds, 0);
+    const profitKnown = accounting.every((projection) => projection.costKnown);
     const actualProfit = accounting.reduce((total, projection) => total + projection.effectiveProfit, 0);
     const actualCosts = itemSales.reduce((total, sale, index) => total + accounting[index].effectiveCogs + nonNegative(sale.actualOutboundShipping) + nonNegative(sale.packaging) + nonNegative(sale.sellingFees) + nonNegative(sale.paymentFees) + nonNegative(sale.otherCosts), 0);
     const realizedCogsAdjustment = accounting.reduce((total, projection) => total + projection.cogsAdjustment, 0);
@@ -156,6 +161,7 @@ export function getActualVsProjectedRows(state = {}, now = new Date()) {
       actualSalesProceeds,
       actualCosts,
       actualProfit,
+      profitKnown,
       realizedCogsAdjustment,
       realizedRoi,
       profitDifference: actualProfit - projectedProfit,
@@ -189,7 +195,9 @@ export function getDashboardSummary(state = {}, now = new Date()) {
   }, 0);
   const realizedSalesRevenue = completedSales.reduce((total, sale) => total + nonNegative(sale.grossSalePrice) - nonNegative(sale.refunds) - returnMoneyProjection(sale).refundMinor / 100, 0);
   const saleAccounting = completedSales.map((sale) => getSaleReportingProjection(sale, state));
-  const realizedProfit = saleAccounting.reduce((total, projection) => total + projection.effectiveProfit, 0);
+  // Dec 13 2026: a sale with no known cost has no profit yet, so it is counted apart.
+  const realizedProfit = saleAccounting.reduce((total, projection) => total + (projection.costKnown ? projection.effectiveProfit : 0), 0);
+  const salesWithoutCost = saleAccounting.filter((projection) => !projection.costKnown).length;
   const realizedCogs = saleAccounting.reduce((total, projection) => total + projection.effectiveCogs, 0);
   const realizedCogsAdjustment = saleAccounting.reduce((total, projection) => total + projection.cogsAdjustment, 0);
   const expenseTotal = expenses.reduce((total, expense) => total + nonNegative(expense.amount) * Math.min(1, nonNegative(expense.businessPercentage || 100) / 100), 0);
@@ -222,6 +230,7 @@ export function getDashboardSummary(state = {}, now = new Date()) {
     projectedInventoryValue,
     realizedSalesRevenue,
     realizedProfit,
+    salesWithoutCost,
     realizedCogs,
     realizedCogsAdjustment,
     expenseTotal,

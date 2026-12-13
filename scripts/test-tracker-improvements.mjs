@@ -811,16 +811,16 @@ describe("#67 Spark requests and gifts show where they stand and what to do next
 });
 
 describe("#32 profit says when costs are missing", () => {
-  it("names the lots that still need a split and the items with no cost", () => {
-    assert.equal(profitCostNotice({ lotsNeedingSplit: 0, itemsMissingCost: 0 }), "");
-    assert.equal(profitCostNotice({ lotsNeedingSplit: 1, itemsMissingCost: 0 }), "Profit may be too high: 1 purchase lot still needs its cost split. Profit only counts costs that are recorded.");
-    assert.equal(profitCostNotice({ lotsNeedingSplit: 2, itemsMissingCost: 3 }), "Profit may be too high: 2 purchase lots still need their cost split and 3 items have no cost. Profit only counts costs that are recorded.");
+  it("names the lots that still need a split and the sales left out of the profit", () => {
+    assert.equal(profitCostNotice({ lotsNeedingSplit: 0, salesMissingCost: 0 }), "");
+    assert.equal(profitCostNotice({ lotsNeedingSplit: 1 }), "Profit may be too high: 1 purchase lot still needs its cost split.");
+    assert.equal(profitCostNotice({ lotsNeedingSplit: 2, salesMissingCost: 3 }), "Not counted in profit: 3 sales with no saved cost. Profit may be too high: 2 purchase lots still need their cost split.");
   });
   it("the notice sits under the profit tiles in Sales and Reports, with a way to fix it", () => {
     const page = read("src/pages/EverydayWorkspaces.jsx");
-    // Dec 13 2026 (seller review): only items that have sold can make the profit wrong, and sales saved with no cost count too.
-    assert.ok(page.includes("const soldWithoutCost = missingInventoryCost.filter((row) => soldFor(row) > 0);"));
-    assert.ok(page.includes("profitCostNotice({ lotsNeedingSplit: unallocatedLots.length, itemsMissingCost: soldWithoutCost.length, salesMissingCost: view === \"sales\" ? 0 : salesWithoutCost.length })"));
+    // Dec 13 2026: a sale with no known cost is left out of the profit, and the notice says how many.
+    assert.ok(page.includes("(row.costKnown ? row.effectiveProfit : 0)"));
+    assert.ok(page.includes("profitCostNotice({ lotsNeedingSplit: unallocatedLots.length, salesMissingCost: view === \"sales\" ? Math.max(0, unknownCostSales - salesWithoutCost.length) : unknownCostSales })"));
     assert.ok(page.includes("{completedSales.length ? profitNoticeBlock : null}"));
     assert.ok(page.includes("{ label: \"Expenses\", value: money(allExpenses.reduce((sum, row) => sum + number(row.amount), 0)) }]} />{profitNoticeBlock}"));
     assert.ok(page.includes("<QuietButton onClick={reviewCosts}>Review costs</QuietButton>"));

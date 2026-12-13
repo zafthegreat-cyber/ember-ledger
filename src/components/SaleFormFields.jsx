@@ -4,6 +4,7 @@ import { DetailList, SelectField, TextField } from './operations/RecordExperienc
 import { BottomSheet, EmptyState, QuietButton, SearchField } from './operations/OperationsUI.jsx';
 import { SALE_STATUSES } from '../features/flipScout/constants.js';
 import { possibleDuplicateSales, saleStockPreview, saleCalculationRows } from '../utils/saleReviewPresentation.mjs';
+import { saleCostIsMissing } from '../utils/saleCostReview.mjs';
 import './sell-simple.css';
 
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
@@ -30,7 +31,10 @@ export default function SaleFormFields({ form, set, selectedInventory, choices, 
   const shown=choices.length>CHOICE_LIMIT?[...choices.filter(option=>option.value===form.inventoryItemId),...choices.filter(option=>option.value!==form.inventoryItemId&&!option.disabled)].slice(0,CHOICE_LIMIT):choices;
   const hiddenChoices=choices.length>CHOICE_LIMIT?choices.filter(option=>!option.disabled).length-shown.filter(option=>!option.disabled).length:0;
   const costMissing=Boolean(selectedInventory)&&!managed&&!(Number(suggestedCogs)>0);
-  const costField=amount('allocatedCostOfGoodsSold','What you paid',{disabled:managed,value:managed?suggestedCogs:form.allocatedCostOfGoodsSold??'',helper:managed?'The exact cost from your purchase. It can\'t be changed here.':costMissing?`This item has no saved cost. ${count>1?`Enter the total for all ${count}, or leave`:'Leave'} it blank if you don't know.`:`Leave blank to use ${money(suggestedCogs)}, from the item.`});
+  // A blank cost uses the item's own. With neither, and on a sale saved before without one, there is no profit to show yet.
+  const costUnknown=!managed&&saleCostIsMissing(form)&&(costMissing||form.allocatedCostOfGoodsSold!==''||!selectedInventory);
+  const savedWithoutCost=!managed&&form.allocatedCostOfGoodsSold===0;
+  const costField=amount('allocatedCostOfGoodsSold','What you paid',{disabled:managed,value:managed?suggestedCogs:savedWithoutCost?'':form.allocatedCostOfGoodsSold??'',helper:managed?'The exact cost from your purchase. It can\'t be changed here.':costMissing?`This item has no saved cost. ${count>1?`Enter the total for all ${count}, or leave`:'Leave'} it blank if you don't know.`:savedWithoutCost?`This sale was saved without a cost. The item cost ${money(suggestedCogs)}. Enter 0 if it was free.`:`Leave blank to use ${money(suggestedCogs)}, from the item.`});
   return <>
     {nothingToSell ? <div className="is-wide"><EmptyState title="Nothing to sell yet" action={onAddInventory ? <QuietButton onClick={onAddInventory}>Add inventory</QuietButton> : null}>Add an item to your inventory first. Sold-out items stay in your history.</EmptyState></div> : null}
     {choices.length>=SEARCH_FROM||inventoryQuery?<SearchField label="Find the item" value={inventoryQuery} onChange={onInventoryQuery} placeholder="Name, barcode or storage" />:null}
@@ -44,9 +48,9 @@ export default function SaleFormFields({ form, set, selectedInventory, choices, 
     {costMissing?costField:null}
     <div className="sale-review-summary is-wide" role="status" aria-label="What you made"><dl>
       <div><dt>You keep</dt><dd>{money(saleResult.netProceeds)}</dd></div>
-      <div><dt>You paid</dt><dd>{costMissing&&form.allocatedCostOfGoodsSold===''?'Not recorded':money(cogs||0)}</dd></div>
-      <div className="is-total"><dt>Profit</dt><dd>{money(saleResult.realizedProfit)}</dd></div>
-    </dl></div>
+      <div><dt>You paid</dt><dd>{costUnknown?'Not recorded':money(cogs||0)}</dd></div>
+      <div className="is-total"><dt>Profit</dt><dd>{costUnknown?'Not known':money(saleResult.realizedProfit)}</dd></div>
+    </dl>{costUnknown&&selectedInventory?<p>Enter what you paid to see your profit. Enter 0 if it was free.</p>:null}</div>
     {duplicateNotice}
     <details className="sale-additional-costs is-wide" open={editing||undefined}><summary>More details</summary><div>
       <SelectField label="Sale status" value={form.status} onChange={set('status')} options={SALE_STATUSES} helper={stock.consumes?'Saving takes these out of your stock.':'A draft or cancelled sale leaves your stock alone.'} />

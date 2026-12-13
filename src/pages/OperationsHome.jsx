@@ -12,6 +12,7 @@ import { getItemImageUrl } from "../utils/productDisplayUtils.js";
 import { inferOwnedItemPurpose, OWNED_ITEM_PURPOSES } from "../features/ownedItems/ownedItemPurpose.js";
 import { createFlipScoutRepository } from "../features/flipScout/storageRepository.js";
 import { formatCurrency, getDashboardSummary } from "../features/flipScout/selectors.js";
+import { saleCostUnknown } from "../utils/saleCostReview.mjs";
 import { rankAdaptivePageItems } from "../utils/adaptivePageItems.js";
 import { resolveExperiencePresentation } from "../utils/experiencePresentation.js";
 import "./home-layout.css";
@@ -92,7 +93,7 @@ export default function OperationsHome({
   const currentMonth = new Date().toISOString().slice(0, 7);
   const monthSales = state.sales.filter((sale) => String(sale.saleDate || sale.createdAt || "").slice(0, 7) === currentMonth);
   const monthSalesWithRevenue = monthSales.filter((sale) => (sale.grossSalePrice !== "" && sale.grossSalePrice != null) || (sale.actualSalesProceeds !== "" && sale.actualSalesProceeds != null));
-  const monthSalesWithProfit = monthSales.filter((sale) => (sale.realizedProfit !== "" && sale.realizedProfit != null) || (sale.actualProfit !== "" && sale.actualProfit != null));
+  const monthSalesWithProfit = monthSales.filter((sale) => (sale.realizedProfit !== "" && sale.realizedProfit != null && !saleCostUnknown(sale)) || (sale.actualProfit !== "" && sale.actualProfit != null));
   const inventoryWithCost = state.inventory.filter((item) => [item.allocatedItemCost, item.totalPurchaseCost, item.purchasePrice].some((value) => value !== "" && value != null && Number.isFinite(Number(value))));
   const monthRevenue = monthSalesWithRevenue.reduce((sum, sale) => sum + Number(sale.grossSalePrice ?? sale.actualSalesProceeds ?? 0), 0);
   const monthProfit = monthSalesWithProfit.reduce((sum, sale) => sum + Number(sale.realizedProfit ?? sale.actualProfit ?? 0), 0);

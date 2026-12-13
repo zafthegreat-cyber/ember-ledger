@@ -10,14 +10,15 @@ export default function MonthlyProfit({ months = [] }) {
   const [limit, setLimit] = useState(12);
   return <section className="monthly-profit" aria-label="Profit by month" data-testid="monthly-profit">
     <SectionHeader title="Profit by month" description="What your sales made after costs, then after your expenses." />
-    {months.length ? <ul>{months.slice(0, limit).map(row => <li key={row.month || 'none'}>
-      <header><h3>{monthLabel(row.month)}</h3><strong>{currency.format(row.net)}</strong></header>
+    {months.length ? <ul>{months.slice(0, limit).map(row => { const noProfitYet = row.unknown > 0 && row.unknown === row.sales; return <li key={row.month || 'none'}>
+      <header><h3>{monthLabel(row.month)}</h3><strong>{noProfitYet ? 'Not known' : currency.format(row.net)}</strong></header>
       <dl>
         <div><dt>{row.sales === 1 ? '1 sale' : `${row.sales} sales`}</dt><dd>{currency.format(row.revenue)}</dd></div>
-        <div><dt>Profit</dt><dd>{currency.format(row.profit)}</dd></div>
+        <div><dt>Profit</dt><dd>{noProfitYet ? 'Not known' : currency.format(row.profit)}</dd></div>
         <div><dt>Expenses</dt><dd>{currency.format(row.expenses)}</dd></div>
       </dl>
-    </li>)}</ul> : <EmptyState title="No months yet">Record a sale or an expense and its month shows here.</EmptyState>}
+      {row.unknown ? <p>{row.unknown === 1 ? '1 sale has no saved cost, so it is' : `${row.unknown} sales have no saved cost, so they are`} not in the profit.</p> : null}
+    </li>; })}</ul> : <EmptyState title="No months yet">Record a sale or an expense and its month shows here.</EmptyState>}
     {months.length > limit ? <QuietButton onClick={() => setLimit(limit + 12)}>Show older months</QuietButton> : null}
   </section>;
 }

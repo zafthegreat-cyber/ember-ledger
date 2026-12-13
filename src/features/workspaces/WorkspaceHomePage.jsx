@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo } from "react";
 import {
   EmptyState,
   PrimaryButton,
+  QuietButton,
   SecondaryButton,
 } from "../../components/operations/OperationsUI.jsx";
 import { BRAND_CONFIG } from "../../config/brand.js";
@@ -196,7 +197,7 @@ function SellHome({ items, sales, onNavigate, onAdd, onRecordSale, presentation 
       listed,
       ready: forSale.length - listed,
       completed: everySale.filter(isCompletedSale).length,
-      thisMonth: profitByMonth({ sales: everySale, state }).find((row) => row.month === month)?.profit || 0,
+      thisMonth: profitByMonth({ sales: everySale, state }).find((row) => row.month === month) || { sales: 0, unknown: 0, profit: 0 },
       recentSales: recentRecords(everySale).map((sale) => ({ ...sale, title: saleItemName(sale, (id) => byId.get(String(id))), detail: saleLine(sale) })),
     };
   }, [items, sales, state]);
@@ -206,8 +207,9 @@ function SellHome({ items, sales, onNavigate, onAdd, onRecordSale, presentation 
         { label: "Ready to list", value: view.ready },
         { label: "Listed", value: view.listed },
         { label: "Sales", value: view.completed },
-        { label: "Profit this month", value: dollars.format(view.thisMonth) },
+        { label: "Profit this month", value: view.thisMonth.unknown && view.thisMonth.unknown === view.thisMonth.sales ? "Not known" : dollars.format(view.thisMonth.profit) },
       ]} />
+      {view.thisMonth.unknown ? <p className="code3-workspace-profit-note" role="note">{view.thisMonth.unknown === 1 ? "1 sale this month has no saved cost, so it is" : `${view.thisMonth.unknown} sales this month have no saved cost, so they are`} not in the profit. <QuietButton onClick={() => onNavigate("/business/sales")}>Add the cost</QuietButton></p> : null}
       <section className="code3-workspace-actions" aria-label="Sell actions">
         <PrimaryButton onClick={onAdd}>{showOperationalTools ? "Add Resale Inventory" : "Add an item to sell"}</PrimaryButton>
         {onRecordSale ? <SecondaryButton onClick={() => onRecordSale()}>Record a sale</SecondaryButton> : null}
