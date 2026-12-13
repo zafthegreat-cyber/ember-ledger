@@ -567,6 +567,7 @@ import {
   CONTACT_REQUEST_NOT_SENT, CONTACT_REQUEST_SENT, EMPTY_CONTACT_REQUESTS, contactInboxCounts, isSparkRequestWaiting,
   withOwnSparkRequest, withoutFamilyRequest,
 } from "./utils/contactRequests.mjs";
+import { LITTLE_SPARKS_LIMITS, littleSparksAnswered } from "./utils/littleSparks.mjs";
 import { MarketPriceHistoryPanel, PremiumCardImage, MasterVariantRail, MasterCardFamilyNote, InfoTooltip, Field, PurchaserSelect, DetailItem, CollectorShowcaseCard, CollectorFlipDetailCard, LazyToolBoundary, ForgeItemDetail, VaultSetCardRow, VaultGroupedCardDetail, VaultItemDetail, CompactInventoryCard, VaultEditForm, InventoryForm, ListPanel, ReportList, ActionReport } from "./features/vault/VaultPanels.jsx";
 
 const HEARTH_FOUNDATION_TRUST_MESSAGE = "We help families collect fairly without exposing harmful restock patterns.";
@@ -10392,7 +10393,7 @@ export default function App() {
         }));
         setVaultToast(`Beta request marked ${statusLabel(request.status)}.`);
       } else {
-        const application = await updateLittleSparksApplicationStatus(entry.id, status, entry.adminNotes || "");
+        const application = await updateLittleSparksApplicationStatus(entry.id, status);
         setShorelineState((current) => ({
           ...current,
           adminLittleSparksApplications: (current.adminLittleSparksApplications || []).map((item) => item.id === application.id ? application : item),
@@ -46122,8 +46123,8 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
 
   function renderLittleSparksApplicationForm() {
     const sparksStatus = littleSparksStatus();
-    return (
-            <form className="shoreline-form glass-card" onSubmit={handleSubmitLittleSparksApplication}>
+    const waiting = shorelineState.littleSparksApplication?.status === "pending";
+    const header = (
               <div className="compact-card-header">
                 <div>
                   <p className="section-kicker">Little Sparks</p>
@@ -46131,13 +46132,27 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 </div>
                 <span className={`status-badge ${sparksStatus}`}>{statusLabel(sparksStatus)}</span>
               </div>
-              <label>Parent / guardian name<input value={shorelineSparksForm.guardianName} onChange={(event) => updateShorelineSparksField("guardianName", event.target.value)} /></label>
-              <label>Email<input type="email" value={shorelineSparksForm.email} onChange={(event) => updateShorelineSparksField("email", event.target.value)} /></label>
-              <label>Child first name or nickname only<input value={shorelineSparksForm.childNickname} onChange={(event) => updateShorelineSparksField("childNickname", event.target.value)} /></label>
+    );
+    if (littleSparksAnswered(shorelineState.littleSparksApplication)) {
+      return (
+            <section className="shoreline-form glass-card" aria-label="Little Sparks family program">
+              {header}
+              <p>The team has answered your request. To change it, email support.</p>
+              <button type="button" className="secondary-button" onClick={() => window.location.assign(`mailto:${SUPPORT_EMAIL}`)}>Email support</button>
+            </section>
+      );
+    }
+    return (
+            <form className="shoreline-form glass-card" onSubmit={handleSubmitLittleSparksApplication}>
+              {header}
+              {waiting ? <p>Your request is with the team. You can correct it until they answer. Sending again replaces your earlier answers.</p> : null}
+              <label>Parent / guardian name<input value={shorelineSparksForm.guardianName} maxLength={LITTLE_SPARKS_LIMITS.guardianName} onChange={(event) => updateShorelineSparksField("guardianName", event.target.value)} /></label>
+              <label>Email<input type="email" value={shorelineSparksForm.email} maxLength={LITTLE_SPARKS_LIMITS.email} onChange={(event) => updateShorelineSparksField("email", event.target.value)} /></label>
+              <label>Child first name or nickname only<input value={shorelineSparksForm.childNickname} maxLength={LITTLE_SPARKS_LIMITS.childNickname} onChange={(event) => updateShorelineSparksField("childNickname", event.target.value)} /></label>
               <label>Child age<input type="number" min="0" max="17" value={shorelineSparksForm.childAge} onChange={(event) => updateShorelineSparksField("childAge", event.target.value)} /></label>
-              <label>City / area<input value={shorelineSparksForm.cityArea} onChange={(event) => updateShorelineSparksField("cityArea", event.target.value)} /></label>
-              <label>What Pokémon products is the child hoping to find?<textarea value={shorelineSparksForm.hopedProducts} onChange={(event) => updateShorelineSparksField("hopedProducts", event.target.value)} /></label>
-              <label>Short note about why they are applying<textarea value={shorelineSparksForm.applicationNote} onChange={(event) => updateShorelineSparksField("applicationNote", event.target.value)} /></label>
+              <label>City / area<input value={shorelineSparksForm.cityArea} maxLength={LITTLE_SPARKS_LIMITS.cityArea} onChange={(event) => updateShorelineSparksField("cityArea", event.target.value)} /></label>
+              <label>What Pokémon products is the child hoping to find?<textarea value={shorelineSparksForm.hopedProducts} maxLength={LITTLE_SPARKS_LIMITS.hopedProducts} onChange={(event) => updateShorelineSparksField("hopedProducts", event.target.value)} /></label>
+              <label>Short note about why they are applying<textarea value={shorelineSparksForm.applicationNote} maxLength={LITTLE_SPARKS_LIMITS.applicationNote} onChange={(event) => updateShorelineSparksField("applicationNote", event.target.value)} /></label>
               {[
                 ["guardianConfirmed", "Parent / guardian is submitting the application."],
                 ["inventoryLimitedAck", "Program access depends on inventory."],
@@ -46149,7 +46164,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                   <span>{label}</span>
                 </label>
               ))}
-              <button type="submit" className="tide-gradient-button" disabled={shorelineSaving === "sparks"}>{shorelineSaving === "sparks" ? "Submitting..." : "Apply for Little Sparks"}</button>
+              <button type="submit" className="tide-gradient-button" disabled={shorelineSaving === "sparks"}>{shorelineSaving === "sparks" ? "Submitting..." : waiting ? "Send corrected request" : "Apply for Little Sparks"}</button>
             </form>
     );
   }

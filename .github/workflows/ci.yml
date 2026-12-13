@@ -153,6 +153,7 @@ jobs:
           scripts/test-inspection-motion.mjs
           scripts/test-legacy-catalog-identity.mjs
           scripts/test-legacy-quote-edit.mjs
+          scripts/test-little-sparks.mjs
           scripts/test-marketplace-location-privacy.mjs
           scripts/test-native-phone-preflight.mjs
           scripts/test-phone-motion-control.mjs
@@ -198,6 +199,8 @@ jobs:
         run: node --no-warnings scripts/test-price-drop-alerts-postgres.mjs
       - name: Partner and Spark requests (Postgres)
         run: node --no-warnings scripts/test-contact-requests-postgres.mjs
+      - name: Little Sparks applications (Postgres)
+        run: node --no-warnings scripts/test-little-sparks-postgres.mjs
       - name: Build
         run: npm run build
       - name: Chunk size report

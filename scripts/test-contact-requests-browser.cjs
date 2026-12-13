@@ -1,6 +1,7 @@
 // A parent sends a Spark request, a shop sends a partner request, and an admin reads and answers
-// both, on the real screens. The server is a stand-in: no real account, email or database is used.
-// The database's own rules are tested in test-contact-requests-postgres.mjs.
+// both, on the real screens. The same parent also sends the Little Sparks form in Settings.
+// The server is a stand-in: no real account, email or database is used. The database's own rules
+// are tested in test-contact-requests-postgres.mjs and test-little-sparks-postgres.mjs.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -17,7 +18,7 @@ const PEOPLE = {
 };
 
 function createStandInServer() {
-  const spark = [], sponsor = [];
+  const spark = [], sponsor = [], little = [];
   const familyView = (row) => row && Object.fromEntries(Object.entries(row).filter(([key]) => key !== "adminNotes"));
   const refuse = (code, message) => { throw Object.assign(new Error(message), { code }); };
   const calls = {
@@ -42,6 +43,16 @@ function createStandInServer() {
       rows.splice(rows.findIndex((row) => row.id === id), 1);
       return true;
     },
+    submit_little_sparks_application(person, { p_application: form }) {
+      const now = new Date().toISOString();
+      let row = little.find((entry) => entry.userId === person.id);
+      if (row && row.status !== "pending") refuse("55000", "The team has already answered this request. To change it, email support@code3tcg.com.");
+      if (!row) little.push(row = { id: "cccccccc-1111-4ccc-8ddd-000000000001", userId: person.id, status: "pending", adminNotes: "Private team note.", createdAt: now });
+      return familyView(Object.assign(row, form, { updatedAt: now }));
+    },
+    my_little_sparks_application: (person) => familyView(little.find((row) => row.userId === person?.id)) || null,
+    admin_list_little_sparks_applications: () => little,
+    admin_review_little_sparks_application: (person, { p_id: id, p_status: status }) => Object.assign(little.find((entry) => entry.id === id), { status }),
   };
   return {
     async call(name, args, personName) {
@@ -90,8 +101,8 @@ async function main() {
       }
       if (url.pathname === "/auth/v1/user") return reply(user);
       const rpc = url.pathname.match(/^\/rest\/v1\/rpc\/(.+)$/)?.[1];
-      if (/contact_request|spark_request|sponsor_interest/.test(rpc || "")) {
-        if (rpc === "admin_list_contact_requests") inboxCallers.push(personName);
+      if (/contact_request|spark_request|sponsor_interest|little_sparks/.test(rpc || "")) {
+        if (/^admin_list_/.test(rpc)) inboxCallers.push(personName);
         if (offline) return route.abort();
         try { return await reply(await server.call(rpc, request.postDataJSON() || {}, personName)); }
         catch (error) { return reply({ code: error.code, message: error.message }, 400); }
@@ -197,6 +208,34 @@ async function main() {
     await family.page.screenshot({ path: path.join(out, "spark-sent.png"), fullPage: true });
     pass("A parent sends a Spark request; it reaches the server and is not left on the device.");
 
+    // The same parent, with the Little Sparks form in Settings.
+    const openLittleSparks = async () => {
+      await go(family.page, "/settings/account");
+      await family.page.locator("summary").filter({ hasText: "Little Sparks family program" }).click();
+    };
+    await openLittleSparks();
+    const sparks = family.page.locator("form.shoreline-form").filter({ hasText: "Little Sparks" });
+    await sparks.getByLabel("Parent / guardian name").fill("Jo Parent");
+    await sparks.getByLabel("Email").fill("parent@example.test");
+    await sparks.getByLabel("Child first name or nickname only").fill("S".repeat(80));
+    await expect(sparks.getByLabel("Child first name or nickname only")).toHaveValue("S".repeat(60));
+    await sparks.getByLabel("Child first name or nickname only").fill("Sunny");
+    await sparks.getByLabel("Child age").fill("7");
+    await sparks.getByLabel("Short note about why they are applying").fill("A first deck.");
+    for (const box of await sparks.getByRole("checkbox").all()) await box.check();
+    await sparks.getByRole("button", { name: "Apply for Little Sparks" }).click();
+    await expect(sparks.locator(".status-badge")).toHaveText("Pending");
+    await expect(sparks).toContainText("You can correct it until they answer.");
+    await sparks.getByLabel("Short note about why they are applying").fill("A first deck and sleeves.");
+    const correct = sparks.getByRole("button", { name: "Send corrected request" });
+    assert.ok((await correct.boundingBox()).height >= 44);
+    await correct.click();
+    await fits(family.page, "The Little Sparks form");
+    await sparks.evaluate((element) => element.scrollIntoView());
+    await family.page.screenshot({ path: path.join(out, "little-sparks-waiting.png") });
+    assert.ok(!(await onDevice(family.page)).includes("Sunny"));
+    pass("A parent sends the Little Sparks form and corrects it while it waits; the child's nickname is not left on the device.");
+
     // The admin.
     const admin = await open("admin");
     await go(admin.page, "/admin");
@@ -225,6 +264,13 @@ async function main() {
     await admin.page.screenshot({ path: path.join(out, "admin-spark.png") });
     assert.ok(!(await onDevice(admin.page)).includes("Jo Parent"));
     pass("An admin reads the family request, saves a private note and invites them; nothing about the family is saved on the admin's device.");
+    const little = admin.page.locator("article").filter({ hasText: "Child: Sunny" });
+    await expect(little).toContainText("A first deck and sleeves.");
+    await little.getByRole("button", { name: "Approved", exact: true }).click();
+    await expect(little.locator(".status-badge")).toHaveText("Approved");
+    await little.evaluate((element) => element.scrollIntoView());
+    await admin.page.screenshot({ path: path.join(out, "admin-little-sparks.png") });
+    pass("An admin sees the one Little Sparks request, with the correction, and approves it.");
     await openQueue("Sponsor Interest");
     const partner = admin.page.locator('[data-contact-request="sponsor"]');
     await expect(partner).toHaveCount(1);
@@ -248,6 +294,23 @@ async function main() {
     await family.page.screenshot({ path: path.join(out, "spark-answered.png") });
     assert.ok(!(await family.page.locator("body").innerText()).includes("Call after the weekend."));
     pass("The family sees Invited and never the private note.");
+    // A page left open since before the answer says why it can't be sent, and shows the answer after a reload.
+    await openLittleSparks();
+    for (const box of await sparks.getByRole("checkbox").all()) await box.check();
+    await sparks.getByRole("button", { name: "Send corrected request" }).click();
+    await expect(family.page.getByRole("alert").filter({ hasText: "already answered this request" })).toBeVisible();
+    await family.page.reload();
+    await family.page.waitForLoadState("networkidle");
+    await openLittleSparks();
+    const answered = family.page.getByRole("region", { name: "Little Sparks family program" });
+    await expect(answered.locator(".status-badge")).toHaveText("Approved");
+    await expect(sparks).toHaveCount(0);
+    assert.ok((await answered.getByRole("button", { name: "Email support" }).boundingBox()).height >= 44);
+    await fits(family.page, "The answered Little Sparks request");
+    await answered.evaluate((element) => element.scrollIntoView());
+    await family.page.screenshot({ path: path.join(out, "little-sparks-answered.png") });
+    assert.ok(!(await family.page.locator("body").innerText()).includes("Private team note."));
+    pass("After the answer the family sees Approved instead of the form, and never the private note.");
     assert.ok(inboxCallers.length && inboxCallers.every((name) => name === "admin"), `Inbox loaded by ${inboxCallers}`);
     pass("Only the admin's app ever asks for the inbox.");
     assert.deepEqual(errors, []);
