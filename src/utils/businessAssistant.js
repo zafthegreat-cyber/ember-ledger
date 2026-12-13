@@ -15,6 +15,8 @@ export {
   filterEmberAssistMessagesForUser,
 } from "./businessAssistantLite.js";
 
+import { FAMILY_PROGRAM_SHOWN } from "../config/nativeLaunchScope.js";
+
 const BUG_WORDS = /\b(broken|wrong|missing|not showing|can't find|cant find|cannot find|disappeared|lost|bug|error|stuck|failed|didn't save|did not save)\b/i;
 const TAX_WORDS = /\b(tax|taxes|deduction|cpa|year[-\s]?end|expense|receipt|mileage)\b/i;
 const SPARK_WORDS = /\b(kid|kids|child|children|spark|giveaway|family|parent)\b/i;
@@ -44,7 +46,7 @@ function response(answer, options = {}) {
   return {
     answer,
     confidence: options.confidence || "medium",
-    actions: options.actions || [],
+    actions: (options.actions || []).filter((action) => FAMILY_PROGRAM_SHOWN || action !== "Open The Spark"),
     shouldEscalate: Boolean(options.shouldEscalate),
     category: options.category || "Other",
     reason: options.reason || "",
@@ -231,7 +233,7 @@ export function buildEmberAssistFallbackResponse(question = "", context = {}) {
   }
 
   if (/\b(what should i do first|what do i do first|where do i start)\b/i.test(text)) {
-    return response("Start with the piece that matches why you came in. Collection is for tracking what you own, Business is for sellable/business inventory, Restocks is for confirmed store reports, and The Spark is for kid/family interest.", {
+    return response(`Start with the piece that matches why you came in. Collection is for tracking what you own, Business is for sellable/business inventory, ${FAMILY_PROGRAM_SHOWN ? "Restocks is for confirmed store reports, and The Spark is for kid/family interest" : "and Restocks is for confirmed store reports"}.`, {
       actions: ["Open Quick Add", "Go to Vault", "Go to Business"],
       category: "Other",
     });
@@ -309,7 +311,7 @@ export function buildEmberAssistFallbackResponse(question = "", context = {}) {
   }
 
   if (ALERT_WORDS.test(text)) {
-    return response("Watch Center alerts are in-app only right now. Confirmed restocks, possible windows, community guesses, Kids Program updates, and admin statuses stay labeled so nothing sounds more certain than it is.", {
+    return response(`Watch Center alerts are in-app only right now. Confirmed restocks, possible windows, community guesses, ${FAMILY_PROGRAM_SHOWN ? "Kids Program updates, " : ""}and admin statuses stay labeled so nothing sounds more certain than it is.`, {
       actions: ["Open Settings", "Open Drop Radar"],
       category: "Account/beta access question",
     });
@@ -399,9 +401,9 @@ export function buildEmberAssistFallbackResponse(question = "", context = {}) {
       });
     }
     if (/\b(kids?|children|child)\b/i.test(text)) {
-      return response("Community is family-friendly, but kids should not share private details or use private messaging. Parents and guardians should manage Kids Program and family posts.", {
+      return response(`Community is family-friendly, but kids should not share private details or use private messaging. Parents and guardians should manage ${FAMILY_PROGRAM_SHOWN ? "Kids Program and " : ""}family posts.`, {
         actions: ["Open Community", "Open The Spark"],
-        category: "The Spark/Kids Program question",
+        category: FAMILY_PROGRAM_SHOWN ? "The Spark/Kids Program question" : "Other",
       });
     }
     return response("Community is the Code 3 TCG community board for helpful local updates, questions, family-friendly wins, events, shop notes, and safe collecting talk. Posts stay kind, public-safe, and may go through review first.", {
@@ -455,6 +457,11 @@ export function buildEmberAssistFallbackResponse(question = "", context = {}) {
   }
 
   if (SPARK_WORDS.test(text) || (page === "spark" && (GENERAL_PAGE_HELP_WORDS.test(text) || /\b(donation|donations|trusted family friend|trusted friend|giveaway|kids pack|kid pack|supplies)\b/i.test(text)))) {
+    if (!FAMILY_PROGRAM_SHOWN) {
+      return response("A parent or guardian manages a family's collection from their own account. There are no public child profiles and no private messages for children.", {
+        actions: ["Open Settings"],
+      });
+    }
     if (/\b(donation|donations|supplies)\b/i.test(text)) {
       return response("The Spark can track cards, sealed products, packs, supplies, binders, sleeves, deck boxes, playmats, prizes, gift cards, event support, money, services, volunteer time, snacks, shipping help, and other family collecting support.", {
         actions: ["Open The Spark", "Send to Admin"],

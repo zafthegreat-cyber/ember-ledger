@@ -1,3 +1,5 @@
+import { FAMILY_PROGRAM_SHOWN } from "../config/nativeLaunchScope.js";
+
 export const ADAPTIVE_UI_MODES = {
   COLLECTOR: "collector",
   FAMILY: "family",
@@ -124,7 +126,7 @@ export function recommendSmartSetup(input = {}, { adminAllowed = false } = {}) {
   let planType = SMART_SETUP_PLAN_TYPES.COLLECTOR_FAMILY;
   let label = "Collector / Family";
   let summary = "Best for parents, kids, and casual collectors.";
-  let why = "It keeps Home, Collection, Restocks, Market Watch, The Spark, and community tools visible while keeping seller records out of the way.";
+  let why = `It keeps Home, Collection, Restocks, Market Watch, ${FAMILY_PROGRAM_SHOWN ? "The Spark, " : ""}and community tools visible while keeping seller records out of the way.`;
 
   if (adminAllowed && flags.wantsAdminTools) {
     planType = SMART_SETUP_PLAN_TYPES.ADMIN;
@@ -169,7 +171,7 @@ export function recommendSmartSetup(input = {}, { adminAllowed = false } = {}) {
     includes.push("Restocks", "Market Watch", "Community", "Help & Support", "Partner Shop Mode later");
     hides.push("Payment/shop tools until built", "Admin tools unless approved");
   } else {
-    includes.push("Hearth", "Vault", "Restocks", "Market Watch", "The Spark", "Community");
+    includes.push("Hearth", "Vault", "Restocks", "Market Watch", ...(FAMILY_PROGRAM_SHOWN ? ["The Spark"] : []), "Community");
     hides.push("Business", "Sales", "Mileage", "Receipts", "Tax tools", "Admin tools");
   }
 
@@ -396,7 +398,7 @@ export function resolveHearthSmartNextAction(state = {}, data = {}) {
     };
   }
 
-  if (state.familyMode && data.kidsProgramFocus) {
+  if (FAMILY_PROGRAM_SHOWN && state.familyMode && data.kidsProgramFocus) {
     return {
       key: "spark_focus",
       badge: "Spark",

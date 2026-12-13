@@ -1,3 +1,5 @@
+import { FAMILY_PROGRAM_SHOWN } from "../config/nativeLaunchScope.js";
+
 export const PLAN_IDS = {
   FREE: "free",
   COLLECTOR: "collector",
@@ -96,7 +98,7 @@ export const TIER_PRICING = {
       "Basic trade analyzer",
       "Follow 1 watched store; change it once every 30 days",
       "Submit and confirm restock reports; limited current restock details",
-      "The Spark and the guided tour",
+      FAMILY_PROGRAM_SHOWN ? "The Spark and the guided tour" : "The guided tour",
       "Community posts shared with other members (reviewed by the Code 3 team before they appear)",
       "Not included: the Sell ledger (sales, expenses, receipts, profit), Deal Finder, receipt scan, price history, and Restocks tooling (more watched stores, deeper store details, alerts)",
       "No raw restock history or restock pattern tools on any plan",
@@ -136,7 +138,7 @@ export const TIER_PRICING = {
       "Family collection and kid-safe collection views — not available yet",
       "Kid wants lists, chase lists, and collection progress — not available yet",
       "Parent-managed privacy and sharing — not available yet",
-      "The Spark family reminders",
+      ...(FAMILY_PROGRAM_SHOWN ? ["The Spark family reminders"] : []),
     ],
   },
   [PLAN_IDS.SELLER]: {

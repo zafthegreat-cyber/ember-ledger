@@ -1,3 +1,4 @@
+import { FAMILY_PROGRAM_SHOWN } from "../../config/nativeLaunchScope.js";
 import PrivacyCenter from "../privacy/PrivacyCenter.jsx";
 
 // Rendering is deferred; the owning App retains record state and action handlers.
@@ -110,7 +111,7 @@ export default function TrustContent({ scope }) {
       { title: "Open Nest", body: "Review parent approvals, permissions, and family activity.", action: "Parent Center", onClick: () => setActiveTab("parentCenter") },
       { title: "Open Exchange", body: "Compare Market, Listings, and Business decisions before trading or selling.", action: "Exchange", onClick: () => setActiveTab("exchange") },
       { title: "Open Restocks", body: "Use current local signals without unsafe restock-pattern details.", action: "Restocks", onClick: () => setActiveTab("scout") },
-      { title: "Open Spark", body: "Review kid-pack, donation, and family participation requests.", action: "The Spark", onClick: () => setActiveTab("kidsProgram") },
+      ...(FAMILY_PROGRAM_SHOWN ? [{ title: "Open Spark", body: "Review kid-pack, donation, and family participation requests.", action: "The Spark", onClick: () => setActiveTab("kidsProgram") }] : []),
     ];
     return (
       <div className="utility-page trust-command-only-route trust-v4-route">
@@ -153,7 +154,7 @@ export default function TrustContent({ scope }) {
             { key: "nest", icon: "community", label: "Nest", title: "Family controls", detail: "Approvals and permissions", action: () => setActiveTab("parentCenter") },
             { key: "scout", icon: "scout", label: "Restocks", title: "Local intel", detail: "Privacy-safe reports", action: () => setActiveTab("scout") },
             { key: "exchange", icon: "market", label: "Exchange", title: "Trade and sell", detail: "Safety decisions", action: () => setActiveTab("exchange") },
-            { key: "spark", icon: "spark", label: "Spark", title: "Family support", detail: "Kid-pack review", action: () => setActiveTab("kidsProgram") },
+            ...(FAMILY_PROGRAM_SHOWN ? [{ key: "spark", icon: "spark", label: "Spark", title: "Family support", detail: "Kid-pack review", action: () => setActiveTab("kidsProgram") }] : []),
             { key: "archive", icon: "data", label: "Archive", title: "Proof records", detail: "Receipts and history", action: () => openUtilityPage("dataBackup") },
             { key: "help", icon: "help", label: "Help", title: "Support", detail: "Report and learn", action: () => openUtilityPage("help") },
           ]}
@@ -297,7 +298,7 @@ export default function TrustContent({ scope }) {
               className="trust-v4-routes"
               kicker="Safe routes"
               title="Move to the right protected surface"
-              detail="Trust should guide the user into Nest, Restocks, Exchange, or Spark at the right moment."
+              detail={FAMILY_PROGRAM_SHOWN ? "Trust should guide the user into Nest, Restocks, Exchange, or Spark at the right moment." : "Trust should guide the user into Restocks or Exchange at the right moment."}
               action={<span className="status-badge">Connected</span>}
             >
               <div className="trust-v4-route-list">

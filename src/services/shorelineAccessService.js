@@ -15,7 +15,8 @@ import {
   normalizeLittleSparksStatus,
   statusLabel,
 } from "../utils/betaAccessUtils.js";
-import { littleSparksNotReady, littleSparksPayload, littleSparksSendMessage } from "../utils/littleSparks.mjs";
+import { FAMILY_PROGRAM_SHOWN } from "../config/nativeLaunchScope.js";
+import { littleSparksNotReady } from "../utils/littleSparks.mjs";
 import { APP_ROLES, normalizeAppRole } from "../utils/rolePermissions.js";
 
 export {
@@ -274,7 +275,8 @@ export async function loadShorelineAccessState(user) {
 
   const [betaResult, sparksResult] = await Promise.all([
     supabase.from("beta_access_requests").select("*").eq("user_id", user.id).maybeSingle(),
-    supabase.rpc("my_little_sparks_application"),
+    // The phone apps leave the family program out, so they never ask for a request.
+    FAMILY_PROGRAM_SHOWN ? supabase.rpc("my_little_sparks_application") : { data: null, error: null },
   ]);
 
   const missingBetaTable = betaResult.error?.code === "42P01" || /does not exist/i.test(betaResult.error?.message || "");
@@ -323,18 +325,6 @@ export async function submitBetaAccessRequest(user, payload) {
     .single();
   if (error) throw error;
   return mapBetaRequest(data);
-}
-
-export async function submitLittleSparksApplication(user, payload) {
-  if (!user?.id || !isSupabaseConfigured || !supabase) {
-    throw new Error("Sign in is required before applying for Little Sparks.");
-  }
-
-  const { data, error } = await supabase.rpc("submit_little_sparks_application", {
-    p_application: littleSparksPayload({ ...payload, email: payload.email || user.email }),
-  });
-  if (error) throw Object.assign(new Error(littleSparksSendMessage(error)), { code: error.code });
-  return mapLittleSparksApplication(data);
 }
 
 export async function loadAdminBetaAccessProfiles(searchText = "") {

@@ -26,7 +26,7 @@ const TradeSideScanner = lazy(() => import("./features/scanner/TradeSideScanner.
 import ItemPhoto from "./components/ItemPhoto.jsx";
 import DeferredModalBoundary from "./features/deferredViews/DeferredModalBoundary";
 import NationwideLocationPicker from './components/NationwideLocationPicker.jsx';
-import { NATIVE_BUILD, isHiddenInNativeApp } from "./config/nativeLaunchScope.js";
+import { FAMILY_PROGRAM_SHOWN, NATIVE_BUILD, isHiddenInNativeApp } from "./config/nativeLaunchScope.js";
 import {nearbyCoordinatesForText, useNearbyPreference} from './utils/nearbyPreference.mjs';
 import { compactSavedStores } from "./utils/storeDirectoryPersistence.js";
 import { isBlockedAuthor, useBlockedUsers } from "./utils/blockedUsers.js";
@@ -533,7 +533,6 @@ import {
   normalizeLittleSparksStatus,
   revokeAdminBetaInvite,
   statusLabel,
-  submitLittleSparksApplication,
   updateAdminBetaAccessProfile,
   updateAdminUserRole,
   updateBetaAccessRequestStatus,
@@ -569,7 +568,7 @@ import {
   CONTACT_REQUEST_NOT_SENT, CONTACT_REQUEST_SENT, EMPTY_CONTACT_REQUESTS, contactInboxCounts, isSparkRequestWaiting,
   withOwnSparkRequest, withoutFamilyRequest,
 } from "./utils/contactRequests.mjs";
-import { LITTLE_SPARKS_LIMITS, littleSparksAnswered } from "./utils/littleSparks.mjs";
+import FamilyProgramLink from "./features/contactRequests/FamilyProgramLink.jsx";
 import { MarketPriceHistoryPanel, PremiumCardImage, MasterVariantRail, MasterCardFamilyNote, InfoTooltip, Field, PurchaserSelect, DetailItem, CollectorShowcaseCard, CollectorFlipDetailCard, LazyToolBoundary, ForgeItemDetail, VaultSetCardRow, VaultGroupedCardDetail, VaultItemDetail, CompactInventoryCard, VaultEditForm, InventoryForm, ListPanel, ReportList, ActionReport } from "./features/vault/VaultPanels.jsx";
 
 const HEARTH_FOUNDATION_TRUST_MESSAGE = "We help families collect fairly without exposing harmful restock patterns.";
@@ -1013,7 +1012,7 @@ const PUBLIC_BETA_REASON_OPTIONS = [
   "Price information issue",
   "Request a feature",
   "Shop partnership",
-  "Sponsor / donate to The Spark",
+  ...(FAMILY_PROGRAM_SHOWN ? ["Sponsor / donate to The Spark"] : []),
   "General feedback",
 ];
 const PUBLIC_BETA_INTEREST_OPTIONS = [
@@ -1021,7 +1020,7 @@ const PUBLIC_BETA_INTEREST_OPTIONS = [
   "Restocks restock alerts",
   "Market fair value",
   "Business trades/sales",
-  "The Spark kids program",
+  ...(FAMILY_PROGRAM_SHOWN ? ["The Spark kids program"] : []),
   "Shop partnership",
   "Family safety tools",
   "Other",
@@ -2677,7 +2676,7 @@ const EMBER_ASSIST_COLLECTOR_GUIDE_TOPICS = [
     actionLabel: "Open Restocks Stores",
     actionKey: "scout-stores",
   },
-  {
+  ...(FAMILY_PROGRAM_SHOWN ? [{
     key: "support-spark",
     title: "Support The Spark",
     category: "Spark Help",
@@ -2686,7 +2685,7 @@ const EMBER_ASSIST_COLLECTOR_GUIDE_TOPICS = [
     nextStep: "Open The Spark to track gifts and family support.",
     actionLabel: "Open The Spark",
     actionKey: "spark",
-  },
+  }] : []),
   {
     key: "family-collecting",
     title: "Manage Family Collecting",
@@ -2715,7 +2714,7 @@ const UPGRADE_VALUE_PREVIEWS = {
   hearth: {
     title: "What upgrading unlocks next",
     detail: "A beta-safe preview of how higher plans add more tracking capacity and planning room without changing today's local-first tools.",
-    now: "Free keeps Home, Collection, Restocks basics, Market search, The Spark, and helper guidance useful now.",
+    now: `Free keeps Home, Collection, Restocks basics, Market search, ${FAMILY_PROGRAM_SHOWN ? "The Spark, " : ""}and helper guidance useful now.`,
     upgrade: "Plus and Family plans add more saved planning depth when enabled.",
     status: "Limits apply to this device for now.",
     bullets: ["More cross-page reminders", "Deeper saved history", "Family planning context"],
@@ -3111,7 +3110,7 @@ const SMART_SETUP_PURPOSE_OPTIONS = [
   { key: "find_fair_prices_and_restocks", label: "Find fair prices and restocks" },
   { key: "sell_trade_and_track_inventory", label: "Sell/trade and track inventory" },
   { key: "help_report_store_stock", label: "Help report store stock" },
-  { key: "the_spark_kids_program", label: "Join The Spark / Kids Program" },
+  ...(FAMILY_PROGRAM_SHOWN ? [{ key: "the_spark_kids_program", label: "Join The Spark / Kids Program" }] : []),
   { key: "run_or_manage_ember_tide_tools", label: "Run or manage Code 3 TCG tools" },
   { key: "i_m_a_card_shop_or_partner", label: "I'm a card shop or partner" },
 ];
@@ -3123,7 +3122,7 @@ const SMART_SETUP_TOOL_OPTIONS = [
   { key: "receipts_and_expenses", label: "Receipts and expenses" },
   { key: "mileage_tracking", label: "Mileage tracking" },
   { key: "sales_tracking", label: "Sales tracking" },
-  { key: "the_spark_kids_program", label: "The Spark / Kids Program" },
+  ...(FAMILY_PROGRAM_SHOWN ? [{ key: "the_spark_kids_program", label: "The Spark / Kids Program" }] : []),
   { key: "tidepool_community", label: "Community" },
   { key: "admin_tools", label: "Admin tools" },
   { key: "family_friendly_shop_tools_later", label: "Family-friendly shop tools later" },
@@ -4822,7 +4821,7 @@ function featureHeroLabel(kind) {
     market: "Exchange",
     forge: "Workbench",
     tidepool: "Community",
-    spark: "Little Sparks",
+    spark: "Kids & Community",
     newstuff: "New Stuff",
     daily: "Daily report",
     stores: "Stores",
@@ -6007,7 +6006,6 @@ export default function App() {
     message: "",
     error: "",
   });
-  const [shorelineSaving, setShorelineSaving] = useState("");
   const [adminBetaInviteForm, setAdminBetaInviteForm] = useState({
     recipientName: "",
     recipientEmail: "",
@@ -6050,19 +6048,6 @@ export default function App() {
     localAreaAnswer: "",
     socialHandle: "",
     rulesAgreed: false,
-  });
-  const [shorelineSparksForm, setShorelineSparksForm] = useState({
-    guardianName: "",
-    email: "",
-    childNickname: "",
-    childAge: "",
-    cityArea: "",
-    hopedProducts: "",
-    applicationNote: "",
-    guardianConfirmed: false,
-    inventoryLimitedAck: false,
-    quantityLimitAck: false,
-    antiResaleAck: false,
   });
   const [passwordResetEmail, setPasswordResetEmail] = useState("");
   const [passwordResetLoading, setPasswordResetLoading] = useState(false);
@@ -8570,7 +8555,7 @@ export default function App() {
       { key: "watchlist", label: "Watchlist", helper: "Track wants and market changes.", category: "activity", onClick: () => openCommandCenterAction("market", "Watchlist") },
       { key: "daily-tide", label: "Daily Review", helper: "Review today's quick loop.", category: "activity", onClick: () => closeFlowModal({ force: true }) },
       { key: "family", label: "Family Dashboard", helper: "Parent and kid-safe controls.", category: "community", onClick: () => { closeFlowModal({ force: true }); setActiveTab("dashboard"); } },
-      { key: "kids", label: "Kids Program", helper: "Fair collecting for families.", category: "community", onClick: () => { closeFlowModal({ force: true }); setActiveTab("kidsProgram"); } },
+      ...(FAMILY_PROGRAM_SHOWN ? [{ key: "kids", label: "Kids Program", helper: "Fair collecting for families.", category: "community", onClick: () => { closeFlowModal({ force: true }); setActiveTab("kidsProgram"); } }] : []),
       ...(adminToolsVisible ? [{ key: "admin-tools", label: "Admin tools", helper: "Review queue and moderation.", category: "manage", onClick: () => openCommandCenterAction("admin") }] : []),
     ];
     const visibleQuickActions = commandCenterTab === "all"
@@ -9141,7 +9126,7 @@ export default function App() {
       { key: "scout", title: "Find", subtitle: "Deals, restocks, auctions, and saved searches", target: "flipScout", terms: ["find", "stores", "reports", "deals", "auctions", "current reports"] },
       { key: "forge", title: "Business", subtitle: "Purchases, inventory, sales, and money records", target: "businessWorkspace", terms: ["sales", "business", "money", "inventory", "reports", "export"] },
       { key: "tidepool", title: "Community", subtitle: "Family-safe community area", target: "tidepool", terms: ["community", "posts", "safe community"] },
-      { key: "spark", title: "Kids & Community", subtitle: "Kids program and family support", target: "kidsProgram", terms: ["kids", "family", "donations", "giveaways", "events"] },
+      ...(FAMILY_PROGRAM_SHOWN ? [{ key: "spark", title: "Kids & Community", subtitle: "Kids program and family support", target: "kidsProgram", terms: ["kids", "family", "donations", "giveaways", "events"] }] : []),
       { key: "settings", title: "Settings", subtitle: "Account, privacy, workspace, and app setup", target: "settings", terms: ["settings", "account", "profile", "privacy", "workspace"] },
     ];
     const pageResults = pageDestinations.map((page) => {
@@ -10406,45 +10391,6 @@ export default function App() {
       currentUserProfile?.littleSparksStatus ||
       currentUserProfile?.little_sparks_status
     );
-  }
-
-  function updateShorelineSparksField(field, value) {
-    setShorelineSparksForm((current) => ({ ...current, [field]: value }));
-  }
-
-  async function handleSubmitLittleSparksApplication(event) {
-    event.preventDefault();
-    const guardianName = String(shorelineSparksForm.guardianName || "").trim();
-    const email = String(shorelineSparksForm.email || accountEmail()).trim();
-    const childNickname = String(shorelineSparksForm.childNickname || "").trim();
-    if (!guardianName || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setShorelineState((current) => ({ ...current, error: "Add parent or guardian name and a valid email before applying." }));
-      return;
-    }
-    if (!childNickname) {
-      setShorelineState((current) => ({ ...current, error: "Use a child first name or nickname only." }));
-      return;
-    }
-    if (!shorelineSparksForm.guardianConfirmed || !shorelineSparksForm.inventoryLimitedAck || !shorelineSparksForm.quantityLimitAck || !shorelineSparksForm.antiResaleAck) {
-      setShorelineState((current) => ({ ...current, error: "Please confirm the Little Sparks parent and program rules." }));
-      return;
-    }
-    setShorelineSaving("sparks");
-    setShorelineState((current) => ({ ...current, error: "", message: "" }));
-    try {
-      const application = await submitLittleSparksApplication(user, { ...shorelineSparksForm, email, guardianName });
-      setShorelineState((current) => ({ ...current, littleSparksApplication: application, message: "Little Sparks application submitted for review." }));
-      setCurrentUserProfile((current) => ({
-        ...current,
-        littleSparksStatus: application.status,
-      }));
-      setVaultToast("Little Sparks application submitted.");
-    } catch (error) {
-      logAppError("shoreline_sparks_submit", error, { userId: user?.id }, "normal");
-      setShorelineState((current) => ({ ...current, error: error.message || "Could not submit Little Sparks application." }));
-    } finally {
-      setShorelineSaving("");
-    }
   }
 
   async function updateShorelineAdminStatus(type, entry, status) {
@@ -32146,11 +32092,6 @@ function renderForgeBusinessLedgerPanel() {
       fullName: current.fullName || fullName,
       email: current.email || email,
     }));
-    setShorelineSparksForm((current) => ({
-      ...current,
-      guardianName: current.guardianName || fullName,
-      email: current.email || email,
-    }));
   }, [user?.id, currentUserProfile?.fullName, currentUserProfile?.displayName, currentUserProfile?.email, accountEmailForForms]);
 
   useEffect(() => {
@@ -32360,9 +32301,14 @@ function renderForgeBusinessLedgerPanel() {
     };
   }, [betaAdminVisible, signedInWithSupabase]);
 
+  // The family's own request loads again each time one of these opens, so a new answer shows without a reload.
+  const familyScreen = !FAMILY_PROGRAM_SHOWN ? ""
+    : ["kidsProgram", "parentCenter"].includes(activeTab) ? "family"
+    : menuOpen || ["account", "settings", "menu", "profile"].includes(activeTab) ? "settings"
+    : showFamilyExperience ? "home" : "";
   const { refreshInbox, reviewRequest, removeRequest, sendSparkRequest, sendSponsorInterest } = useContactRequests({
     userId: signedInWithSupabase ? user.id : "",
-    familyOpen: showFamilyExperience || activeTab === "kidsProgram" || activeTab === "parentCenter",
+    familyScreen,
     isAdmin: betaAdminVisible,
     inboxOpen: activeTab === "adminReview",
     setRequests: setContactRequests,
@@ -32597,7 +32543,7 @@ function renderForgeBusinessLedgerPanel() {
   const feedbackDialogCopy = {
     [PUBLIC_BETA_FEEDBACK_DIALOG]: {
       title: "Share feedback",
-      intro: "Help build a fairer way to collect. Families, collectors, sellers, shops, and Spark supporters all help shape Code 3 TCG.",
+      intro: `Help build a fairer way to collect. Families, collectors, sellers, ${FAMILY_PROGRAM_SHOWN ? "shops, and Spark supporters" : "and shops"} all help shape Code 3 TCG.`,
       label: "Message",
       placeholder: "Tell us what would make Code 3 TCG more useful for your family, collection, shop, or community.",
       stepsLabel: "Extra context",
@@ -32679,7 +32625,7 @@ function renderForgeBusinessLedgerPanel() {
           <>
             <div className="public-beta-intake-card">
               <strong>Help make collecting easier.</strong>
-              <p>Tell us what state should open next, report a bug, request a feature, or share how you want to support The Spark, shops, families, and collectors.</p>
+              <p>Tell us what state should open next, report a bug, request a feature, or share how you want to support {FAMILY_PROGRAM_SHOWN ? "The Spark, " : ""}shops, families, and collectors.</p>
               <span>Optional feedback · not required for app access</span>
             </div>
             <aside className="small-empty-state" aria-label="Feedback visibility">
@@ -33321,7 +33267,7 @@ function renderForgeBusinessLedgerPanel() {
     const contextualPrompts = emberAssistStarterPrompts.filter((prompt) => !EMBER_ASSIST_PRIMARY_PROMPTS.includes(prompt));
     const visibleStarterPrompts = emberAssistMorePromptsOpen ? contextualPrompts : contextualPrompts.slice(0, 3);
     const hiddenStarterPromptCount = Math.max(0, contextualPrompts.length - 3);
-    const sparkHelpfulLinkVisible = emberAssistPermissionDenied || ["kidsProgram", "settings", "profileProgress", "membership"].includes(activeTab);
+    const sparkHelpfulLinkVisible = FAMILY_PROGRAM_SHOWN && (emberAssistPermissionDenied || ["kidsProgram", "settings", "profileProgress", "membership"].includes(activeTab));
     const emberAssistPageIntro = {
       hearth: "I can explain the home workspace and the next useful action.",
       scout: "I can explain current reports, watched stores, proof, and why restricted history stays protected.",
@@ -33342,7 +33288,7 @@ function renderForgeBusinessLedgerPanel() {
       { label: "Scan restock screenshot", helper: "Review proof first; no upload or live AI promise.", action: () => { setEmberAssistOpen(false); openLiveScoutReportFlow("scanScreenshot"); } },
       { label: "Check trade fairness", helper: "Compare exact variants with parent-aware warnings.", action: () => { setEmberAssistOpen(false); setActiveTab("inventory"); openTradeCompassFlow({ source: "ember-assist-quick-action-trade-fairness" }); } },
       { label: "Help price listing", helper: "Use fair context; nothing posts or checks out.", action: () => { setEmberAssistOpen(false); setActiveTab("market"); } },
-      { label: "Recommend kid-friendly set", helper: "Guided suggestions for safer family collecting.", action: () => { setEmberAssistOpen(false); setActiveTab("kidsProgram"); } },
+      ...(FAMILY_PROGRAM_SHOWN ? [{ label: "Recommend kid-friendly set", helper: "Guided suggestions for safer family collecting.", action: () => { setEmberAssistOpen(false); setActiveTab("kidsProgram"); } }] : []),
       { label: "Share feedback", helper: "Share an idea, report a bug, or ask about a partnership.", action: () => { setEmberAssistOpen(false); openPublicBetaFeedback({ page: "Business Assistant", mainReason: "General feedback" }); } },
       { label: "Report something unsafe", helper: "Send a safety note to review.", action: () => { setEmberAssistOpen(false); openFeedbackDialog("feedback", { page: "Business Assistant", topic: "Safety concern" }); } },
     ];
@@ -33467,7 +33413,7 @@ function renderForgeBusinessLedgerPanel() {
                 <div>
                   <p className="section-kicker">Collector Guide</p>
                   <h3>Quick business help</h3>
-                  <p>Business Assistant helps you find the next useful step: adding items, checking trades, saving prices, watching stores, or supporting Kids & Community.</p>
+                  <p>Business Assistant helps you find the next useful step: adding items, checking trades, saving prices, {FAMILY_PROGRAM_SHOWN ? "watching stores, or supporting Kids & Community" : "or watching stores"}.</p>
                 </div>
                 <span className="ember-assist-guide-pill">Gentle Guidance</span>
               </div>
@@ -39262,7 +39208,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
             {hearthStartHereExpanded ? (
               <div className="hearth-start-here-note" role="note">
                 <strong>Safety note</strong>
-                <p>Exact user location is never shown publicly. Restock reports are shared by store, not private address, and Kids Program details stay careful.</p>
+                <p>Exact user location is never shown publicly. Restock reports are shared by store, not private address{FAMILY_PROGRAM_SHOWN ? ", and Kids Program details stay careful" : ""}.</p>
               </div>
             ) : null}
             <div className="quick-actions hearth-start-here-actions">
@@ -39375,7 +39321,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     const renderCustomizeGroup = (group) => {
       const groupLocked = group.sellerOnly && !context.sellerToolsEnabled && !context.adminToolsVisible;
       const visibleKeys = preferences.pagePreferences[group.key]?.visibleKeys || [];
-      const allowedOptions = group.options.filter((option) => appSetupOptionAllowed(option, context));
+      const allowedOptions = group.options.filter((option) => appSetupOptionAllowed(option, context) && (FAMILY_PROGRAM_SHOWN || !["spark", "buildKidsPack"].includes(option.key)));
       return (
         <details className={groupLocked ? "app-setup-custom-group is-locked" : "app-setup-custom-group"} key={group.key} open={group.key === "hearth" || group.key === "quickAdd"}>
           <summary>
@@ -39489,7 +39435,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               Preferences change UI visibility only. They never grant hidden permissions, reveal admin tools, or bypass backend security.
             </div>
             <div className="app-setup-customize-list">
-              {APP_SETUP_PAGE_GROUPS.map(renderCustomizeGroup)}
+              {APP_SETUP_PAGE_GROUPS.filter((group) => FAMILY_PROGRAM_SHOWN || group.key !== "spark").map(renderCustomizeGroup)}
             </div>
             <div className="app-setup-save-row">
               <span>{quickAddVisibleCount} Quick Add actions show first. Extra enabled actions appear under More.</span>
@@ -39874,7 +39820,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     const linkActions = [
       { label: "Try the Beta", action: () => setActiveTab("dashboard") },
       { label: "Preview the App", action: startGuestPreview },
-      { label: "Join / Learn About Kids Program", action: () => setActiveTab("kidsProgram") },
+      ...(FAMILY_PROGRAM_SHOWN ? [{ label: "Join / Learn About Kids Program", action: () => setActiveTab("kidsProgram") }] : []),
       { label: "Partner With Us", action: () => setActiveTab("sponsor") },
       { label: "Tester Notes", action: () => openFeedbackDialog("feedback") },
       { label: "Contact Support", action: () => window.location.assign(`mailto:${SUPPORT_EMAIL}`) },
@@ -39884,7 +39830,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         <PageHeader
           className={getHeaderCardClass("panel page-summary-card")}
           title="Code 3 TCG Links"
-          subtitle="Beta, Kids Program, partner interest, feedback, support, and campaign links in one place."
+          subtitle={`Beta, ${FAMILY_PROGRAM_SHOWN ? "Kids Program, " : ""}partner interest, feedback, support, and campaign links in one place.`}
           actions={<button type="button" className="secondary-button" onClick={() => setActiveTab("dashboard")}>Back to Home</button>}
         />
         <section className="panel link-bio-panel">
@@ -45712,15 +45658,15 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     const tierRows = [
       { title: "Free", body: "Start with Collection, Market, three Restocks watched stores, and one child profile.", status: "Real starter app" },
       { title: "Plus", body: "More capacity, smarter collection tools, alerts, and saved product context.", status: "Collector growth" },
-      { title: "Family", body: "Parent-guided tools, Spark participation, and kid-safe defaults.", status: "Family safe" },
+      { title: "Family", body: FAMILY_PROGRAM_SHOWN ? "Parent-guided tools, Spark participation, and kid-safe defaults." : "Parent-guided tools and kid-safe defaults.", status: "Family safe" },
       { title: "Pro / Seller", body: "Business workspace, listing health, receipts, proof, and sales organization.", status: "Optional" },
-      { title: "Shop Partner", body: "Trusted family friend updates and Spark support placeholders.", status: "Admin reviewed" },
+      { title: "Shop Partner", body: FAMILY_PROGRAM_SHOWN ? "Trusted family friend updates and Spark support placeholders." : "Trusted family friend updates.", status: "Admin reviewed" },
       { title: "Beta / Admin", body: "Protected access for testing, review queues, and operations.", status: "Permission gated" },
     ];
     const setupRows = [
       { title: "Start with Home", body: "Preview the warm home base, then choose the tools your family needs first.", status: "Home base" },
       { title: "Pick your role", body: "Collector, family, Pro / Seller, Shop Partner, sponsor, and admin paths stay clearly separated.", status: "Role scoped" },
-      { title: "Keep it safe", body: "Restocks, Community, Spark, and Parent Center avoid private child data and exploit-friendly details.", status: "Family first" },
+      { title: "Keep it safe", body: FAMILY_PROGRAM_SHOWN ? "Restocks, Community, Spark, and Parent Center avoid private child data and exploit-friendly details." : "Restocks avoids private child data and exploit-friendly details.", status: "Family first" },
     ];
     const stateRows = [
       { title: "Nationwide", body: `Collectors in ${LAUNCH_STATES_LABEL} can create an account and start.`, status: "Open registration" },
@@ -45735,11 +45681,11 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     const familySetupRows = [
       { title: "Kid profiles", body: "Use age-band previews and parent-guided settings instead of public child details.", status: "Private by default" },
       { title: "Trade approval", body: "Parent review stays visible before kid-sensitive trade or community activity.", status: "Review first" },
-      { title: "Spark participation", body: "Giving, events, and thank-you states stay parent-safe and preview-only here.", status: "Parent guided" },
+      ...(FAMILY_PROGRAM_SHOWN ? [{ title: "Spark participation", body: "Giving, events, and thank-you states stay parent-safe and preview-only here.", status: "Parent guided" }] : []),
     ];
     const notificationRows = [
       { title: "Restock signals", body: "Current reports and Worth the Trip labels are helpful without raw pattern history.", status: "Current only" },
-      { title: "Family reminders", body: "Spark events, safe trade review, and collection tasks can be suggested without pressure.", status: "Calm alerts" },
+      { title: "Family reminders", body: `${FAMILY_PROGRAM_SHOWN ? "Spark events, safe" : "Safe"} trade review, and collection tasks can be suggested without pressure.`, status: "Calm alerts" },
       { title: "No rush feed", body: "No guaranteed stock, auto-buy prompts, vendor schedules, or employee details.", status: "Anti-scalper" },
     ];
     const permissionRows = [
@@ -46203,52 +46149,17 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     );
   }
 
-  function renderLittleSparksApplicationForm() {
-    const sparksStatus = littleSparksStatus();
-    const waiting = shorelineState.littleSparksApplication?.status === "pending";
-    const header = (
-              <div className="compact-card-header">
-                <div>
-                  <p className="section-kicker">Little Sparks</p>
-                  <h2>Little Sparks family program</h2><p>Optional program application. Your Code 3 account does not need this approval.</p>
-                </div>
-                <span className={`status-badge ${sparksStatus}`}>{statusLabel(sparksStatus)}</span>
-              </div>
-    );
-    if (littleSparksAnswered(shorelineState.littleSparksApplication)) {
-      return (
-            <section className="shoreline-form glass-card" aria-label="Little Sparks family program">
-              {header}
-              <p>The team has answered your request. To change it, email support.</p>
-              <button type="button" className="secondary-button" onClick={() => window.location.assign(`mailto:${SUPPORT_EMAIL}`)}>Email support</button>
-            </section>
-      );
-    }
-    return (
-            <form className="shoreline-form glass-card" onSubmit={handleSubmitLittleSparksApplication}>
-              {header}
-              {waiting ? <p>Your request is with the team. You can correct it until they answer. Sending again replaces your earlier answers.</p> : null}
-              <label>Parent / guardian name<input value={shorelineSparksForm.guardianName} maxLength={LITTLE_SPARKS_LIMITS.guardianName} onChange={(event) => updateShorelineSparksField("guardianName", event.target.value)} /></label>
-              <label>Email<input type="email" value={shorelineSparksForm.email} maxLength={LITTLE_SPARKS_LIMITS.email} onChange={(event) => updateShorelineSparksField("email", event.target.value)} /></label>
-              <label>Child first name or nickname only<input value={shorelineSparksForm.childNickname} maxLength={LITTLE_SPARKS_LIMITS.childNickname} onChange={(event) => updateShorelineSparksField("childNickname", event.target.value)} /></label>
-              <label>Child age<input type="number" min="0" max="17" value={shorelineSparksForm.childAge} onChange={(event) => updateShorelineSparksField("childAge", event.target.value)} /></label>
-              <label>City / area<input value={shorelineSparksForm.cityArea} maxLength={LITTLE_SPARKS_LIMITS.cityArea} onChange={(event) => updateShorelineSparksField("cityArea", event.target.value)} /></label>
-              <label>What Pokémon products is the child hoping to find?<textarea value={shorelineSparksForm.hopedProducts} maxLength={LITTLE_SPARKS_LIMITS.hopedProducts} onChange={(event) => updateShorelineSparksField("hopedProducts", event.target.value)} /></label>
-              <label>Short note about why they are applying<textarea value={shorelineSparksForm.applicationNote} maxLength={LITTLE_SPARKS_LIMITS.applicationNote} onChange={(event) => updateShorelineSparksField("applicationNote", event.target.value)} /></label>
-              {[
-                ["guardianConfirmed", "Parent / guardian is submitting the application."],
-                ["inventoryLimitedAck", "Program access depends on inventory."],
-                ["quantityLimitAck", "Products may be limited to kid/family-focused quantities."],
-                ["antiResaleAck", "Code 3 TCG may deny or remove access for abuse or reselling behavior."],
-              ].map(([field, label]) => (
-                <label className="checkbox-row" key={field}>
-                  <input type="checkbox" checked={Boolean(shorelineSparksForm[field])} onChange={(event) => updateShorelineSparksField(field, event.target.checked)} />
-                  <span>{label}</span>
-                </label>
-              ))}
-              <button type="submit" className="tide-gradient-button" disabled={shorelineSaving === "sparks"}>{shorelineSaving === "sparks" ? "Submitting..." : waiting ? "Send corrected request" : "Apply for Little Sparks"}</button>
-            </form>
-    );
+  function renderFamilyProgramLink() {
+    if (!FAMILY_PROGRAM_SHOWN) return null;
+    return <FamilyProgramLink
+      earlierStatus={littleSparksStatus()}
+      earlierStatusLabel={statusLabel(littleSparksStatus())}
+      requestLabel={ownSparkRequest?.id ? sparkProgramStatusLabel(ownSparkRequest.status || "interest_submitted") : ""}
+      loading={shorelineState.loading}
+      loadFailed={Boolean(shorelineState.error)}
+      onOpen={() => setActiveTab("kidsProgram")}
+      onEmailSupport={() => window.location.assign(`mailto:${SUPPORT_EMAIL}`)}
+    />;
   }
 
   function renderShorelineAccessGate() {
@@ -46412,9 +46323,10 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     : scoutSnapshot.scoutProfile?.trustScore || scoutSnapshot.scoutProfile?.rewardPoints
       ? "Restocks activity summary"
       : "Derived when activity exists";
-  const settingsFamilyStatusLabel = littleSparksStatus() === "not_applied"
-    ? "No Kids Program request"
-    : statusLabel(littleSparksStatus());
+  const settingsFamilyStatusLabel = !FAMILY_PROGRAM_SHOWN ? "Protected"
+    : littleSparksStatus() !== "not_applied" ? statusLabel(littleSparksStatus())
+    : ownSparkRequest?.id ? sparkProgramStatusLabel(ownSparkRequest.status || "interest_submitted")
+    : "No Kids Program request";
   const settingsSectionRows = [
     {
       title: "Profile",
@@ -46463,7 +46375,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     },
     {
       title: "Family & Child Profiles",
-      body: "Parent controls, Kids Program status, and no child private messaging.",
+      body: FAMILY_PROGRAM_SHOWN ? "Parent controls, Kids Program status, and no child private messaging." : "Parent controls and no child private messaging.",
       status: settingsFamilyStatusLabel,
     },
     {
@@ -46570,7 +46482,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         </div>
         <div className="account-setup-family-note">
           <strong>Family and kid setup</strong>
-          <p>Parent-managed Spark interest is supported now. Child profiles, parent approvals, and parent/child mode switching stay marked as future work until the safety system is ready.</p>
+          <p>{FAMILY_PROGRAM_SHOWN ? "Parent-managed Spark interest is supported now. " : ""}Child profiles, parent approvals, and parent/child mode switching stay marked as future work until the safety system is ready.</p>
         </div>
       </section>
     );
@@ -46779,7 +46691,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
       { title: "Protected restock data", body: "Raw restock history, exact pattern windows, and unsafe restock details stay hidden from normal users.", status: "Guarded" },
       { title: "Role-scoped tools", body: "Business, shop, admin, and moderation surfaces follow role and workspace access instead of public visibility.", status: "Scoped" },
       { title: "Family-safe community", body: "Public community areas stay family-friendly. Use report/block when something feels off.", status: settingsFamilyStatusLabel },
-      { title: "Admin review", body: "Flagged reports, posts, Spark requests, and support messages may be reviewed by approved admins.", status: actualAdminUser ? "Admin visible" : "Protected" },
+      { title: "Admin review", body: `Flagged reports, posts, ${FAMILY_PROGRAM_SHOWN ? "Spark requests, " : ""}and support messages may be reviewed by approved admins.`, status: actualAdminUser ? "Admin visible" : "Protected" },
       { title: "Business records", body: "Business sales, receipts, mileage, and expenses stay private to seller/business workspaces.", status: commandDeskSellerAccess ? "Seller enabled" : "Hidden" },
     ];
     return (
@@ -46926,7 +46838,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                   <button type="button" className="drawer-link danger-text" onClick={() => window.location.assign("/delete-account")}>Delete account</button>
                 </div>
               </details>
-              <details><summary>Little Sparks family program (optional)</summary>{shorelineState.error && <p role="alert">{shorelineState.error}</p>}{shorelineState.message && <p role="status">{shorelineState.message}</p>}{renderLittleSparksApplicationForm()}</details>
+              {renderFamilyProgramLink()}
               {renderMemberStartGuide()}
               <CommunityWelcome onFeedback={() => openPublicBetaFeedback({ page: "Account", mainReason: "General feedback" })} />
             </div>
@@ -47101,7 +47013,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
           ) : (
             <div className="small-empty-state archive-proof-empty-state">
               <strong>No archive records yet.</strong>
-              <span>Save a sale, trade, receipt, restock report, listing, issue note, or Spark gift to start the proof trail.</span>
+              <span>Save a sale, trade, receipt, restock report, listing{FAMILY_PROGRAM_SHOWN ? ", issue note, or Spark gift" : ", or issue note"} to start the proof trail.</span>
               <button type="button" className="secondary-button" onClick={() => { setExchangeSection("forge"); setActiveTab("exchange"); }}>Open Exchange</button>
             </div>
           )}
@@ -47319,7 +47231,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
             <strong>Privacy and support reminders</strong>
             <div className="settings-section-grid compact">
               <article className="settings-section-card"><strong>Location safety</strong><span>Reports are shared by store, not private address.</span><small className="status-badge">Store-level</small></article>
-              <article className="settings-section-card"><strong>Kids Program</strong><span>Kids Program information is handled carefully, with no private child messaging.</span><small className="status-badge">Parent-safe</small></article>
+              {FAMILY_PROGRAM_SHOWN ? <article className="settings-section-card"><strong>Kids Program</strong><span>Kids Program information is handled carefully, with no private child messaging.</span><small className="status-badge">Parent-safe</small></article> : null}
               <article className="settings-section-card"><strong>Admin review</strong><span>Flagged reports and support messages can be reviewed by approved admins.</span><small className="status-badge">Permission-safe</small></article>
             </div>
           </div>

@@ -259,7 +259,7 @@ export default function BetaReviewContent({ scope }) {
             <div className="compact-card-header">
               <div>
                 <h3>Other family requests</h3>
-                <p>From the Little Sparks form in Settings, or saved only on this device. A person answers every one.</p>
+                <p>From the earlier Little Sparks form, or saved only on this device. A person answers every one.</p>
               </div>
               <span className="status-badge">{deviceKidsApplications.length} on this device</span>
             </div>

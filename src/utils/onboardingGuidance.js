@@ -1,3 +1,4 @@
+import { FAMILY_PROGRAM_SHOWN } from "../config/nativeLaunchScope.js";
 import { US_STATES } from "../data/usStates.js";
 import { normalizeStoreStateCode } from "../data/storeStates.js";
 
@@ -5,7 +6,7 @@ export const ONBOARDING_PERSISTENCE_NOTE =
   "Guide progress is saved on this device. For collection and workspace records, check the app’s sync status before switching devices or clearing browser data.";
 
 export const ONBOARDING_WELCOME_COPY =
-  "Welcome to Code 3 TCG. Start with one card, sealed product, or collector note, then explore fair Restocks, Market, Business, Spark, and Community tools at your own pace.";
+  `Welcome to Code 3 TCG. Start with one card, sealed product, or collector note, then explore fair Restocks, Market, ${FAMILY_PROGRAM_SHOWN ? "Business, Spark, and Community" : "and Business"} tools at your own pace.`;
 
 export const FIRST_TIME_ONBOARDING_CARDS = [
   {
@@ -64,7 +65,7 @@ export const ACCOUNT_SETUP_TIER_ROWS = [
     key: "family",
     label: "Family",
     status: "Setup option",
-    description: "For parent-managed family collecting, The Spark interest, and safer shared setup.",
+    description: FAMILY_PROGRAM_SHOWN ? "For parent-managed family collecting, The Spark interest, and safer shared setup." : "For parent-managed family collecting and safer shared setup.",
   },
   {
     key: "seller",
@@ -318,14 +319,14 @@ export const ONBOARDING_CHECKLIST_ITEMS = [
     actionLabel: "Submit Report",
     actionTarget: "scout_report",
   },
-  {
+  ...(FAMILY_PROGRAM_SHOWN ? [{
     key: "kids_program",
     goals: ["parent_family", "spark_parent"],
     title: "Learn about The Spark",
     description: "Review parent-managed Kids Program rules before sharing family details.",
     actionLabel: "Open The Spark",
     actionTarget: "kids_program",
-  },
+  }] : []),
   {
     key: "home_area",
     goals: ["parent_family", "scout_reports", "local_shop_partner", "collector_vault"],
@@ -374,7 +375,7 @@ export const ONBOARDING_ASSIST_PROMPTS = [
   "How do restock points work?",
   "How do alerts work?",
   "How do I use Business for business records?",
-  "How do I join the Kids Program?",
+  ...(FAMILY_PROGRAM_SHOWN ? ["How do I join the Kids Program?"] : []),
   "What is Community?",
   "How do I post safely?",
 ];
@@ -507,7 +508,7 @@ export const EMPTY_STATE_GUIDANCE = {
   },
   notifications: {
     title: "No alerts yet.",
-    body: "Confirmed restocks, possible Watch Center windows, Kids Program updates, admin message statuses, and Business reminders will appear here in-app when useful. Local beta does not send push notifications.",
+    body: `Confirmed restocks, possible Watch Center windows, ${FAMILY_PROGRAM_SHOWN ? "Kids Program updates, " : ""}admin message statuses, and Business reminders will appear here in-app when useful. Local beta does not send push notifications.`,
     actionLabel: "Alert Settings",
     actionTarget: "alerts",
     assistPrompt: "How do alerts work?",

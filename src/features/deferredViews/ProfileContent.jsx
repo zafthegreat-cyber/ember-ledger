@@ -1,3 +1,5 @@
+import { FAMILY_PROGRAM_SHOWN } from "../../config/nativeLaunchScope.js";
+
 // Rendering is deferred; the owning App retains record state and action handlers.
 export default function ProfileContent({ scope }) {
   const {
@@ -54,7 +56,7 @@ export default function ProfileContent({ scope }) {
         action: "Open Lantern",
         onClick: () => openUtilityPage("trust"),
       },
-      {
+      ...(FAMILY_PROGRAM_SHOWN ? [{
         key: "spark",
         icon: "spark",
         eyebrow: "Access",
@@ -63,7 +65,7 @@ export default function ProfileContent({ scope }) {
         status: "Review first",
         action: "Open Spark",
         onClick: () => openUtilityPage("kidsProgram"),
-      },
+      }] : []),
       {
         key: "archive",
         icon: "data",
@@ -147,7 +149,7 @@ export default function ProfileContent({ scope }) {
       { label: "Plans", body: "Family pricing, free access review, limits, and upgrade previews.", icon: "plan", onClick: () => openUtilityPage("membership") },
       { label: "Nest", body: "Child profiles, permissions, approvals, and location controls.", icon: "community", onClick: () => openUtilityPage("parentCenter") },
       { label: "Lantern", body: "Safety lessons, meetup rules, scams, and parent guides.", icon: "help", onClick: () => openUtilityPage("trust") },
-      { label: "Spark", body: "Access review, donations, volunteer interest, and impact previews.", icon: "spark", onClick: () => openUtilityPage("kidsProgram") },
+      ...(FAMILY_PROGRAM_SHOWN ? [{ label: "Spark", body: "Access review, donations, volunteer interest, and impact previews.", icon: "spark", onClick: () => openUtilityPage("kidsProgram") }] : []),
       { label: "Archive", body: "Receipts, proof, exports, and private records.", icon: "data", onClick: () => openUtilityPage("dataBackup") },
       { label: "Settings", body: "Privacy, security, notifications, legal, and app status.", icon: "settings", onClick: () => openUtilityPage("settings") },
     ];

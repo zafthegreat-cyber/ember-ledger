@@ -1,3 +1,4 @@
+import { FAMILY_PROGRAM_SHOWN } from "../config/nativeLaunchScope.js";
 import {
   dropRadarRecordKind,
   isDropRadarConfirmedTrainingEntry,
@@ -459,6 +460,7 @@ export function buildShopUpdateNotification(store = {}, options = {}) {
 }
 
 export function buildKidsProgramNotification(application = {}, options = {}) {
+  if (!FAMILY_PROGRAM_SHOWN) return null;
   const status = normalizeText(application.status || application.programStatus || application.sparkStatus);
   if (!status || status === "not applied" || isHiddenFromNormalUsers(application)) return null;
   return makeNotification({

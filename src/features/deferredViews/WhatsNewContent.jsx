@@ -1,3 +1,5 @@
+import { FAMILY_PROGRAM_SHOWN } from "../../config/nativeLaunchScope.js";
+
 // Rendering is deferred; the owning App retains record state and action handlers.
 export default function WhatsNewContent({ scope, args = [] }) {
   const {
@@ -34,12 +36,12 @@ export default function WhatsNewContent({ scope, args = [] }) {
       else setVaultToast("Announcement details are shown below.");
     };
     const staticUpdates = [
-      {
+      ...(FAMILY_PROGRAM_SHOWN ? [{
         title: "Kids Program Updates",
         body: "Easier requests, family-safe wording, and a warmer Spark home for collectors.",
         type: "Kids Program update",
         priority: "highlight",
-      },
+      }] : []),
       {
         title: "Restocks Improvements",
         body: "Better signals, report flow polish, and stronger store/restock card treatment.",

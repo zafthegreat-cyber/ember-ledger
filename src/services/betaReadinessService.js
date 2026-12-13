@@ -1,3 +1,4 @@
+import { FAMILY_PROGRAM_SHOWN } from "../config/nativeLaunchScope.js";
 import { PRIVACY_PUBLISHER, PRIVACY_SECTIONS } from "../config/privacyPolicy.js";
 import { canonicalStringify } from "../features/backup/canonicalJson.js";
 import { projectSourceData } from "../features/backup/sourceProjection.js";
@@ -28,7 +29,7 @@ export const PRODUCT_GLOSSARY = [
   { key: "forge", term: "Business", status: "Live", body: "Seller Tools for inventory, sales, receipts, mileage, expenses, and year-end record support." },
   { key: "market_watch", term: "Market Watch", status: "Live", body: "Price lookup, watchlist, fair value checks, and freshness labels. It does not imply live checkout." },
   { key: "tidepool_community", term: "Community", status: "Live", body: "A family-safe community space for helpful posts, questions, events, and shop notes." },
-  { key: "spark", term: "The Spark", status: "Live", body: "Kids Program requests, safety rules, parent-managed family interest, and kid-friendly missions." },
+  ...(FAMILY_PROGRAM_SHOWN ? [{ key: "spark", term: "The Spark", status: "Live", body: "Kids Program requests, safety rules, parent-managed family interest, and kid-friendly missions." }] : []),
   { key: "quick_add", term: "Quick Add", status: "Live", body: "Adaptive add hub for items, UPCs, receipts, restock reports, and manual entries." },
   { key: "admin_command_center", term: "Admin Command Center", status: "Protected", body: "Permission-safe admin tools for beta access, review queues, invites, and cleanup controls." },
   { key: "smart_setup", term: "Smart Setup", status: "Live", body: "First-login personalization that keeps irrelevant seller or admin tools out of the way." },
@@ -74,7 +75,7 @@ export const PRODUCT_ROADMAP_NOTES = [
 ];
 
 export const SIGNUP_NAME_HELPER =
-  "Please use your real name. This helps us keep Code 3 TCG fair, especially for Kids Program access, giveaways, and community reports.";
+  `Please use your real name. This helps us keep Code 3 TCG fair, especially for ${FAMILY_PROGRAM_SHOWN ? "Kids Program access, giveaways, and " : ""}community reports.`;
 
 export const UPLOAD_SAFETY_WARNING =
   "Do not upload photos containing personal, financial, medical, or sensitive information.";
@@ -121,7 +122,7 @@ export const BETA_FEEDBACK_TYPES = [
   "Receipt problem",
   "Store report issue",
   "Forecast/prediction issue",
-  "Kids Program question",
+  ...(FAMILY_PROGRAM_SHOWN ? ["Kids Program question"] : []),
   "Feature request",
   "Other",
 ];
@@ -148,11 +149,11 @@ export const TRUST_PAGE_CONTENT = [
     title: "Terms of Use",
     body: "Use Code 3 TCG honestly. Do not abuse store reports, family programs, shared workspaces, or account access. No unauthorized scraping, automated purchasing, harassment, fraud, or unsafe marketplace conduct is permitted. Prices and community restock reports are estimates or observations, not guarantees. Review records before acting on them.",
   },
-  {
+  ...(FAMILY_PROGRAM_SHOWN ? [{
     key: "kids_rules",
     title: "Kids Program Rules",
     body: `${KIDS_PROGRAM_COPY} ${KIDS_PROGRAM_ANTI_RESALE_COPY} We collect minimal child information and admins make all application decisions manually.`,
-  },
+  }] : []),
   {
     key: "community",
     title: "Community Guidelines",

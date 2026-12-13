@@ -4,7 +4,7 @@ import { EMPTY_CONTACT_REQUESTS } from "../../utils/contactRequests.mjs";
 
 // Loads the signed-in family's own Spark request and, for admins, the request inbox.
 // Both stay in memory: other families' details are never written to device storage.
-export function useContactRequests({ userId = "", familyOpen = false, isAdmin = false, inboxOpen = false, setRequests }) {
+export function useContactRequests({ userId = "", familyScreen = "", isAdmin = false, inboxOpen = false, setRequests }) {
   const ownerRef = useRef(userId);
   useEffect(() => { ownerRef.current = userId; }, [userId]);
 
@@ -19,13 +19,13 @@ export function useContactRequests({ userId = "", familyOpen = false, isAdmin = 
 
   useEffect(() => {
     if (!userId) { setRequests(EMPTY_CONTACT_REQUESTS); return undefined; }
-    if (!familyOpen) return undefined;
+    if (!familyScreen) return undefined;
     let active = true;
     void contactRequestsService.loadMySparkRequest().then((result) => {
       if (active && result.ok) change(userId, { mine: result.data });
     });
     return () => { active = false; };
-  }, [userId, familyOpen, change, setRequests]);
+  }, [userId, familyScreen, change, setRequests]);
 
   const refreshInbox = useCallback(async () => {
     if (!userId || !isAdmin) return;
