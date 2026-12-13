@@ -111,8 +111,9 @@ async function main() {
     page.setDefaultTimeout(30_000);
     await page.addLocatorHandler(page.locator(".app-tour"), () => page.getByRole("button", { name: "Skip tour" }).click());
     page.on("pageerror", (error) => errors.push(`${personName || "guest"}: ${error.message}`));
-    await page.goto(base);
-    await page.waitForLoadState("networkidle");
+    // The first visit waits while Vite builds the app, which takes over 30 s on a busy machine.
+    await page.goto(base, { timeout: 120_000 });
+    await page.waitForLoadState("networkidle", { timeout: 120_000 });
     await page.getByRole("heading", { name: "Welcome back!", exact: true }).waitFor({ timeout: 90_000 });
     if (person) {
       await page.locator('.auth-form input[type="email"]').fill(person.email);
