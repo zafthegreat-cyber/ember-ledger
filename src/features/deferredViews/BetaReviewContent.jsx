@@ -1,3 +1,5 @@
+import ContactRequestInbox from "../contactRequests/ContactRequestInbox.jsx";
+
 // Rendering is deferred; the owning App retains record state and action handlers.
 export default function BetaReviewContent({ scope }) {
   const {
@@ -12,6 +14,7 @@ export default function BetaReviewContent({ scope }) {
     betaAccessStatusForProfile,
     betaAdminVisible,
     betaReadinessData,
+    contactInbox,
     currentUserProfile,
     maskEmail,
     money,
@@ -54,6 +57,13 @@ export default function BetaReviewContent({ scope }) {
     const showBetaAccess = adminReviewFilter === "Beta Access";
     const showKids = adminReviewFilter === "Kids Program Applications";
     const showSponsor = adminReviewFilter === "Sponsor Interest";
+    // Requests saved before Dec 13 2026, or that did not get through, are only on this device.
+    const deviceKidsApplications = (betaReadinessData.kidsApplications || []).filter((entry) => !entry.sentToTeam);
+    const deviceSponsorInterest = betaReadinessData.sponsorInterest || [];
+    const inboxProps = {
+      inbox: contactInbox.inbox, status: contactInbox.status, error: contactInbox.error, onRefresh: contactInbox.refresh,
+      onReview: contactInbox.review, onRemove: contactInbox.remove, shortDate, DetailItem, Field,
+    };
     const showFeedback = adminReviewFilter === "Beta Feedback";
     const showDataRequests = adminReviewFilter === "Data Requests";
     const showUserManagement = adminReviewFilter === "User Management";
@@ -243,14 +253,15 @@ export default function BetaReviewContent({ scope }) {
             </div>
           </section>
         ) : null}
-        {showKids ? (
+        {showKids ? <ContactRequestInbox kind="spark" {...inboxProps} /> : null}
+        {showKids && ((shorelineState.adminLittleSparksApplications || []).length || deviceKidsApplications.length) ? (
           <section className="settings-subsection beta-review-queue">
             <div className="compact-card-header">
               <div>
-                <h3>Kids Program Applications</h3>
-                <p>Admins review manually. AI and Regular Preview Mode never approve applications.</p>
+                <h3>Other family requests</h3>
+                <p>From the Little Sparks form in Settings, or saved only on this device. A person answers every one.</p>
               </div>
-              <span className="status-badge">{(betaReadinessData.kidsApplications || []).length} local total</span>
+              <span className="status-badge">{deviceKidsApplications.length} on this device</span>
             </div>
             <div className="inventory-list compact-inventory-list">
               {(shorelineState.adminLittleSparksApplications || []).length ? shorelineState.adminLittleSparksApplications.map((entry) => (
@@ -276,7 +287,7 @@ export default function BetaReviewContent({ scope }) {
                   </div>
                 </article>
               )) : null}
-              {(betaReadinessData.kidsApplications || []).length ? betaReadinessData.kidsApplications.map((entry) => (
+              {deviceKidsApplications.map((entry) => (
                 <article className="inventory-card compact-card" key={entry.id}>
                   <div className="compact-card-header">
                     <div>
@@ -300,26 +311,22 @@ export default function BetaReviewContent({ scope }) {
                     ))}
                   </div>
                 </article>
-              )) : !(shorelineState.adminLittleSparksApplications || []).length ? (
-                <div className="empty-state">
-                  <h3>No Kids Program applications pending</h3>
-                  <p>Applications appear here after a signed-in user submits the Kids Program form.</p>
-                </div>
-              ) : null}
+              ))}
             </div>
           </section>
         ) : null}
-        {showSponsor ? (
+        {showSponsor ? <ContactRequestInbox kind="sponsor" {...inboxProps} /> : null}
+        {showSponsor && deviceSponsorInterest.length ? (
           <section className="settings-subsection beta-review-queue">
             <div className="compact-card-header">
               <div>
-                <h3>Sponsor Interest</h3>
-                <p>Partner, card shop, donor, and sponsor outreach queue.</p>
+                <h3>Partner requests saved on this device</h3>
+                <p>These did not reach the team's list.</p>
               </div>
-              <span className="status-badge">{(betaReadinessData.sponsorInterest || []).length} total</span>
+              <span className="status-badge">{deviceSponsorInterest.length} on this device</span>
             </div>
             <div className="inventory-list compact-inventory-list">
-              {(betaReadinessData.sponsorInterest || []).length ? betaReadinessData.sponsorInterest.map((entry) => (
+              {deviceSponsorInterest.map((entry) => (
                 <article className="inventory-card compact-card" key={entry.id}>
                   <div className="compact-card-header">
                     <div>
@@ -336,12 +343,7 @@ export default function BetaReviewContent({ scope }) {
                     ))}
                   </div>
                 </article>
-              )) : (
-                <div className="empty-state">
-                  <h3>No sponsor interest yet</h3>
-                  <p>New partner and sponsor forms will appear here.</p>
-                </div>
-              )}
+              ))}
             </div>
           </section>
         ) : null}

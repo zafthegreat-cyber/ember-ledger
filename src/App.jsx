@@ -562,6 +562,11 @@ import { PURCHASER_NAME_MAX_LENGTH, CATEGORIES, VAULT_STATUS_OPTIONS, VAULT_COND
 import { editCatalogRow, markLocalCatalogSeedRows, replaceUneditedSeedCopies, shouldPersistLocalCatalogProduct } from "./utils/catalogSeedRows.mjs";
 import { describeRedactions, moderatorReportPreview } from "./utils/privateDetailRedaction.mjs";
 import { DONOR_NAME_NOTE, SPARK_CONTACT_CONSENT, SPONSOR_CONTACT_CONSENT } from "./utils/contactConsent.mjs";
+import { useContactRequests } from "./features/contactRequests/useContactRequests.js";
+import {
+  CONTACT_REQUEST_NOT_SENT, CONTACT_REQUEST_SENT, EMPTY_CONTACT_REQUESTS, contactInboxCounts, isSparkRequestWaiting,
+  withOwnSparkRequest, withoutFamilyRequest,
+} from "./utils/contactRequests.mjs";
 import { MarketPriceHistoryPanel, PremiumCardImage, MasterVariantRail, MasterCardFamilyNote, InfoTooltip, Field, PurchaserSelect, DetailItem, CollectorShowcaseCard, CollectorFlipDetailCard, LazyToolBoundary, ForgeItemDetail, VaultSetCardRow, VaultGroupedCardDetail, VaultItemDetail, CompactInventoryCard, VaultEditForm, InventoryForm, ListPanel, ReportList, ActionReport } from "./features/vault/VaultPanels.jsx";
 
 const HEARTH_FOUNDATION_TRUST_MESSAGE = "We help families collect fairly without exposing harmful restock patterns.";
@@ -5660,7 +5665,11 @@ export default function App() {
     metadata: {},
   });
   const [feedbackSubmitState, setFeedbackSubmitState] = useState({ status: "idle", message: "", error: "", persisted: "" });
-  const [betaReadinessData, setBetaReadinessData] = useState(() => loadBetaReadinessData());
+  const [savedBetaReadinessData, setBetaReadinessData] = useState(() => loadBetaReadinessData());
+  const [contactRequests, setContactRequests] = useState(EMPTY_CONTACT_REQUESTS);
+  const [kidsProgramSubmitState, setKidsProgramSubmitState] = useState({ status: "idle", message: "" });
+  const [sponsorSubmitState, setSponsorSubmitState] = useState({ status: "idle", message: "" });
+  const sponsorAttemptRef = useRef({ key: "", id: "" });
   const [backendNotifications, setBackendNotifications] = useState([]);
   const [backendNotificationsReady, setBackendNotificationsReady] = useState(false);
   const [kidsProgramForm, setKidsProgramForm] = useState({
@@ -5676,7 +5685,6 @@ export default function App() {
     agreesNoResale: false,
     consentContact: false,
   });
-  const [kidsProgramRequestStep, setKidsProgramRequestStep] = useState(1);
   const [sparkFlowView, setSparkFlowView] = useState(initialRouteState.sparkFlowView || "home");
   const [sparkGifts, setSparkGifts] = useState([]);
   const [sparkGiftDraft, setSparkGiftDraft] = useState(BLANK_SPARK_GIFT_DRAFT);
@@ -5882,6 +5890,9 @@ export default function App() {
   const [showTreasure, setShowTreasure] = useState(false);
 
   const [user, setUser] = useState(BETA_LOCAL_MODE ? { id: "local-beta", email: "local beta mode" } : null);
+  // What the screens show: device records, plus this family's request from the server. Only device records are ever saved.
+  const ownSparkRequest = contactRequests.ownerId && contactRequests.ownerId === user?.id ? contactRequests.mine : null;
+  const betaReadinessData = useMemo(() => withOwnSparkRequest(savedBetaReadinessData, ownSparkRequest), [savedBetaReadinessData, ownSparkRequest]);
   // Offer the guided tour once, after the first real sign-in on this device.
   useEffect(() => {
     if (!user?.id || user.id === "local-beta" || appTourOfferedRef.current || appTourSeen()) return undefined;
@@ -7860,8 +7871,7 @@ export default function App() {
     workspaceRenameTarget ||
     workspaceArchiveTarget ||
     workspaceDeleteTarget ||
-    scoutDateTimeEdit.report ||
-    (activeTab === "kidsProgram" && kidsProgramRequestStep > 1)
+    scoutDateTimeEdit.report
   );
   const emberAssistCollisionBlocked = Boolean(
     shellOverlayOpen ||
@@ -11012,12 +11022,9 @@ export default function App() {
     setKidsProgramForm((current) => ({ ...current, [field]: value }));
   }
 
-  function submitKidsProgramApplication(event) {
+  async function submitKidsProgramApplication(event) {
     event.preventDefault();
-    if (kidsProgramRequestStep !== 5) {
-      setKidsProgramRequestStep((current) => Math.min(5, current + 1));
-      return;
-    }
+    if (kidsProgramSubmitState.status === "sending") return;
     if (guestPreviewActive || !user) {
       setVaultToast("Create a free account to apply for Kids Program access.");
       return;
@@ -11026,7 +11033,7 @@ export default function App() {
     const email = String(kidsProgramForm.email || accountEmail()).trim();
     const validationError = validateSparkApplication(kidsProgramForm, { parentName, email });
     if (validationError) {
-      setVaultToast(validationError);
+      setKidsProgramSubmitState({ status: "error", message: validationError });
       return;
     }
     const now = new Date().toISOString();
@@ -11035,7 +11042,6 @@ export default function App() {
       userId: user?.id || "",
       parentName,
       email,
-      childFirstName: String(kidsProgramForm.childFirstName || "").trim(),
       childAgeRange: normalizeSparkAgeRange(kidsProgramForm.childAgeRange) || String(kidsProgramForm.childAgeRange || "").trim(),
       zipCode: String(kidsProgramForm.zipCode || "").trim(),
       favoritePokemon: String(kidsProgramForm.favoritePokemon || "").trim(),
@@ -11050,25 +11056,17 @@ export default function App() {
       privacyLevel: "private_family_request",
       programName: "The Spark",
     };
-    updateBetaReadinessData((current) => ({
-      ...current,
-      kidsApplications: [
-        application,
-        ...(current.kidsApplications || []).filter((entry) => {
-          const entryUser = String(entry.userId || entry.user_id || "");
-          const entryEmail = String(entry.email || "").toLowerCase();
-          return entryUser !== String(user?.id || "") && entryEmail !== email.toLowerCase();
-        }),
-      ],
-    }));
-    addBetaNotification({
-      type: "kids_program_update",
-      title: "The Spark request received",
-      message: "Your family request is private and marked Interest Submitted.",
-      actionUrl: "/kids-program",
-    });
-    setVaultToast("Saved privately on this device. It isn't sent to Code 3 TCG yet, so email support@code3tcg.com to reach the team.");
-    setKidsProgramRequestStep(5);
+    setKidsProgramSubmitState({ status: "sending", message: "Sending your request..." });
+    const result = signedInWithSupabase ? await sendSparkRequest(application) : { ok: false, kind: "unavailable" };
+    const family = { userId: user.id, email };
+    if (result.ok) {
+      // The server has it now, so the copy of the family's details on this device goes.
+      updateBetaReadinessData((current) => ({ ...current, kidsApplications: withoutFamilyRequest(current.kidsApplications, family) }));
+    } else if (result.kind === "unavailable") {
+      updateBetaReadinessData((current) => ({ ...current, kidsApplications: [application, ...withoutFamilyRequest(current.kidsApplications, family)] }));
+    }
+    const message = result.ok ? CONTACT_REQUEST_SENT : result.message || CONTACT_REQUEST_NOT_SENT;
+    setKidsProgramSubmitState({ status: result.ok ? "sent" : "error", message });
   }
 
   function updateKidsProgramApplicationStatus(applicationId, status) {
@@ -11109,20 +11107,20 @@ export default function App() {
     setSponsorForm((current) => ({ ...current, [field]: value }));
   }
 
-  function submitSponsorInterest(event) {
+  async function submitSponsorInterest(event) {
     event.preventDefault();
+    if (sponsorSubmitState.status === "sending") return;
     const name = String(sponsorForm.name || "").trim();
     const email = String(sponsorForm.email || "").trim();
     if (!name || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setVaultToast("Name and a valid email are required.");
+      setSponsorSubmitState({ status: "error", message: "Name and a valid email are required." });
       return;
     }
     if (!sponsorForm.consent) {
-      setVaultToast("Please confirm contact consent before submitting.");
+      setSponsorSubmitState({ status: "error", message: "Please confirm contact consent before submitting." });
       return;
     }
     const record = {
-      id: makeId("sponsor"),
       name,
       businessName: String(sponsorForm.businessName || "").trim(),
       email,
@@ -11132,13 +11130,23 @@ export default function App() {
       partnershipTypes: sponsorForm.partnershipTypes,
       message: String(sponsorForm.message || "").trim(),
       consentText: SPONSOR_CONTACT_CONSENT,
-      status: "new",
-      createdAt: new Date().toISOString(),
     };
-    updateBetaReadinessData((current) => ({
-      ...current,
-      sponsorInterest: [record, ...(current.sponsorInterest || [])],
-    }));
+    // Trying the same form again reuses its id, so a slow first try cannot arrive twice.
+    const attemptKey = JSON.stringify(record);
+    if (sponsorAttemptRef.current.key !== attemptKey) sponsorAttemptRef.current = { key: attemptKey, id: crypto.randomUUID() };
+    const requestId = sponsorAttemptRef.current.id;
+    setSponsorSubmitState({ status: "sending", message: "Sending your request..." });
+    const result = await sendSponsorInterest(requestId, record);
+    const message = result.ok ? CONTACT_REQUEST_SENT : result.message || CONTACT_REQUEST_NOT_SENT;
+    if (result.ok || result.kind === "unavailable") {
+      updateBetaReadinessData((current) => {
+        const others = (current.sponsorInterest || []).filter((entry) => entry.id !== requestId);
+        return { ...current, sponsorInterest: result.ok ? others : [{ ...record, id: requestId, status: "new", createdAt: new Date().toISOString() }, ...others] };
+      });
+    }
+    setSponsorSubmitState({ status: result.ok ? "sent" : "error", message });
+    if (!result.ok) return;
+    sponsorAttemptRef.current = { key: "", id: "" };
     setSponsorForm({
       name: "",
       businessName: "",
@@ -11150,8 +11158,6 @@ export default function App() {
       message: "",
       consent: false,
     });
-    // #68: this request is saved on this device only; nothing sends it to Code 3 TCG yet.
-    setVaultToast("Saved on this device. It isn't sent to Code 3 TCG yet, so email support@code3tcg.com to reach the team.");
   }
 
   function updateSponsorStatus(recordId, status) {
@@ -32273,6 +32279,22 @@ function renderForgeBusinessLedgerPanel() {
     };
   }, [betaAdminVisible, signedInWithSupabase]);
 
+  const { refreshInbox, reviewRequest, removeRequest, sendSparkRequest, sendSponsorInterest } = useContactRequests({
+    userId: signedInWithSupabase ? user.id : "",
+    familyOpen: showFamilyExperience || activeTab === "kidsProgram" || activeTab === "parentCenter",
+    isAdmin: betaAdminVisible,
+    inboxOpen: activeTab === "adminReview",
+    setRequests: setContactRequests,
+  });
+  const contactInbox = {
+    inbox: betaAdminVisible && contactRequests.ownerId === user?.id ? contactRequests.inbox : null,
+    status: contactRequests.inboxStatus,
+    error: contactRequests.inboxError,
+    refresh: refreshInbox,
+    review: reviewRequest,
+    remove: removeRequest,
+  };
+
   useEffect(() => {
     if (!betaAdminVisible || !signedInWithSupabase) return undefined;
     const timeout = window.setTimeout(() => {
@@ -34701,6 +34723,7 @@ function renderForgeBusinessLedgerPanel() {
       shorelineState.littleSparksApplication,
     ].filter(Boolean),
     emberAssistMessages: emberAssistOwnMessages || [],
+    contactInbox: contactInbox.inbox,
     expenses,
     sales,
     isAdmin: adminToolsVisible,
@@ -38232,10 +38255,12 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         return storeMatchesSearch(row.store || row.profile?.store || {}, area);
       });
 
+    // Worked out once per store, not once per comparison: this sort held the admin page up for seconds.
+    const areaText = scoutActiveAreaText();
+    const areaScores = new Map(filteredRows.map((row) => [row, scoutStoreAreaScore(row, areaText, query || area)]));
     const signalSortedRows = filteredRows.sort((a, b) => {
-        const areaText = scoutActiveAreaText();
-        const aScore = scoutStoreAreaScore(a, areaText, query || area);
-        const bScore = scoutStoreAreaScore(b, areaText, query || area);
+        const aScore = areaScores.get(a);
+        const bScore = areaScores.get(b);
         if (bScore !== aScore) return bScore - aScore;
         if (hasScoutLocation && Number.isFinite(a.distance) && Number.isFinite(b.distance)) return a.distance - b.distance;
         if (b.watchlisted !== a.watchlisted) return Number(b.watchlisted) - Number(a.watchlisted);
@@ -39010,9 +39035,9 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
 
   async function runBetaReadinessAiAssist() {
     const reviewCounts = {
-      kids: (betaReadinessData.kidsApplications || []).filter((entry) => entry.status === "pending_review").length,
+      kids: (betaReadinessData.kidsApplications || []).filter((entry) => !entry.sentToTeam && isSparkRequestWaiting(entry)).length + contactInboxCounts(contactInbox.inbox).spark,
       feedback: (betaReadinessData.betaFeedback || []).filter((entry) => ["new", "reviewing"].includes(entry.status || "new")).length,
-      sponsor: (betaReadinessData.sponsorInterest || []).filter((entry) => ["new", "pending"].includes(entry.status || "new")).length,
+      sponsor: (betaReadinessData.sponsorInterest || []).filter((entry) => ["new", "pending"].includes(entry.status || "new")).length + contactInboxCounts(contactInbox.inbox).sponsor,
       scout: scoutNeedsReviewReports.length,
       errors: (betaReadinessData.appErrorLogs || []).length,
     };
@@ -39720,6 +39745,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         openPublicBetaFeedback,
         setActiveTab,
         sponsorForm,
+        sponsorSubmitState,
         submitSponsorInterest,
         toggleArrayValue,
         updateSponsorForm,
@@ -40075,6 +40101,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         betaAccessAllowedForProfile,
         betaAccessMode,
         betaReadinessData,
+        contactInbox,
         getHeaderCardClass,
         getSuggestionReviewSection,
         runBetaReadinessAiAssist,
@@ -40208,6 +40235,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         betaAccessStatusForProfile,
         betaAdminVisible,
         betaReadinessData,
+        contactInbox,
         currentUserProfile,
         maskEmail,
         money,
@@ -40783,6 +40811,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         betaReadinessData,
         buildAdminCommandCenterSummary,
         buildStoreMapRows,
+        contactInbox,
         currentTier,
         getMarketplaceListingQualityContext,
         getPersistedNotificationRows,
@@ -45841,7 +45870,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     donationTypeLabel,
     guestPreviewActive,
     kidsProgramForm,
-    kidsProgramRequestStep,
+    kidsProgramSubmitState,
     money,
     normalizeSparkEventSupportDraft,
     normalizeSparkKidPackDraft,
@@ -45855,7 +45884,6 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     renderCollectorEventPlannerSection,
     renderUpgradeValuePreview,
     runKidsProgramAiAssist,
-    setKidsProgramRequestStep,
     setSparkFlowView,
     shortDate,
     sparkEventPlans,
@@ -46197,6 +46225,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
         bestMarketMover,
         bestScoutStore,
         betaReadinessData,
+        contactInbox,
         canShowAnnouncement,
         catalogImportStatus,
         commandDeskSellerAccess,

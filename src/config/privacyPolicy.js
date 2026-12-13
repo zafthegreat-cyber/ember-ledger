@@ -10,7 +10,7 @@ export function privacyPublisherFromEnv(env = {}) {
 }
 
 export const PRIVACY_PUBLISHER = privacyPublisherFromEnv(import.meta.env || {});
-export const PRIVACY_POLICY_UPDATED = "November 23, 2026";
+export const PRIVACY_POLICY_UPDATED = "December 13, 2026";
 
 export function publicPrivacyRoute(pathname = "") {
   const path = pathname.replace(/\/$/, "") || "/";
@@ -76,6 +76,10 @@ export const PRIVACY_SECTIONS = Object.freeze([
   {
     key: "feedback", title: "Feedback you send",
     body: "When you use the Feedback button, your message, the screen you were on, the app version, and basic device details are saved in our database. If you add an email address, we use it only to reply. A copy of the message (without your email) is posted to a private channel in our team's Discord server so we see it quickly. You can send feedback without an account; please don't include passwords or card numbers.",
+  },
+  {
+    key: "contact-requests", title: "Partner and family requests you send",
+    body: "When a shop, donor or sponsor sends a partner request, we save the name, business name, email, optional phone, website and city, the message, and the consent you agreed to. When a parent or guardian sends a Spark family request on the website, we save the parent's name and email, the child's age range, an optional ZIP code, the kind of help asked for, and the consent. The form does not ask for a child's name or birth date; please leave those out. We use these details only to read and answer the request. Only the owner and administrators can read them; other members and moderators cannot. Deleting your account deletes the requests you sent from it. If you sent one without an account, email us to have it deleted.",
   },
   {
     key: "notifications", title: "Phone notifications",

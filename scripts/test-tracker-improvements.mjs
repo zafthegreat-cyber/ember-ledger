@@ -761,10 +761,10 @@ describe("#68 contact consent is explicit at the step and saved word for word", 
     assert.match(SPARK_CONTACT_CONSENT, /parent or guardian/);
     assert.match(DONOR_NAME_NOTE, /Only people in this workspace/);
   });
-  it("a request kept on this device says so instead of promising a reply", () => {
+  it("both forms say whether the request reached the team instead of promising a reply", () => {
     const app = read("src/App.jsx");
     assert.ok(!app.includes("Thank you - we'll reach out soon."));
-    assert.equal(app.split("It isn't sent to Code 3 TCG yet, so email support@code3tcg.com to reach the team.").length - 1, 2);
+    assert.equal(app.split("result.ok ? CONTACT_REQUEST_SENT : result.message || CONTACT_REQUEST_NOT_SENT").length - 1, 2);
   });
 });
 
@@ -793,7 +793,7 @@ describe("#70 trust badges say what they check", () => {
 
 describe("#67 Spark requests and gifts show where they stand and what to do next", () => {
   it("a request kept on this device says so and gives the next step", () => {
-    assert.deepEqual(sparkRequestProgress({ status: "pending" }), { state: "Saved on this device", next: "Code 3 TCG can't see it yet. Email support@code3tcg.com to reach the team." });
+    assert.deepEqual(sparkRequestProgress({ status: "pending" }), { state: "Saved on this device", next: "Code 3 TCG can't see it yet. Submit the form again, or email support@code3tcg.com." });
     assert.equal(sparkRequestProgress({ status: "approved" }).state, "Invited");
     assert.equal(sparkRequestProgress({ status: "denied" }).next, "You can start a new request later.");
     assert.equal(sparkRequestProgress(null).state, "No request yet");

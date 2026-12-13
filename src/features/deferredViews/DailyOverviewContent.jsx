@@ -1,3 +1,5 @@
+import { isSparkRequestWaiting } from "../../utils/contactRequests.mjs";
+
 // App owns state, authority and handlers; only this existing renderer is deferred.
 export default function DailyOverviewContent({ scope }) {
   const {
@@ -9,6 +11,7 @@ export default function DailyOverviewContent({ scope }) {
     bestMarketMover,
     bestScoutStore,
     betaReadinessData,
+    contactInbox,
     canShowAnnouncement,
     catalogImportStatus,
     commandDeskSellerAccess,
@@ -90,7 +93,8 @@ export default function DailyOverviewContent({ scope }) {
     const adminKidsApplicationRows = adminToolsVisible
       ? [
           ...(shorelineState.adminLittleSparksApplications || []),
-          ...(betaReadinessData.kidsApplications || []),
+          ...(contactInbox.inbox?.spark || []).filter((entry) => entry.status !== "archived"),
+          ...(betaReadinessData.kidsApplications || []).filter((entry) => !entry.sentToTeam),
         ]
       : [];
     const userKidsApplicationRows = [
@@ -100,7 +104,7 @@ export default function DailyOverviewContent({ scope }) {
     const pendingBetaRequests = adminBetaAccessRows
       .filter((entry) => ["pending", "paused", "requested"].includes(entry.status || "pending")).length;
     const pendingKidsRequests = adminKidsApplicationRows
-      .filter((entry) => ["pending", "pending_review"].includes(entry.status || "pending")).length;
+      .filter(isSparkRequestWaiting).length;
     const pendingFeedbackCount = adminToolsVisible ? (betaReadinessData.betaFeedback || [])
       .filter((entry) => ["new", "reviewing", "pending"].includes(entry.status || "new")).length +
       (betaReadinessData.appErrorLogs || []).length : 0;

@@ -1,4 +1,5 @@
 import { SPONSOR_CONTACT_CONSENT } from "../../utils/contactConsent.mjs";
+import { CONTACT_REQUEST_LIMITS } from "../../utils/contactRequests.mjs";
 
 // Rendering is deferred; the owning App retains record state and action handlers.
 export default function SponsorInterestContent({ scope, args = [] }) {
@@ -13,6 +14,7 @@ export default function SponsorInterestContent({ scope, args = [] }) {
     openPublicBetaFeedback,
     setActiveTab,
     sponsorForm,
+    sponsorSubmitState,
     submitSponsorInterest,
     toggleArrayValue,
     updateSponsorForm,
@@ -57,7 +59,7 @@ export default function SponsorInterestContent({ scope, args = [] }) {
             <article className="shop-portal-profile-card">
               <span className="section-kicker">Family-friendly shop profile</span>
               <h2>Trusted local support, never a scalper feed.</h2>
-              <p>Shop Portal is a mock-only review surface for future trusted family friends, stores, sellers, and sponsors. Nothing posts publicly, syncs inventory, charges money, or sends alerts from this page.</p>
+              <p>The shop tools here are previews for future trusted family friends, stores, sellers, and sponsors: nothing posts publicly, syncs inventory, charges money, or sends alerts. The partner form at the bottom is real and reaches our team.</p>
               <div className="summary-pill-row">
                 <span className="trust-badge trust-badge--secure">Trusted Family Friend badge pending</span>
                 <span className="status-badge">Admin review required</span>
@@ -127,33 +129,28 @@ export default function SponsorInterestContent({ scope, args = [] }) {
           </div>
 
           <form className="form beta-form-card" onSubmit={submitSponsorInterest} noValidate>
-            <div className="compact-card-header">
-              <div>
-                <h3>Partner interest</h3>
-                <p>Tell Code 3 TCG about your shop or support idea. This queues a local beta interest record only and does not publish anything publicly.</p>
-              </div>
-              <span className="status-badge">Mock review intake</span>
-            </div>
-            <p className="compact-subtitle">Please do not include payment details, private child information, passwords, vendor schedules, or exact inventory quantities in this preview form.</p>
+            <h3>Partner interest</h3>
+            <p>Tell Code 3 TCG about your shop or support idea. It goes to our team privately. Nothing is published.</p>
+            <p className="compact-subtitle">Please do not include payment details, private child information, passwords, vendor schedules, or exact inventory quantities.</p>
             <Field label="Name">
-              <input value={sponsorForm.name} onChange={(event) => updateSponsorForm("name", event.target.value)} />
+              <input value={sponsorForm.name} maxLength={CONTACT_REQUEST_LIMITS.name} onChange={(event) => updateSponsorForm("name", event.target.value)} />
             </Field>
             <Field label="Business/shop name optional">
-              <input value={sponsorForm.businessName} onChange={(event) => updateSponsorForm("businessName", event.target.value)} />
+              <input value={sponsorForm.businessName} maxLength={CONTACT_REQUEST_LIMITS.businessName} onChange={(event) => updateSponsorForm("businessName", event.target.value)} />
             </Field>
             <div className="inline-input-grid">
               <Field label="Email (required)">
-                <input type="email" value={sponsorForm.email} onChange={(event) => updateSponsorForm("email", event.target.value)} />
+                <input type="email" value={sponsorForm.email} maxLength={CONTACT_REQUEST_LIMITS.email} onChange={(event) => updateSponsorForm("email", event.target.value)} />
               </Field>
               <Field label="Phone optional">
-                <input value={sponsorForm.phone} onChange={(event) => updateSponsorForm("phone", event.target.value)} />
+                <input type="tel" value={sponsorForm.phone} maxLength={CONTACT_REQUEST_LIMITS.phone} onChange={(event) => updateSponsorForm("phone", event.target.value)} />
               </Field>
             </div>
             <Field label="Website/social optional">
-              <input value={sponsorForm.websiteUrl} onChange={(event) => updateSponsorForm("websiteUrl", event.target.value)} />
+              <input value={sponsorForm.websiteUrl} maxLength={CONTACT_REQUEST_LIMITS.websiteUrl} onChange={(event) => updateSponsorForm("websiteUrl", event.target.value)} />
             </Field>
             <Field label="Location/city">
-              <input value={sponsorForm.city} onChange={(event) => updateSponsorForm("city", event.target.value)} />
+              <input value={sponsorForm.city} maxLength={CONTACT_REQUEST_LIMITS.city} onChange={(event) => updateSponsorForm("city", event.target.value)} />
             </Field>
             <Field label="Partnership types">
               <div className="checkbox-grid">
@@ -170,13 +167,14 @@ export default function SponsorInterestContent({ scope, args = [] }) {
               </div>
             </Field>
             <Field label="Message">
-              <textarea value={sponsorForm.message} onChange={(event) => updateSponsorForm("message", event.target.value)} />
+              <textarea value={sponsorForm.message} maxLength={CONTACT_REQUEST_LIMITS.message} onChange={(event) => updateSponsorForm("message", event.target.value)} />
             </Field>
             <label className="checkbox-row">
               <input type="checkbox" checked={sponsorForm.consent} onChange={(event) => updateSponsorForm("consent", event.target.checked)} />
               <span>{SPONSOR_CONTACT_CONSENT}</span>
             </label>
-            <button type="submit">Send sponsor interest</button>
+            {sponsorSubmitState.message ? <p role={sponsorSubmitState.status === "error" ? "alert" : "status"}>{sponsorSubmitState.message}</p> : null}
+            <button type="submit" className="primary-button" disabled={sponsorSubmitState.status === "sending"}>{sponsorSubmitState.status === "sending" ? "Sending..." : "Send sponsor interest"}</button>
             <button type="button" className="secondary-button" onClick={() => openPublicBetaFeedback({ page: "Shop Portal", role: "Shop", mainReason: "Shop partnership", interests: ["Shop partnership"] })}>Request shop review</button>
           </form>
           <footer className="brand-legal-footer">

@@ -1,3 +1,5 @@
+import { contactInboxCounts, isSparkRequestWaiting } from "../../utils/contactRequests.mjs";
+
 // Rendering is deferred; the owning App retains record state and action handlers.
 export default function AdminOperationsContent({ scope }) {
   const {
@@ -10,6 +12,7 @@ export default function AdminOperationsContent({ scope }) {
     betaReadinessData,
     buildAdminCommandCenterSummary,
     buildStoreMapRows,
+    contactInbox,
     currentTier,
     getMarketplaceListingQualityContext,
     getPersistedNotificationRows,
@@ -64,15 +67,20 @@ export default function AdminOperationsContent({ scope }) {
     const approvedBetaUserCount = (shorelineState.adminProfileUsers || []).filter((entry) => !entry.isAdmin && betaAccessAllowedForProfile(entry)).length;
     const betaInviteClaimCount = (shorelineState.adminBetaInvites || []).filter((invite) => invite.claimedAt || invite.status === "claimed").length;
     const roleManagementCount = (shorelineState.roleManagementUsers || []).length;
-    const kidsApplications = [...(shorelineState.adminLittleSparksApplications || []), ...(betaReadinessData.kidsApplications || [])];
-    const sponsorRows = betaReadinessData.sponsorInterest || [];
+    const kidsApplications = [
+      ...(shorelineState.adminLittleSparksApplications || []),
+      ...(contactInbox.inbox?.spark || []).filter((entry) => entry.status !== "archived"),
+      ...(betaReadinessData.kidsApplications || []).filter((entry) => !entry.sentToTeam),
+    ];
+    const sponsorRows = [...(contactInbox.inbox?.sponsor || []).filter((entry) => entry.status !== "archived"), ...(betaReadinessData.sponsorInterest || [])];
     const auditLogs = betaReadinessData.auditLogs || [];
     const announcementCount = getPersistedNotificationRows().filter(isAnnouncementNotification).length;
     const shopWorkspaces = workspaces.filter((workspace) => ["business", "card_shop_partner", "team"].includes(workspace.type));
     const receiptsNeedingReview = phase2RecentReceipts.filter((receipt) => /draft|review|duplicate|pending|needs/i.test(`${receipt.status || ""} ${receipt.reviewStatus || ""} ${receipt.importStatus || ""}`));
     const catalogCorrectionCount = suggestions.filter((suggestion) => ["Catalog Suggestions", "SKU / UPC Suggestions", "Store Suggestions"].includes(REVIEW_SECTION_LABELS[getSuggestionReviewSection(suggestion)])).length;
     const activeBetaInviteCount = (shorelineState.adminBetaInvites || []).filter((invite) => !invite.revokedAt && invite.status !== "revoked").length;
-    const kidsReviewCount = kidsApplications.filter((entry) => ["pending", "pending_review"].includes(entry.status || "pending_review")).length;
+    const kidsReviewCount = kidsApplications.filter(isSparkRequestWaiting).length;
+    const partnerReviewCount = contactInboxCounts(contactInbox.inbox).sponsor + (betaReadinessData.sponsorInterest || []).filter((entry) => (entry.status || "new") === "new").length;
     const flaggedContentCount = listingReviewItems.length + commandSummary.tidepoolPostsNeedingReview;
     const feedbackMessageCount = (betaReadinessData.betaFeedback || []).length + commandSummary.openAssistMessages;
     const adminQueueRows = [
@@ -81,6 +89,7 @@ export default function AdminOperationsContent({ scope }) {
       { key: "beta-users", title: "Beta users dashboard", count: approvedBetaUserCount + betaRequests.length, priority: betaRequests.length ? "Access review" : "Track", submittedBy: "Profiles/invites", details: "Track pending, approved, invited, joined, and active beta users.", filter: "Beta Users" },
       { key: "beta", title: "Beta access requests", count: betaRequests.length, priority: betaRequests.length ? "Today" : "Clear", submittedBy: "Applicants", details: "Approve, waitlist, pause, or deny app access.", filter: "Beta Access" },
       { key: "kids", title: "Kids Program requests", count: kidsReviewCount, priority: kidsApplications.length ? "High privacy" : "Clear", submittedBy: "Parents/guardians", details: "Private family requests. No child details are public.", filter: "Kids Program Applications" },
+      { key: "partners", title: "Partner requests", count: partnerReviewCount, priority: partnerReviewCount ? "Review" : "Clear", submittedBy: "Shops, donors and sponsors", details: "Sent from the Shop Portal form.", filter: "Sponsor Interest" },
       { key: "scout", title: "Restocks moderation", count: commandSummary.pendingScoutReports, priority: commandSummary.pendingScoutReports ? "Review" : "Clear", submittedBy: "Restocks reporters", details: "Moderate unusual, conflicting, flagged, or hidden reports.", filter: "Restocks Report Review" },
       { key: "guesses", title: "Community guesses / predictions", count: commandSummary.pendingCommunityGuesses, priority: commandSummary.pendingCommunityGuesses ? "Review" : "Clear", submittedBy: "Qualified Scouts", details: "Keep guesses separate from confirmed restock history.", filter: "Community Guess Review" },
       { key: "assist", title: "Business Assistant admin messages", count: commandSummary.openAssistMessages, priority: commandSummary.openAssistMessages ? "Review" : "Clear", submittedBy: "App users", details: "Questions escalated from Business Assistant with safe context.", filter: REVIEW_SECTION_LABELS.assist },
@@ -175,7 +184,7 @@ export default function AdminOperationsContent({ scope }) {
       { title: "Announcements / New Stuff", value: announcementCount, helper: "Launch notes and app updates", filter: "Announcements / New Stuff" },
       { title: "Users & Usernames", value: 1 + (betaReadinessData.betaFeedback || []).length, helper: "Search users, usernames, badges", filter: "User Management" },
       { title: "Family / Kid Accounts", value: kidsApplications.length, helper: "Parent links and kid safety review", filter: "Family / Kid Accounts" },
-      { title: "Kids Program", value: kidsApplications.filter((entry) => ["pending", "pending_review"].includes(entry.status)).length, helper: "Applications and fair-access status", filter: "Kids Program Applications" },
+      { title: "Kids Program", value: kidsReviewCount, helper: "Applications and fair-access status", filter: "Kids Program Applications" },
       { title: "Marketplace", value: listingReviewItems.length, helper: "Listings, reports, fair trade review", filter: "Marketplace Listings" },
       { title: "Memberships / Billing", value: subscriptionProfile?.subscriptionPlan || "free", helper: "Modeled membership status only", filter: "Memberships / Billing" },
       { title: "Shops / Seller Verification", value: sponsorRows.length + shopWorkspaces.length, helper: "Card shops, sponsors, sellers", filter: "Shops / Seller Verification" },

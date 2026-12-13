@@ -13,6 +13,7 @@ import {
   isLocalCommunityShop,
   normalizeStoreExpansionFields,
 } from "./storeExpansionUtils.js";
+import { contactInboxNotice } from "./contactRequests.mjs";
 
 export const NATIVE_ALERT_DISCLOSURE = "Alerts appear here in the app. Turn on phone alerts to also get a notification when a watched store restocks, even when Code 3 TCG is closed. You can turn them off any time in your phone's settings.";
 export const IN_APP_ALERT_DISCLOSURE = "Alerts appear here in the app. Turn on device alerts to also get a notification on this device while Code 3 TCG is open or installed to your home screen. Nothing is sent while the app is fully closed, and email and SMS are not connected yet.";
@@ -514,6 +515,23 @@ export function buildBusinessReminderNotification({ expenses = [], sales = [], n
   });
 }
 
+function buildContactInboxNotification(inbox, options = {}) {
+  const notice = contactInboxNotice(inbox);
+  if (!notice) return null;
+  return makeNotification({
+    category: NOTIFICATION_CATEGORIES.ADMIN_MESSAGE_STATUS,
+    title: notice.title,
+    message: notice.message,
+    priority: "high",
+    route: "/admin",
+    actionLabel: "Open Admin",
+    createdAt: notice.createdAt || options.now,
+    dedupeKey: notice.dedupeKey,
+    visibility: "private admin",
+    adminOnly: true,
+  });
+}
+
 export function buildNotificationsFromEvents({
   persistedNotifications = [],
   preferences = {},
@@ -524,6 +542,7 @@ export function buildNotificationsFromEvents({
   savedProducts = [],
   kidsApplications = [],
   emberAssistMessages = [],
+  contactInbox = null,
   expenses = [],
   sales = [],
   isAdmin = false,
@@ -544,6 +563,7 @@ export function buildNotificationsFromEvents({
     ...(kidsApplications || []).map((application) => buildKidsProgramNotification(application, { now })),
     ...(emberAssistMessages || []).map((message) => buildEmberAssistStatusNotification(message, { now })),
     buildBusinessReminderNotification({ expenses, sales, now }),
+    isAdmin ? buildContactInboxNotification(contactInbox, { now }) : null,
   ].filter(Boolean);
 
   return mergeNotificationRows({

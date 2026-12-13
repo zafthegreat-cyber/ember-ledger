@@ -141,6 +141,7 @@ jobs:
           scripts/test-collector-ui-scrub.mjs
           scripts/test-community-gateway.mjs
           scripts/test-community-reports.mjs
+          scripts/test-contact-requests.mjs
           scripts/test-detail-ui-refinement.mjs
           scripts/test-easy-nationwide.mjs
           scripts/test-face-projection-visibility.mjs
@@ -195,6 +196,8 @@ jobs:
         run: node --no-warnings scripts/test-catalog-new-sets-postgres.mjs
       - name: Price drop alerts (Postgres)
         run: node --no-warnings scripts/test-price-drop-alerts-postgres.mjs
+      - name: Partner and Spark requests (Postgres)
+        run: node --no-warnings scripts/test-contact-requests-postgres.mjs
       - name: Build
         run: npm run build
       - name: Chunk size report
