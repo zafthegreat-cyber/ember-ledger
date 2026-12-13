@@ -926,6 +926,74 @@ try {
     const count = await planOf(`select 1 from public.catalog_search_all_games where ${nameSearch("dragon")} limit 1000`);
     ok(!JSON.stringify(count).includes('"Parent Relationship":"SubPlan"'), "the app's capped count runs no lookups");
   }
+
+  // ---- Searches of every game, other games or one game can sort their matches (20261212230000_catalog_search_sort_columns.sql):
+  // three columns repeat last_verified_at, name and set_name under names no index holds, the copy's searched
+  // fields keep 1,000 samples for the planner, and a card number too long for an integer no longer fails. ----
+  {
+    const sortColumns = ["sort_last_verified", "sort_name", "sort_set_name"];
+    const columnsBefore = await viewColumns();
+    const rowsBefore = await viewRows();
+    const twoNumbers = async () => (await one(`insert into public.master_catalog_items (catalog_item_type, name, set_name, set_code, card_number, game, language, series, last_verified_at)
+      values ('card', 'Darkrai & Cresselia Legend', 'Triumphant', 'TM', '099/102 & 100/102', 'pokemon', 'English', 'HeartGold & SoulSilver', now()) returning id`)).id;
+    const sortNumbersOf = (id) => asRole("code3qa", `select card_number_sort, card_number_sort_safe from public.catalog_search_all_games where master_catalog_item_id = '${id}'`);
+    let darkrai = await twoNumbers();
+    ok(/out of range for type integer/.test(await sortNumbersOf(darkrai)), "before: reading a two-number card's sort number fails");
+    await db.query("delete from public.master_catalog_items where id = $1", [darkrai]);
+
+    await applyFile("20261212230000_catalog_search_sort_columns.sql");
+    await applyFile("20261212230000_catalog_search_sort_columns.sql");
+    const columnsAfter = await viewColumns();
+    equal(columnsAfter, [[...columnsBefore[0], ...sortColumns], ...columnsBefore.slice(1)],
+      "the all-games view ends with the three sort columns (and running it again changes nothing); the views built on it keep their columns");
+    const rowsAfter = await viewRows();
+    const time = (value) => (value instanceof Date ? value.getTime() : value);
+    ok(rowsAfter[0].length > 0 && rowsAfter[0].every((row) => time(row.sort_last_verified) === time(row.last_verified_at) && row.sort_name === row.name && row.sort_set_name === row.set_name),
+      "each sort column holds its column's value");
+    equal([rowsAfter[0].map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => !sortColumns.includes(key)))), ...rowsAfter.slice(1)], rowsBefore,
+      "every search view and the Sets tab show exactly the rows they showed");
+    equal(await access(), searchBefore.access, "each caller sees what it saw");
+    equal(await copyDrift(), 0, "the copy still matches the items");
+
+    const samples = await all(`select a.attname as field, a.attstattarget::int as samples from pg_attribute a
+      where a.attrelid = 'catalog_private.catalog_search_keys'::regclass and a.attnum > 0 and a.attstattarget >= 0
+      union all select c.relname, a.attstattarget::int from pg_attribute a join pg_class c on c.oid = a.attrelid
+      where c.relname in ('catalog_search_keys_product_name_search_trgm_idx', 'catalog_search_keys_series_search_trgm_idx') and a.attnum = 1
+      order by 1`);
+    equal(samples, ["card_number", "catalog_item_type", "catalog_search_keys_product_name_search_trgm_idx", "catalog_search_keys_series_search_trgm_idx",
+      "name", "product_line", "product_type", "set_code", "set_name"].map((field) => ({ field, samples: 1000 })),
+    "the ten searched fields keep 1,000 samples each (the two written as expressions through their indexes)");
+
+    // Ordering by a sort column, Postgres sorts the matches even when told to avoid sorting: no index holds
+    // that order. The plain columns can still be read in order from their index (what common words use).
+    // (Which index finds the matches is the planner's choice: on these few rows it may read the whole key.)
+    const indexScans = (node, found = []) => {
+      if (node["Index Name"]) found.push(node["Index Name"]);
+      for (const child of node.Plans || []) indexScans(child, found);
+      return found;
+    };
+    for (const [label, order, orderIndex] of [
+      ["newest first", "last_verified_at desc nulls last, name asc nulls last", "catalog_search_keys_verified_name_idx"],
+      ["A-Z", "name asc nulls last", "catalog_search_keys_name_order_idx"],
+      ["by set", "set_name asc nulls last, card_number asc nulls last, name asc nulls last", "catalog_search_keys_set_order_idx"],
+    ]) {
+      for (const where of ["true", "game <> 'pokemon'", "game = 'magic'"]) {
+        const sortedOrder = order.replace(/^last_verified_at/, "sort_last_verified").replace(/^name/, "sort_name").replace(/^set_name/, "sort_set_name");
+        const sorted = await planOf(`select id from public.catalog_search_all_games where ${where} and ${nameSearch("luffy")} order by ${sortedOrder} limit 30`);
+        const scans = indexScans(sorted);
+        ok(JSON.stringify(sorted).includes('"Node Type":"Sort"') && !scans.some((name) => /_(verified_name|name_order|set_order)_idx$/.test(name)),
+          `${label} by the sort column (${where}): a sort, and no order index read (${scans.join(", ")})`);
+      }
+      const plain = await planOf(`select id from public.catalog_search_all_games where ${nameSearch("luffy")} order by ${order} limit 30`);
+      ok(indexScans(plain).includes(orderIndex), `${label} by the plain column can still read ${orderIndex} in order`);
+    }
+
+    darkrai = await twoNumbers();
+    equal(await sortNumbersOf(darkrai), [{ card_number_sort: 2147483647, card_number_sort_safe: 2147483647 }], "a two-number card reads as the largest sort number");
+    ok((await all(`select * from public.catalog_search_lightweight where master_catalog_item_id = $1`, [darkrai])).length === 1, "and the views built on it read it whole");
+    await db.query("delete from public.master_catalog_items where id = $1", [darkrai]);
+    // Every other card's sort number is unchanged: the rows compared above hold them all.
+  }
   console.log(`catalog new sets: ${checks} checks passed`);
 } finally {
   await db.end().catch(() => {});

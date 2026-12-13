@@ -141,6 +141,56 @@ const CATALOG_SELECT_FIELDS = [
 // catalog_search_all_games has the same columns and the game last (Nov 29 2026).
 const ALL_GAMES_SELECT_FIELDS = `${CATALOG_SELECT_FIELDS},game`;
 
+// Dec 12 2026 (supabase/migrations/20261212230000_catalog_search_sort_columns.sql): a page of
+// catalog_search_all_games sorted newest-first, A-Z or by set can be found by reading an order index until
+// enough items match, or by collecting the matches through the word indexes and sorting them. Postgres
+// reads the index once it expects more than about 125 matches, but the other games' items sit together in
+// that order, so "pikachu" across all games read 126,000 items before its first page (1.5 s). The view
+// repeats those columns under names no index holds; ordering by them makes Postgres collect and sort.
+// Sorting reads every match's item first: "pikachu" (1,282 items) 122 ms, "booster" (6,968) 145 ms, but
+// 2.6 s and 6.3 s when those items were not in memory. Words found all through the order keep the plain
+// columns, which give their first page at once ("booster" 14 ms; "card", 186,000 items, cannot be sorted
+// in time). The planner guesses 1.3 to 2.7 times the real count: "pikachu" 3,417, the most printed Pokémon;
+// "booster" 12,449, "energy" 9,117, "box" 10,634, and 5,700 to 7,800 for those three in other games.
+export const GAME_SEARCH_SORTED_BELOW = 4000;
+const GAME_SEARCH_SORT_COLUMNS = Object.freeze({ last_verified_at: "sort_last_verified", name: "sort_name", set_name: "sort_set_name" });
+const GAME_SEARCH_SORTS = new Set(["bestMatch", "nameAsc", "setAsc", "cardNumber"]);
+const MISSING_SORT_COLUMN = /sort_(last_verified|name|set_name)/;
+const gameSearchGuesses = new Map();
+let gameSearchSortColumnsMissing = false;
+
+/**
+ * The columns a game search sorts by: the sort columns when every searched word holds three letters or
+ * digits in a row (what the word indexes need) and the planner expects fewer than GAME_SEARCH_SORTED_BELOW
+ * matches; null (the plain columns) otherwise, and when there is no guess.
+ */
+export function gameSearchSortColumns({ terms = [], expectedMatches = null } = {}) {
+  if (!terms.length || !terms.every((term) => /[\p{L}\p{N}]{3}/u.test(String(term || "")))) return null;
+  if (typeof expectedMatches !== "number" || !Number.isFinite(expectedMatches)) return null;
+  return expectedMatches < GAME_SEARCH_SORTED_BELOW ? GAME_SEARCH_SORT_COLUMNS : null;
+}
+
+// The planner's guess of a game search's matches (count=planned: Postgres plans the query and does not
+// run it), kept for the session. null when there is none; the search then keeps the plain columns.
+async function guessGameSearchMatches({ supabase, sourceName, filters, orClause, signal }) {
+  const key = JSON.stringify([sourceName, filters, orClause]);
+  if (gameSearchGuesses.has(key)) return gameSearchGuesses.get(key);
+  let guess = null;
+  try {
+    const request = applyFilters(supabase.from(sourceName).select("id", { count: "planned", head: true }), filters).or(orClause);
+    const { count, error } = await withAbortSignal(request, signal);
+    if (!error && typeof count === "number" && Number.isFinite(count)) guess = count;
+  } catch (error) {
+    if (error?.name === "AbortError") throw error;
+  }
+  if (signal?.aborted) throw new DOMException("Catalog search cancelled", "AbortError");
+  if (guess !== null) {
+    gameSearchGuesses.set(key, guess);
+    pruneMap(gameSearchGuesses, 200);
+  }
+  return guess;
+}
+
 const LEGACY_CATALOG_SELECT_FIELDS = [
   "id",
   "name",
@@ -806,11 +856,14 @@ function buildSearchTerms(term, mode) {
   return terms.slice(0, 4);
 }
 
-function applyDbSort(query, sortKey = "bestMatch") {
-  if (sortKey === "nameAsc") return query.order("name", { ascending: true, nullsFirst: false });
+// columns: GAME_SEARCH_SORT_COLUMNS to sort a game search's matches (gameSearchSortColumns), or null.
+function applyDbSort(query, sortKey = "bestMatch", columns = null) {
+  const column = (name) => columns?.[name] || name;
+  if (sortKey === "bestMatch") return query.order(column("last_verified_at"), { ascending: false, nullsFirst: false }).order("name", { ascending: true, nullsFirst: false });
+  if (sortKey === "nameAsc") return query.order(column("name"), { ascending: true, nullsFirst: false });
   if (sortKey === "marketHigh") return query.order("market_price", { ascending: false, nullsFirst: false }).order("name", { ascending: true, nullsFirst: false });
   if (sortKey === "marketLow") return query.order("market_price", { ascending: true, nullsFirst: false }).order("name", { ascending: true, nullsFirst: false });
-  if (sortKey === "setAsc" || sortKey === "cardNumber") return query.order("set_name", { ascending: true, nullsFirst: false }).order("card_number", { ascending: true, nullsFirst: false }).order("name", { ascending: true, nullsFirst: false });
+  if (sortKey === "setAsc" || sortKey === "cardNumber") return query.order(column("set_name"), { ascending: true, nullsFirst: false }).order("card_number", { ascending: true, nullsFirst: false }).order("name", { ascending: true, nullsFirst: false });
   return query.order("last_price_checked", { ascending: false, nullsFirst: false }).order("name", { ascending: true, nullsFirst: false });
 }
 
@@ -966,28 +1019,43 @@ async function runTextSearchAgainstSource({ supabase, sourceName, query, barcode
       : pageSize;
   const rangeStart = clientRankedSearch ? 0 : pageOffset;
   const rangeEnd = rangeStart + candidateLimit - 1;
-  let dbQuery = supabase
-    .from(sourceName)
-    .select(selectFields, { count: "estimated" });
-  dbQuery = applyFilters(dbQuery, filters);
-  if (collectorQuery) {
-    // The name and number usually live in separate columns. Retrieve bounded
-    // number candidates, then require the full identity before ranking them.
-    // A104/A105 (2026-11-01): search the card's own number alone; the stored
-    // column may or may not include the "/total" part. The full identity is
-    // still required client-side before a row ranks.
-    dbQuery = dbQuery.or(collectorNumberClauses(collectorQuery.collectorNumber));
-  } else if (remoteSearchTerms.length) {
-    const orClauses = remoteSearchTerms.flatMap((term) =>
+  const orClause = !collectorQuery && remoteSearchTerms.length
+    ? remoteSearchTerms.flatMap((term) =>
       remoteTextFields.map((field) => `${field}.ilike.${matchMode === "prefix" ? `${safeOrTerm(term)}%` : `%${safeOrTerm(term)}%`}`)
-    );
-    dbQuery = dbQuery.or(orClauses.join(","));
+    ).join(",")
+    : "";
+  // Every game, other games or one game (Dec 12 2026): sort the matches unless the words are common.
+  const wordTerms = remoteSearchTerms.map(safeOrTerm);
+  let sortColumns = null;
+  if (sourceName === ALL_GAMES_SEARCH_VIEW && orClause && GAME_SEARCH_SORTS.has(sort) && !gameSearchSortColumnsMissing
+    && gameSearchSortColumns({ terms: wordTerms, expectedMatches: 0 })) {
+    const expectedMatches = await guessGameSearchMatches({ supabase, sourceName, filters, orClause, signal });
+    sortColumns = gameSearchSortColumns({ terms: wordTerms, expectedMatches });
   }
-  dbQuery = sort === "bestMatch"
-    ? dbQuery.order("last_verified_at", { ascending: false, nullsFirst: false }).order("name", { ascending: true, nullsFirst: false })
-    : applyDbSort(dbQuery, sort);
-  dbQuery = withAbortSignal(dbQuery.range(rangeStart, rangeEnd), signal);
-  const { data, error, count } = await dbQuery;
+  const pageQuery = (columns) => {
+    let dbQuery = supabase
+      .from(sourceName)
+      .select(selectFields, { count: "estimated" });
+    dbQuery = applyFilters(dbQuery, filters);
+    if (collectorQuery) {
+      // The name and number usually live in separate columns. Retrieve bounded
+      // number candidates, then require the full identity before ranking them.
+      // A104/A105 (2026-11-01): search the card's own number alone; the stored
+      // column may or may not include the "/total" part. The full identity is
+      // still required client-side before a row ranks.
+      dbQuery = dbQuery.or(collectorNumberClauses(collectorQuery.collectorNumber));
+    } else if (orClause) {
+      dbQuery = dbQuery.or(orClause);
+    }
+    dbQuery = applyDbSort(dbQuery, sort, columns);
+    return withAbortSignal(dbQuery.range(rangeStart, rangeEnd), signal);
+  };
+  let { data, error, count } = await pageQuery(sortColumns);
+  // A database without the sort columns yet answers in the plain order, for the rest of the session.
+  if (error && sortColumns && MISSING_SORT_COLUMN.test(`${error.message || ""} ${error.details || ""} ${error.hint || ""}`)) {
+    gameSearchSortColumnsMissing = true;
+    ({ data, error, count } = await pageQuery(null));
+  }
   if (error) throw error;
 
   let priorityRows = [];
