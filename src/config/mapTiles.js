@@ -9,8 +9,10 @@
 // - leave browser caching alone and fetch only the tiles in view (no saving areas for offline use).
 //
 // OSM promises no uptime and can block heavy or commercial use without notice. The policy also asks
-// apps not to hard-code the URL. To switch provider, set these in the hosting settings and redeploy;
-// the Play Store app (a website in Chrome) picks it up with no store update:
+// apps not to hard-code the URL. To switch provider, set these in the hosting settings and redeploy.
+// That changes the website only. The Android app carries its own copy of this code, so it needs the same
+// settings in .github/workflows/android-release.yml and a new build; until then it keeps the old provider.
+// Its pages load from https://localhost, so a key limited to code3tcg.app does not work there.
 // - VITE_MAP_TILE_URL: an https template with {z}, {x} and {y}. Any key is the provider's public browser
 //   key, restricted to this site's domain in the provider's dashboard;
 // - VITE_MAP_TILE_CREDIT and VITE_MAP_TILE_CREDIT_URL: the provider's credit text and link.
