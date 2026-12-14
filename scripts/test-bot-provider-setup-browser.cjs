@@ -225,6 +225,16 @@ async function componentCase(browser, testCase, fixture) {
   } finally { await context.close(); }
 }
 
+// The app's first save lands 400 ms after loading settles, and it files the seeded records under a
+// workspace (workspaceId, workspaceName, ...). On a fast machine the page shows before that save, and a
+// copy taken then makes the workspace fields look like a change to the records (Dec 13 2026, CI). So the
+// copy waits for the save.
+async function appRecordsAfterFirstSave(page) {
+  const read = () => page.evaluate(() => localStorage.getItem("et-tcg-beta-data"));
+  await expect.poll(async () => Boolean(JSON.parse(await read()).items?.[0]?.workspaceId), { message: "The app's first save files the seeded records under a workspace", timeout: 15000 }).toBe(true);
+  return read();
+}
+
 async function actualAppCase(browser, fixture, testCase) {
   const { context, page, errors, external, writes } = await makeContext(browser, testCase, fixture);
   try {
@@ -235,7 +245,7 @@ async function actualAppCase(browser, fixture, testCase) {
     await controls.getByRole("button", { name: "Admin", exact: true }).click();
     const setup = page.getByTestId("bot-provider-setup"); await expect(setup).toBeVisible();
     const before = await botState(page);
-    const initializedAppRecords = await page.evaluate(() => localStorage.getItem("et-tcg-beta-data"));
+    const initializedAppRecords = await appRecordsAfterFirstSave(page);
     const row = await saveProvider(page, "POLAR", "POLAR actual app synthetic");
     await editProvider(page, row, "POLAR actual app reviewed");
     await page.reload(); await expect(setup).toBeVisible(pageLoad);
