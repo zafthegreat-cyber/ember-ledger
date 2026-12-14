@@ -116,6 +116,9 @@ async function makeScreenshot(page, theme) {
         await page.keyboard.press("Escape");
         await expect(page.locator('.flow-modal[data-flow="addActionSheet"]')).toHaveCount(0);
         await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        // The app's first save, 400 ms after loading settles, files the seeded records under a workspace.
+        // Copy them only once that save is in, or the workspace fields look like a change (Dec 13 2026).
+        await expect.poll(async () => Boolean((await snapshot(page)).items?.[0]?.workspaceId), { timeout: 15000 }).toBe(true);
         const original = await snapshot(page);
         assert.ok(original.items.some((item) => item.id === "keep-screenshot-card"));
         assert.ok(original.reports.some((report) => report.id === "keep-screenshot-report"));

@@ -113,6 +113,9 @@ async function focusTrap(page, dialog, result) {
         }, { timeout: 30000 }).toBe(true);
         await page.keyboard.press("Escape");
         await settleFocus(page);
+        // The app's first save, 400 ms after loading settles, files the seeded records under a workspace.
+        // Copy them only once that save is in, or the workspace fields look like a change (Dec 13 2026).
+        await expect.poll(async () => Boolean((await snapshot(page)).collection?.[0]?.workspaceId), { timeout: 15000 }).toBe(true);
         const original = await snapshot(page);
         assert.equal(original.catalog.find(row => row.id === "retained-reference").marketValue, 37.25, "The original synthetic market price is retained at startup");
         const originalOverflow = await page.evaluate(() => document.body.style.overflow);
