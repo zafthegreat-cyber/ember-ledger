@@ -3,7 +3,7 @@
 -- Why: the database keeps 256 MB of pages in memory (shared_buffers). The daily price job and other work push
 -- the search copy's pages out, so the next search for a word reads them from disk again: about 1,400 pages and
 -- 133 ms for "mewtwo" across all games on Dec 13, and more when the disk is busy. With
--- 20261213230000_catalog_search_copy_answers_alone.sql a search finds, counts and sorts from this copy alone,
+-- 20261214013551_catalog_search_copy_answers_alone.sql a search finds, counts and sorts from this copy alone,
 -- so these pages are what its speed rests on.
 --
 -- What changes: every 5 minutes pg_cron reads the copy and its word (trigram) indexes into memory with
@@ -51,7 +51,7 @@ $$;
 revoke all on function catalog_private.catalog_search_preload() from public, anon, authenticated;
 
 comment on function catalog_private.catalog_search_preload() is
-  'Reads the search copy and its word indexes into memory; pg_cron runs it every 5 minutes, and it does nothing while the daily price job runs (20261213233000).';
+  'Reads the search copy and its word indexes into memory; pg_cron runs it every 5 minutes, and it does nothing while the daily price job runs (20261214013741).';
 
 do $do$
 begin
