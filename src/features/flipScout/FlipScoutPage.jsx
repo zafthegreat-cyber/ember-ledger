@@ -1,5 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import DealsScreen from "./screens/DealsScreen.jsx";
+// Find opens on Restocks, so it comes with the page instead of after it (Dec 13 2026).
+import RestocksScreen from "./screens/RestocksScreen.jsx";
 import { allocateLotCost } from "./inventory.js";
 import { findDealForProviderListing, mergeProviderListings, providerListingToDeal } from "./ebayDiscovery.js";
 import { downloadTextFile } from "./csv.js";
@@ -18,7 +20,6 @@ const SearchRulesScreen = lazy(() => import("./screens/SearchRulesScreen.jsx"));
 const RecordsScreen = lazy(() => import("./screens/RecordsScreen.jsx"));
 const SourcesDataScreen = lazy(() => import("./screens/SourcesDataScreen.jsx"));
 const EbayDiscoveryScreen = lazy(() => import("./screens/EbayDiscoveryScreen.jsx"));
-const RestocksScreen = lazy(() => import("./screens/RestocksScreen.jsx"));
 
 const PRIMARY_NAV_ITEMS = [
   ["restocks", "Restocks"],

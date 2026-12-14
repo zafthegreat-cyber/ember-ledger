@@ -7,31 +7,44 @@
 // exactly a registered directory row is left out. A store that differs in any
 // field (status, favorite, notes, admin edits) is kept, and nothing is dropped
 // for a state whose directory has not loaded yet.
+//
+// Dec 13 2026 (speeds): registering keeps the store itself and writes it out as text only
+// when a saved store with the same id is compared. Writing out all 2,300 at once held up
+// opening Find, and the text was kept in memory. So directory stores must be replaced,
+// never edited in place.
 
-const directoryFingerprints = new Map();
+const directoryStores = new Map(); // id -> [{ store, text }]; text is filled in on first use
 
 function storeKey(store = {}) {
   return String(store.id ?? store.storeId ?? store.store_id ?? "");
+}
+
+function matchesAny(known, store) {
+  if (known.some((entry) => entry.store === store)) return true;
+  const text = JSON.stringify(store);
+  return known.some((entry) => (entry.text ||= JSON.stringify(entry.store)) === text);
 }
 
 export function registerDirectoryStores(stores = []) {
   for (const store of stores) {
     const key = storeKey(store);
     if (!key) continue;
-    if (!directoryFingerprints.has(key)) directoryFingerprints.set(key, new Set());
-    directoryFingerprints.get(key).add(JSON.stringify(store));
+    const known = directoryStores.get(key);
+    if (!known) directoryStores.set(key, [{ store, text: "" }]);
+    else if (!matchesAny(known, store)) known.push({ store, text: "" });
   }
 }
 
 export function isUnchangedDirectoryStore(store = {}) {
-  return Boolean(directoryFingerprints.get(storeKey(store))?.has(JSON.stringify(store)));
+  const known = directoryStores.get(storeKey(store));
+  return Boolean(known && matchesAny(known, store));
 }
 
 export function compactSavedStores(stores) {
-  if (!Array.isArray(stores) || !directoryFingerprints.size) return stores;
+  if (!Array.isArray(stores) || !directoryStores.size) return stores;
   return stores.filter((store) => !isUnchangedDirectoryStore(store));
 }
 
 export function clearDirectoryStoreRegistry() {
-  directoryFingerprints.clear();
+  directoryStores.clear();
 }

@@ -29,6 +29,7 @@ import NationwideLocationPicker from './components/NationwideLocationPicker.jsx'
 import { FAMILY_PROGRAM_SHOWN, NATIVE_BUILD, isHiddenInNativeApp } from "./config/nativeLaunchScope.js";
 import {nearbyCoordinatesForText, useNearbyPreference} from './utils/nearbyPreference.mjs';
 import { compactSavedStores } from "./utils/storeDirectoryPersistence.js";
+import { lazyWithPreload } from "./utils/lazyWithPreload.js";
 import { isBlockedAuthor, useBlockedUsers } from "./utils/blockedUsers.js";
 import { cardNameForChoice, catalogCardQueryMatchesRow, getCatalogCollectorQuery, getCatalogPageProducts, pickScannedCard, settleScanMatch } from "./utils/catalogResultIdentity.mjs";
 import { mergeScannedCardRows, scannedRowTwin, undoScannedCardRow } from "./utils/cardScanRows.mjs";
@@ -613,7 +614,7 @@ const ForgePage = lazy(() => import("./pages/Forge"));
 const MarketPage = lazy(() => import("./pages/Market"));
 const SparkPage = lazy(() => import("./pages/Spark"));
 const Scout = lazy(() => import("./pages/Scout"));
-const FlipScoutPage = lazy(() => import("./features/flipScout/FlipScoutPage"));
+const FlipScoutPage = lazyWithPreload(() => import("./features/flipScout/FlipScoutPage"));
 const OwnerCenterPage = lazy(() => import("./features/ownerCenter/OwnerCenterPage"));
 // Audit 2026-11-14: owner-only account tooling is left out of the native (Play/App Store) build.
 const AccountOpsPage = import.meta.env.VITE_NATIVE_BUILD === "true" ? null : lazy(() => import("./features/accountOps/AccountOpsPage"));
@@ -5497,6 +5498,12 @@ function inferCatalogVariantFinish(label = "") {
     return "";
   }
 
+// Outside App so it is the same function on every render: the restock map rebuilds its stores when it changes.
+function isWatchedEmberStore(store = {}) {
+  return Boolean(store.favorite || store.priority || store.watchlisted || store.watchlist);
+}
+const NO_REPORTS = Object.freeze([]);
+
 function getScoutQuickStoreId(store = {}) {
     return scoutText(store.id || store.storeId || store.store_id || store.locationId || store.location_id);
   }
@@ -8821,6 +8828,10 @@ export default function App() {
       });
     return filterStoresForScoutPicker(deduped, { admin: Boolean(options.admin) });
   }, [scoutSnapshot.reports, scoutSnapshot.tidepoolReports, scoutSnapshot.stores, storeDirectorySeed]);
+  // The stores for the map on Find. Kept between renders: a new list makes the map rebuild every store,
+  // which it did each time the header folded away while scrolling (Dec 13 2026).
+  const restockMapShown = activeTab === "flipScout" && flipScoutView === "restocks";
+  const restockMapStores = useMemo(() => (restockMapShown ? getScoutQuickStores() : []), [restockMapShown, getScoutQuickStores]);
 
   const findScoutQuickStore = useCallback(function(storeLike = {}, options = {}) {
     const explicitId = getScoutQuickStoreId(storeLike);
@@ -15974,7 +15985,7 @@ export default function App() {
     let scheduledId = null;
     const load = () => void loadStoreDirectorySeed("store directory route", storeSeedStatesKey.split(","));
     if (typeof window !== "undefined" && "requestIdleCallback" in window) {
-      scheduledId = window.requestIdleCallback(load, { timeout: 900 });
+      scheduledId = window.requestIdleCallback(load, { timeout: restockMapShown ? 100 : 900 });
     } else if (typeof window !== "undefined") {
       scheduledId = window.setTimeout(load, 220);
     } else {
@@ -15986,7 +15997,19 @@ export default function App() {
         else window.clearTimeout(scheduledId);
       }
     };
-  }, [storeSeedWarmNeeded, storeSeedStatesKey, loadStoreDirectorySeed]);
+  }, [storeSeedWarmNeeded, storeSeedStatesKey, loadStoreDirectorySeed, restockMapShown]);
+
+  // Find is one of the three main tabs: its page (about 42 KB, no store list, no map) is fetched once the
+  // app has settled, so the first tap opens it at once. Not when the phone is set to save data.
+  useEffect(() => {
+    if (navigator.connection?.saveData) return undefined;
+    let idle = 0;
+    const timer = window.setTimeout(() => {
+      if ("requestIdleCallback" in window) idle = window.requestIdleCallback(FlipScoutPage.preload, { timeout: 4000 });
+      else FlipScoutPage.preload();
+    }, 3000);
+    return () => { window.clearTimeout(timer); if (idle) window.cancelIdleCallback(idle); };
+  }, []);
 
   const calendarDataWarmNeeded = Boolean(
     activeTab === "scout" &&
@@ -38079,9 +38102,6 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
 
 
 
-  function isWatchedEmberStore(store = {}) {
-    return Boolean(store.favorite || store.priority || store.watchlisted || store.watchlist);
-  }
 
 
 
@@ -51574,7 +51594,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
 
         {activeTab === "flipScout" && (
           <LazyToolBoundary label="Loading Deal Finder...">
-            <FlipScoutPage restockMap={flipScoutView === "restocks" ? { stores: getScoutQuickStores(), reports: scoutSnapshot.reports || [], isFollowed: isWatchedEmberStore, onOpenStore: (store) => openCommunityRestockReports({ storeId: store.id }), onReportAtStore: (store) => openScoutSubmitFlow({ source: "restock-map", store }), onFollowStore: (store) => favoriteSearchStore(store), storesLoading: storeDirectorySeedStatus === "idle" || storeDirectorySeedStatus === "loading", reportsLoading: signedInWithSupabase && !guestPreviewActive && !scoutBackendSync.loaded && !scoutBackendSync.error, stateCode: storeDirectoryState } : null} experiencePresentation={experiencePresentation} initialScreen={flipScoutView} onViewChange={(view) => { prepareRouteNavigation(); setFlipScoutView(view); }} featureControls={ownerFeatureControls} onExit={() => { prepareRouteNavigation(); setActiveTab("dashboard"); }} onReportRestock={() => openScoutSubmitFlow({ source: "restocks-page" })} onOpenRestocks={() => { prepareRouteNavigation(); setScoutView("reports"); setScoutSubTabTarget({ tab: "reports", id: Date.now() }); setActiveTab("scout"); }} />
+            <FlipScoutPage restockMap={flipScoutView === "restocks" ? { stores: restockMapStores, reports: scoutSnapshot.reports || NO_REPORTS, isFollowed: isWatchedEmberStore, onOpenStore: (store) => openCommunityRestockReports({ storeId: store.id }), onReportAtStore: (store) => openScoutSubmitFlow({ source: "restock-map", store }), onFollowStore: (store) => favoriteSearchStore(store), storesLoading: storeDirectorySeedStatus === "idle" || storeDirectorySeedStatus === "loading", reportsLoading: signedInWithSupabase && !guestPreviewActive && !scoutBackendSync.loaded && !scoutBackendSync.error, stateCode: storeDirectoryState } : null} experiencePresentation={experiencePresentation} initialScreen={flipScoutView} onViewChange={(view) => { prepareRouteNavigation(); setFlipScoutView(view); }} featureControls={ownerFeatureControls} onExit={() => { prepareRouteNavigation(); setActiveTab("dashboard"); }} onReportRestock={() => openScoutSubmitFlow({ source: "restocks-page" })} onOpenRestocks={() => { prepareRouteNavigation(); setScoutView("reports"); setScoutSubTabTarget({ tab: "reports", id: Date.now() }); setActiveTab("scout"); }} />
           </LazyToolBoundary>
         )}
 

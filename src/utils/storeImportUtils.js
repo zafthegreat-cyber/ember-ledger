@@ -336,10 +336,13 @@ export function normalizeImportedStoreBatch(rows = [], defaults = {}) {
   return rows.map((row) => normalizeImportedStore(row, defaults));
 }
 
-export function dedupeStoresByChainAddress(stores = []) {
+// alreadyClean: the rows came straight from normalizeImportedStoreBatch. Cleaning them again changes
+// nothing and took about a quarter of the directory's load time (Dec 13 2026). Only the directory
+// loaders pass it; scripts/test-store-directory-persistence.mjs checks every state's file.
+export function dedupeStoresByChainAddress(stores = [], { alreadyClean = false } = {}) {
   const byKey = new Map();
   stores.forEach((store) => {
-    const normalized = normalizeImportedStore(store);
+    const normalized = alreadyClean ? store : normalizeImportedStore(store);
     // Directory rows without a street address are told apart by position.
     const lat = Number(normalized.latitude);
     const lon = Number(normalized.longitude);

@@ -16,7 +16,7 @@ import { registerDirectoryStores } from "../utils/storeDirectoryPersistence.js";
 
 const directoryPromises = new Map();
 
-async function fetchGeneratedStores(state) {
+async function fetchDirectoryRows(state) {
   // Vite resolves only *Stores.json assets; each state remains a separate file.
   // A successfully imported state becomes available without another URL edit.
   const baseName = state.file.slice(0, -"Stores.json".length);
@@ -25,18 +25,26 @@ async function fetchGeneratedStores(state) {
   if (!response.ok) throw new Error(`Could not load ${state.name} store directory: ${response.status}`);
   const rows = await response.json();
   if (!Array.isArray(rows)) throw new Error(`The ${state.name} store directory is invalid. Your saved stores were kept.`);
+  return rows;
+}
+
+async function fetchGeneratedStores(state) {
+  const rows = await fetchDirectoryRows(state);
   const directoryRows = rows.map((row) => ({ confidence: "directory_match", ...row }));
   return dedupeStoresByChainAddress(normalizeImportedStoreBatch(directoryRows, {
     state: state.name,
     source: "openstreetmap-overpass-cache",
-  }));
+  }), { alreadyClean: true });
 }
 
 async function loadUncached(state) {
   // Virginia also carries the hand-curated seeds, so it keeps its own loader.
   if (state.code === "VA") {
+    // Its rows are fetched while that loader arrives, not after it.
+    const rows = typeof fetch === "function" ? fetchDirectoryRows(state) : null;
+    rows?.catch(() => {}); // the loader reports it and falls back to the hand-curated stores
     const storeModule = await import("./virginiaStoresSeed");
-    return storeModule.loadVirginiaStoresSeed();
+    return storeModule.loadVirginiaStoresSeed(rows);
   }
   if (!coverage.directories[state.code] || typeof fetch !== "function") return [];
   return fetchGeneratedStores(state);

@@ -38,7 +38,7 @@ const LOCAL_VIRGINIA_STORES = VIRGINIA_STORE_SEED_BATCHES.flatMap((batch) =>
   })
 );
 
-const LOCAL_VIRGINIA_STORES_SEED = dedupeStoresByChainAddress(LOCAL_VIRGINIA_STORES);
+const LOCAL_VIRGINIA_STORES_SEED = dedupeStoresByChainAddress(LOCAL_VIRGINIA_STORES, { alreadyClean: true });
 let generatedVirginiaStoresPromise = null;
 
 async function loadGeneratedVirginiaStores() {
@@ -62,14 +62,15 @@ function normalizeGeneratedVirginiaStores(rows = []) {
   });
 }
 
-export async function loadVirginiaStoresSeed() {
+// generatedRows: the directory's rows when the caller has already asked for them.
+export async function loadVirginiaStoresSeed(generatedRows = null) {
   if (typeof fetch !== "function") return LOCAL_VIRGINIA_STORES_SEED;
   try {
-    const generatedStores = normalizeGeneratedVirginiaStores(await loadGeneratedVirginiaStores());
+    const generatedStores = normalizeGeneratedVirginiaStores(await (generatedRows || loadGeneratedVirginiaStores()));
     return dedupeStoresByChainAddress([
       ...LOCAL_VIRGINIA_STORES,
       ...generatedStores,
-    ]);
+    ], { alreadyClean: true });
   } catch (error) {
     console.warn("Could not load generated Virginia store directory. Using local store seeds only.", error);
     return LOCAL_VIRGINIA_STORES_SEED;

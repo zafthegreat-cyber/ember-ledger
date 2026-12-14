@@ -174,3 +174,17 @@ test("a store with no city shows the nearby town as \"Near <town>\", never as it
   assert.match(read("src/features/flipScout/screens/RestocksScreen.jsx"), /stateCode=\{restockMap\.stateCode/);
   assert.match(read("src/App.jsx"), /stateCode: storeDirectoryState \}/);
 });
+
+test("wiring: the map's stores stay the same between renders, and Find opens with Restocks in it", async () => {
+  // Dec 13 2026: the follow check and the store list were new on every render, so folding the header
+  // away while scrolling rebuilt all 2,300 stores on the map.
+  const { readFileSync } = await import("node:fs");
+  const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+  const app = read("src/App.jsx");
+  assert.match(app, /^function isWatchedEmberStore\(/m, "defined outside App");
+  assert.match(app, /const restockMapStores = useMemo\(/);
+  assert.match(app, /restockMap=\{flipScoutView === "restocks" \? \{ stores: restockMapStores, reports: scoutSnapshot\.reports \|\| NO_REPORTS, isFollowed: isWatchedEmberStore,/);
+  assert.match(app, /const FlipScoutPage = lazyWithPreload\(/);
+  assert.match(read("src/features/flipScout/FlipScoutPage.jsx"), /^import RestocksScreen from "\.\/screens\/RestocksScreen\.jsx";/m, "no second placeholder inside Find");
+  assert.match(read("src/features/restocks/RestockSlippyMap.jsx"), /if \(base === "vector"\) import\("\.\/vectorBaseMap\.js"\)/, "the map's code loads alongside the stores");
+});

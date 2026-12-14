@@ -304,3 +304,27 @@ test("Scout map: a chosen store is centred, the buttons zoom a whole step, and t
   assert.equal(scoutMapView({ points: [fredericksburg], canvas, viewport, zoomAdjustment: 9 }).zoom, SCOUT_MAX_ZOOM, "never closer than street level allows");
   assert.deepEqual(scoutMapView({ points: [], canvas, viewport }).positions, [], "no stores, no pins");
 });
+
+test("the busiest town is the same one a plain count of every store finds", () => {
+  // Dec 13 2026: each square is counted once now, not once per store in it.
+  const plain = (points, miles) => {
+    const step = miles / 69, middle = points.reduce((sum, point) => sum + point.lat, 0) / points.length;
+    const wide = step / Math.max(0.2, Math.cos((middle * Math.PI) / 180));
+    const cell = (point) => [Math.floor(point.lat / step), Math.floor(point.lng / wide)];
+    let best = null, most = -1;
+    for (const point of points) {
+      const [row, column] = cell(point);
+      const count = points.filter((other) => { const [r, c] = cell(other); return Math.abs(r - row) <= 1 && Math.abs(c - column) <= 1; }).length;
+      if (count > most) { best = point; most = count; }
+    }
+    const near = points.filter((point) => milesBetween(best, point) <= miles);
+    return near.length >= 2 ? near : points;
+  };
+  let seed = 11;
+  const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let round = 0; round < 12; round += 1) {
+    const towns = Array.from({ length: 6 }, () => ({ lat: 36.6 + random() * 2.8, lng: -83 + random() * 7 }));
+    const points = Array.from({ length: 400 }, (_, index) => { const town = towns[Math.floor(random() * 6)]; return { id: index, lat: town.lat + (random() - 0.5) * 0.4, lng: town.lng + (random() - 0.5) * 0.4 }; });
+    assert.deepEqual(busiestPoints(points, { miles: 6 }).map((point) => point.id), plain(points, 6).map((point) => point.id), `round ${round}`);
+  }
+});

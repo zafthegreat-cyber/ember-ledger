@@ -121,8 +121,12 @@ export function busiestPoints(points = [], { miles = 12 } = {}) {
     counts.set(`${row}:${column}`, (counts.get(`${row}:${column}`) || 0) + 1);
   }
   let best = list[0], bestCount = -1;
+  const checked = new Set(); // every store in a square has the same count, so the first one speaks for all
   for (const point of list) {
     const [row, column] = cellOf(point);
+    const square = `${row}:${column}`;
+    if (checked.has(square)) continue;
+    checked.add(square);
     let count = 0;
     for (let dRow = -1; dRow <= 1; dRow += 1) for (let dColumn = -1; dColumn <= 1; dColumn += 1) count += counts.get(`${row + dRow}:${column + dColumn}`) || 0;
     if (count > bestCount) { best = point; bestCount = count; }

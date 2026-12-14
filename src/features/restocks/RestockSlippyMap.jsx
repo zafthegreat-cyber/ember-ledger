@@ -209,6 +209,10 @@ export default function RestockSlippyMap({ pins = [], selectedId = "", onSelect,
   const placed = ready && Boolean(appliedKey);
   const tiles = useMemo(() => (placed && base === "raster" ? visibleTiles(view, size) : []), [placed, base, view, size]);
 
+  // Its code is asked for straight away, while the stores are still on their way (Dec 13 2026: it waited for them).
+  useEffect(() => {
+    if (base === "vector") import("./vectorBaseMap.js").catch(() => {}); // the effect below handles a failure
+  }, [base]);
   // The sharp base map starts once the map knows where it is; anything that stops it brings back the OSM pictures.
   useEffect(() => {
     if (base !== "vector" || !placed) return undefined;
