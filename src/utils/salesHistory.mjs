@@ -43,6 +43,12 @@ const monthOf = value => (/^\d{4}-\d{2}/.exec(String(value || '')) || [''])[0];
 const amount = value => (Number.isFinite(Number(value)) ? Number(value) : 0);
 const cents = value => Math.round(value * 100) / 100;
 
+/** The business part of a saved expense. No percentage saved means all of it. */
+export function businessPartOfExpense(expense = {}) {
+  const share = filled(expense.businessPercentage) ? Math.min(100, Math.max(0, amount(expense.businessPercentage))) / 100 : 1;
+  return amount(expense.amount) * share;
+}
+
 /**
  * Money by month, newest first. Profit is what the sales made after their costs (`unknown` counts
  * the sales with no known cost, which have no profit yet and are left out); expenses are the
@@ -64,8 +70,7 @@ export function profitByMonth({ sales = [], expenses = [], state = {} } = {}) {
     if (costKnown) entry.profit += effectiveProfit; else entry.unknown += 1;
   }
   for (const expense of expenses) {
-    const share = filled(expense.businessPercentage) ? Math.min(100, Math.max(0, amount(expense.businessPercentage))) / 100 : 1;
-    const cost = amount(expense.amount) * share;
+    const cost = businessPartOfExpense(expense);
     if (cost) row(expense.date || expense.expenseDate).expenses += cost;
   }
   return [...months.values()]

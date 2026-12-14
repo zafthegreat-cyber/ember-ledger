@@ -19,14 +19,19 @@ export function soldUnitsByItem(sales = []) {
   return sold;
 }
 
-/** Sell's saved sales, or none when this device has no readable copy. Reads only. */
-export function readSellSales(storage = globalThis.localStorage) {
+/** Everything saved in Sell's storage, or nothing when this device has no readable copy. Reads only. */
+export function readSellRecords(storage = globalThis.localStorage) {
   try {
-    const sales = JSON.parse(storage?.getItem?.(FLIP_SCOUT_STORAGE_KEY) || '{}')?.sales;
-    return Array.isArray(sales) ? sales : [];
+    const saved = JSON.parse(storage?.getItem?.(FLIP_SCOUT_STORAGE_KEY) || '{}');
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
   } catch {
-    return [];
+    return {};
   }
+}
+
+export function readSellSales(storage = globalThis.localStorage) {
+  const { sales } = readSellRecords(storage);
+  return Array.isArray(sales) ? sales : [];
 }
 
 export function unitsLeft(item, sold) {

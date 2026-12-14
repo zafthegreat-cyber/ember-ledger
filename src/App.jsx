@@ -12,7 +12,8 @@ import ReadableTextPreference, {readTextSize,saveTextSize,applyTextSize} from '.
 import { pausedAlertIds } from './utils/notificationBrowse.mjs';
 import {readLegacyStorageLocation,writeLegacyStorageLocation} from './utils/legacyStorageMetadata.mjs';
 import { notesWithItemPurpose, notesWithoutPurpose, readLegacyPurpose, savedItemPurpose, writeLegacyPurpose } from './utils/legacyPurposeMetadata.mjs';
-import { unitsLeftAfterSellSales } from './utils/sellStock.mjs';
+import { readSellRecords, unitsLeftAfterSellSales } from './utils/sellStock.mjs';
+import { buildBusinessYearEnd, businessYearRecordsFromStorage } from './utils/yearEndRecords.mjs';
 import {reviewedScreenshotReportFields} from './utils/screenshotReviewExtras.mjs';
 import { quantityBand, recentStoreReportNote } from './utils/restockNotices.mjs';
 import BarcodeScanner from "./components/BarcodeScanner.jsx";
@@ -449,7 +450,6 @@ import {
   buildSalesReviewView,
   buildMileageExportRows,
   buildTaxRecordExportRows,
-  buildYearEndTaxSummary,
   buildSalesRecordFromDraft,
   calculateSalesRecordTotals,
   expenseFromReceiptLine,
@@ -28583,7 +28583,7 @@ function renderVaultHeader() {
 }
 
 function renderForgeHeader() {
-  const forgeReportRecordCount = workspaceSales.length + workspaceExpenses.length + workspaceMileageTrips.length;
+  const forgeReportRecordCount = reportRecords.sales.length + reportRecords.expenses.length + reportRecords.mileageTrips.length;
   const forgeWorkspaceContextLabel = activeForgeWorkspace
     ? `${activeForgeWorkspace.name || "Code 3 TCG"}${forgeModeSettings.lockToEmberTide ? " (locked)" : ""} | Private Business`
     : forgeWorkspaceUnavailableMessage;
@@ -28599,19 +28599,19 @@ function renderForgeHeader() {
     {
       key: "profit",
       title: "Profit / loss",
-      value: workspaceSales.length || workspaceExpenses.length ? money(monthlyProfitLoss) : "No sales yet",
-      helper: workspaceExpenses.length ? `${money(monthlyExpenses)} expenses this month` : "No expenses yet",
+      value: reportRecords.sales.length || reportRecords.expenses.length ? money(monthlyProfitLoss) : "No sales yet",
+      helper: reportRecords.expenses.length ? `${money(monthlyExpenses)} expenses this month` : "No expenses yet",
     },
     {
       key: "sales-summary",
       title: "Sales",
-      value: workspaceSales.length ? money(totalSalesRevenue) : "No sales yet",
+      value: reportRecords.sales.length ? money(totalSalesRevenue) : "No sales yet",
       helper: `${totalItemsSold || 0} item${totalItemsSold === 1 ? "" : "s"} sold`,
     },
     {
       key: "receipts-summary",
       title: "Receipts",
-      value: forgeReceiptsNeedingReviewCount ? `${forgeReceiptsNeedingReviewCount} review` : workspaceExpenses.length ? money(totalExpenses) : "No expenses yet",
+      value: forgeReceiptsNeedingReviewCount ? `${forgeReceiptsNeedingReviewCount} review` : reportRecords.expenses.length ? money(totalExpenses) : "No expenses yet",
       helper: forgeReceiptsNeedingReviewCount ? "Needs review" : "Captured expenses",
     },
   ];
@@ -28844,7 +28844,7 @@ function renderForgeAccessState() {
 
 function renderForgeBusinessCommandPanel() {
   const topForgeGroups = groupedSortedFilteredItems.slice(0, 3);
-  const recentForgeSales = [...workspaceSales]
+  const recentForgeSales = [...reportRecords.sales]
     .sort((a, b) => String(b.saleDate || b.createdAt || "").localeCompare(String(a.saleDate || a.createdAt || "")))
     .slice(0, 3);
   const recentForgeTrades = [...workspaceTradeRecords]
@@ -28866,8 +28866,8 @@ function renderForgeBusinessCommandPanel() {
     {
       key: "sales",
       label: "Sales records",
-      value: workspaceSales.length || 0,
-      helper: workspaceSales.length ? `${totalItemsSold || 0} item${totalItemsSold === 1 ? "" : "s"} sold` : "No sales yet",
+      value: reportRecords.sales.length || 0,
+      helper: reportRecords.sales.length ? `${totalItemsSold || 0} item${totalItemsSold === 1 ? "" : "s"} sold` : "No sales yet",
     },
     {
       key: "trades",
@@ -28892,9 +28892,9 @@ function renderForgeBusinessCommandPanel() {
   const salesReferenceCoverage = yearEndTaxSummary?.sales?.receiptCoverage || {};
   const businessRecordScore = Math.max(0, Math.min(100, Math.round(
     34 +
-    (workspaceSales.length ? 16 : 0) +
-    (workspaceExpenses.length ? 12 : 0) +
-    (workspaceMileageTrips.length ? 10 : 0) +
+    (reportRecords.sales.length ? 16 : 0) +
+    (reportRecords.expenses.length ? 12 : 0) +
+    (reportRecords.mileageTrips.length ? 10 : 0) +
     (forgeValuationSummary.costKnownQuantity ? 12 : 0) +
     (missingBusinessProofCount ? -10 : 8) +
     (missingBusinessCostCount ? -8 : 8)
@@ -28920,7 +28920,7 @@ function renderForgeBusinessCommandPanel() {
     },
     {
       label: "Sales references",
-      value: `${salesReferenceCoverage.withReference || 0}/${salesReferenceCoverage.total || workspaceSales.length || 0}`,
+      value: `${salesReferenceCoverage.withReference || 0}/${salesReferenceCoverage.total || reportRecords.sales.length || 0}`,
       helper: "Receipt, order, or local sale reference",
       tone: (salesReferenceCoverage.missingReference || 0) ? "moderate" : "strong",
     },
@@ -28931,7 +28931,7 @@ function renderForgeBusinessCommandPanel() {
       eyebrow: "Money In",
       title: "Record a sale with proof.",
       summary: "Capture sale amount, platform, fees, shipping, cost basis, and reference so profit is not guesswork.",
-      detail: `${workspaceSales.length} sale record${workspaceSales.length === 1 ? "" : "s"} | ${money(totalSalesRevenue)} revenue`,
+      detail: `${reportRecords.sales.length} sale record${reportRecords.sales.length === 1 ? "" : "s"} | ${money(totalSalesRevenue)} revenue`,
       value: forgeHasProfitSnapshot ? money(salesSummary.estimatedProfitLoss) : "Start",
       note: "Manual records only. No checkout, payment processing, or buyer messaging.",
       cta: "Add Sale",
@@ -28942,7 +28942,7 @@ function renderForgeBusinessCommandPanel() {
       eyebrow: "Money Out",
       title: "Attach receipts and expenses.",
       summary: "Keep product cost, supplies, shipping labels, fees, event costs, and other business spending tied to the workspace.",
-      detail: `${workspaceExpenses.length} expense record${workspaceExpenses.length === 1 ? "" : "s"} | ${money(totalExpenses)} tracked`,
+      detail: `${reportRecords.expenses.length} expense record${reportRecords.expenses.length === 1 ? "" : "s"} | ${money(totalExpenses)} tracked`,
       value: missingBusinessProofCount ? `${missingBusinessProofCount} gaps` : "Covered",
       note: "Receipt coverage improves year-end exports and payout planning.",
       cta: "Add Receipt",
@@ -28953,7 +28953,7 @@ function renderForgeBusinessCommandPanel() {
       eyebrow: "Travel",
       title: "Log restock and shipping trips.",
       summary: "Track business miles by vehicle for store runs, USPS drop-offs, card shows, and local seller errands.",
-      detail: `${workspaceMileageTrips.length} trip${workspaceMileageTrips.length === 1 ? "" : "s"} | ${totalBusinessMiles.toFixed(1)} business miles`,
+      detail: `${reportRecords.mileageTrips.length} trip${reportRecords.mileageTrips.length === 1 ? "" : "s"} | ${totalBusinessMiles.toFixed(1)} business miles`,
       value: money(totalMileageValue),
       note: "Mileage is an estimate for recordkeeping, not tax filing advice.",
       cta: "Add Mileage",
@@ -29109,8 +29109,8 @@ function renderForgeBusinessCommandPanel() {
                 </div>
                 <dl>
                   <div><dt>Gross</dt><dd>{money(sale.grossSale || sale.finalSalePrice || 0)}</dd></div>
-                  <div><dt>Cost</dt><dd>{Number(sale.costBasis || sale.itemCost) ? money(sale.costBasis || sale.itemCost) : "Not recorded"}</dd></div>
-                  <div><dt>Profit</dt><dd>{Number(sale.costBasis || sale.itemCost) ? money(sale.estimatedProfitLoss ?? sale.netProfit ?? 0) : "Not known"}</dd></div>
+                  <div><dt>Cost</dt><dd>{sale.costUnknown ? "Not recorded" : money(sale.costBasis || sale.itemCost || 0)}</dd></div>
+                  <div><dt>Profit</dt><dd>{sale.costUnknown ? "Not known" : money(sale.estimatedProfitLoss ?? sale.netProfit ?? 0)}</dd></div>
                 </dl>
               </article>
             )) : (
@@ -29269,7 +29269,7 @@ function renderForgeBusinessLedgerPanel() {
   const totalLedgerOutflow = Number(totalExpenses || 0) + Number(totalMileageValue || 0);
   const totalLedgerBudget = positiveLedgerProfit || Math.max(0, Number(totalSalesRevenue || 0) - totalLedgerOutflow);
   const eventSalesRow = (salesSummary.byPlatform || []).find((row) => /show|event|local/i.test(row.label || ""));
-  const ledgerMoneyInRows = workspaceSales.slice(0, 4).map((sale) => {
+  const ledgerMoneyInRows = reportRecords.sales.slice(0, 4).map((sale) => {
     const gross = Number(sale.grossSale ?? sale.finalSalePrice ?? 0);
     const status = String(sale.paymentStatus || sale.status || "Paid");
     return {
@@ -29286,7 +29286,7 @@ function renderForgeBusinessLedgerPanel() {
       { key: "preview-in-marketplace", label: "Planning example: marketplace sale", meta: "Online sale | Awaiting payout", value: money(86), status: "Unpaid" },
     );
   }
-  const ledgerMoneyOutRows = workspaceExpenses.slice(0, 4).map((expense) => {
+  const ledgerMoneyOutRows = reportRecords.expenses.slice(0, 4).map((expense) => {
     const status = String(expense.paidStatus || expense.status || "Paid");
     return {
       key: expense.id || `expense-${expense.vendor || expense.category}`,
@@ -29296,11 +29296,11 @@ function renderForgeBusinessLedgerPanel() {
       status: /unpaid|pending|open/i.test(status) ? "Unpaid" : "Paid",
     };
   });
-  if (workspaceMileageTrips.length) {
+  if (reportRecords.mileageTrips.length) {
     ledgerMoneyOutRows.push({
       key: "mileage-outflow",
       label: "Mileage estimate",
-      meta: `${workspaceMileageTrips.length} trip${workspaceMileageTrips.length === 1 ? "" : "s"} | Planning reimbursement`,
+      meta: `${reportRecords.mileageTrips.length} trip${reportRecords.mileageTrips.length === 1 ? "" : "s"} | Planning reimbursement`,
       value: money(totalMileageValue),
       status: "Unpaid",
     });
@@ -29349,8 +29349,8 @@ function renderForgeBusinessLedgerPanel() {
   ];
   const exportPreviewRows = [
     ["Section", "Example columns", "Status"],
-    ["Money In", "date, channel, item, gross, paid status", workspaceSales.length ? "Uses local sale records" : "Preview columns"],
-    ["Money Out", "date, vendor, category, amount, paid status", workspaceExpenses.length ? "Uses local expense records" : "Preview columns"],
+    ["Money In", "date, channel, item, gross, paid status", reportRecords.sales.length ? "Uses local sale records" : "Preview columns"],
+    ["Money Out", "date, vendor, category, amount, paid status", reportRecords.expenses.length ? "Uses local expense records" : "Preview columns"],
     ["Payouts", "person, role, reimbursements, suggested payout", payoutAssistRows.length ? "Uses local person ledger" : "Planning only"],
     ["Buckets", "bucket, purpose, assigned amount, note", "Planning only"],
   ];
@@ -29406,8 +29406,8 @@ function renderForgeBusinessLedgerPanel() {
       </div>
 
       <div className="forge-ledger-overview-grid" aria-label="Business ledger overview">
-        <div><span>Money In</span><strong>{money(forgeLedgerTimeframe === "month" ? totalSalesRevenue : yearEndTaxSummary.sales.revenue)}</strong><small>{workspaceSales.length || 0} sale record{workspaceSales.length === 1 ? "" : "s"}</small></div>
-        <div><span>Money Out</span><strong>{money(forgeLedgerTimeframe === "month" ? totalLedgerOutflow : yearEndTaxSummary.expenses.total + yearEndTaxSummary.mileage.totalValue)}</strong><small>{workspaceExpenses.length + workspaceMileageTrips.length} expense/travel record{workspaceExpenses.length + workspaceMileageTrips.length === 1 ? "" : "s"}</small></div>
+        <div><span>Money In</span><strong>{money(forgeLedgerTimeframe === "month" ? totalSalesRevenue : yearEndTaxSummary.sales.revenue)}</strong><small>{reportRecords.sales.length || 0} sale record{reportRecords.sales.length === 1 ? "" : "s"}</small></div>
+        <div><span>Money Out</span><strong>{money(forgeLedgerTimeframe === "month" ? totalLedgerOutflow : yearEndTaxSummary.expenses.total + yearEndTaxSummary.mileage.totalValue)}</strong><small>{reportRecords.expenses.length + reportRecords.mileageTrips.length} expense/travel record{reportRecords.expenses.length + reportRecords.mileageTrips.length === 1 ? "" : "s"}</small></div>
         <div><span>Paid / Unpaid status</span><strong>{paidCount} / {unpaidCount}</strong><small>Planning status only</small></div>
         <div><span>Available to assign</span><strong>{money(totalLedgerBudget)}</strong><small>After known expenses and estimates</small></div>
       </div>
@@ -30340,11 +30340,11 @@ function renderForgeBusinessLedgerPanel() {
   }
 
   function downloadMileageRecords(format = "csv") {
-    if (!groupedMileageVehicles.length) return showAppMessage("No mileage records to export yet.");
+    if (!reportMileageVehicles.length) return showAppMessage("No mileage records to export yet.");
     const includePrivateFields = exportIncludePrivateFields;
     const vehicles = includePrivateFields
-      ? groupedMileageVehicles
-      : groupedMileageVehicles.map((group) => ({ ...group, trips: (group.trips || []).map(stripPrivateTripFields) }));
+      ? reportMileageVehicles
+      : reportMileageVehicles.map((group) => ({ ...group, trips: (group.trips || []).map(stripPrivateTripFields) }));
     const payload = {
       generatedAt: new Date().toISOString(),
       workspace: activeForgeWorkspace?.name || activeWorkspace?.name || "Business",
@@ -30357,11 +30357,11 @@ function renderForgeBusinessLedgerPanel() {
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
       return downloadRecordFile(`code3tcg-mileage-records-${new Date().toISOString().slice(0, 10)}${suffix}.json`, blob, "Mileage records JSON exported for review.");
     }
-    return downloadCSV(`code3tcg-mileage-records-${new Date().toISOString().slice(0, 10)}${suffix}.csv`, buildMileageExportRows(groupedMileageVehicles, { includePrivateFields }), "Mileage records CSV exported for review.");
+    return downloadCSV(`code3tcg-mileage-records-${new Date().toISOString().slice(0, 10)}${suffix}.csv`, buildMileageExportRows(reportMileageVehicles, { includePrivateFields }), "Mileage records CSV exported for review.");
   }
 
   function downloadSalesRecords(format = "csv") {
-    if (!workspaceSales.length) return showAppMessage("No sales records to export yet.");
+    if (!reportRecords.sales.length) return showAppMessage("No sales records to export yet.");
     const includePrivateFields = exportIncludePrivateFields;
     const payload = {
       generatedAt: new Date().toISOString(),
@@ -30369,14 +30369,14 @@ function renderForgeBusinessLedgerPanel() {
       disclaimer: "Sales records are organized for year-end review with your tax professional. Code 3 TCG does not provide tax advice.",
       privateFieldsIncluded: includePrivateFields,
       summary: salesSummary,
-      sales: includePrivateFields ? workspaceSales : workspaceSales.map(stripPrivateSaleFields),
+      sales: includePrivateFields ? reportRecords.sales : reportRecords.sales.map(stripPrivateSaleFields),
     };
     const suffix = includePrivateFields ? "" : "-no-names";
     if (format === "json") {
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
       return downloadRecordFile(`code3tcg-sales-records-${new Date().toISOString().slice(0, 10)}${suffix}.json`, blob, "Sales records JSON exported for review.");
     }
-    return downloadCSV(`code3tcg-sales-records-${new Date().toISOString().slice(0, 10)}${suffix}.csv`, buildSalesExportRows(workspaceSales, { includePrivateFields }), "Sales records CSV exported for review.");
+    return downloadCSV(`code3tcg-sales-records-${new Date().toISOString().slice(0, 10)}${suffix}.csv`, buildSalesExportRows(reportRecords.sales, { includePrivateFields }), "Sales records CSV exported for review.");
   }
 
   function createBetaBackup() {
@@ -30728,6 +30728,13 @@ function renderForgeBusinessLedgerPanel() {
     [marketplaceListings, activeWorkspace?.id]
   );
   const forgeInventoryItems = useMemo(() => forgeWorkspaceItems.filter(isForgeInventoryItem), [forgeWorkspaceItems]);
+  // Dec 13 2026: today's forms save sales, expenses and trips in Sell's own storage. Every business total
+  // and every file counts those and the older lists together, each record once. The lists above stay as
+  // they were, because the old pages edit them. Read again each time an old Business page opens.
+  const reportRecords = useMemo(() => (commandDeskSellerAccess && activeForgeWorkspace && forgeTabActive && activeTab
+    ? businessYearRecordsFromStorage(readSellRecords(), { sales: workspaceSales, expenses: workspaceExpenses, mileage: workspaceMileageTrips, inventory: forgeWorkspaceItems, isOlderStock: isForgeInventoryItem })
+    : { sales: workspaceSales, expenses: workspaceExpenses, mileageTrips: workspaceMileageTrips, inventoryItems: forgeInventoryItems }),
+  [commandDeskSellerAccess, activeForgeWorkspace, forgeTabActive, activeTab, workspaceSales, workspaceExpenses, workspaceMileageTrips, forgeWorkspaceItems, forgeInventoryItems]);
   const forgeMasterCards = useMemo(
     () => {
       const groupedCards = buildMasterCardsFromItems(forgeInventoryItems);
@@ -30740,8 +30747,8 @@ function renderForgeBusinessLedgerPanel() {
     [forgeMasterCards]
   );
   const forgeValuationSummary = useMemo(
-    () => summarizeInventoryValuation(forgeInventoryItems, { context: "forge" }),
-    [forgeInventoryItems]
+    () => summarizeInventoryValuation(reportRecords.inventoryItems, { context: "forge" }),
+    [reportRecords]
   );
   const forgeValuationPrompts = useMemo(
     () => buildInventoryMissingDataPrompts(forgeValuationSummary, { context: "forge", includeExport: true }),
@@ -30969,30 +30976,21 @@ function renderForgeBusinessLedgerPanel() {
   const selectedExpenseVendorGroup = groupedExpenses.find((group) => group.key === selectedExpenseVendorKey) || null;
   const groupedMileageVehicles = useMemo(() => buildMileageVehicleGroups(workspaceMileageTrips, vehicles), [workspaceMileageTrips, vehicles]);
   const selectedMileageVehicleGroup = groupedMileageVehicles.find((group) => group.key === selectedMileageVehicleKey) || null;
+  const reportMileageVehicles = useMemo(() => buildMileageVehicleGroups(reportRecords.mileageTrips, vehicles), [reportRecords, vehicles]);
   const taxSummaryYearOptions = useMemo(() => {
     const years = new Set([String(new Date().getFullYear()), taxSummaryYear]);
-    [...workspaceExpenses, ...workspaceMileageTrips, ...forgeInventoryItems, ...workspaceSales].forEach((record) => {
+    [...reportRecords.expenses, ...reportRecords.mileageTrips, ...reportRecords.inventoryItems, ...reportRecords.sales].forEach((record) => {
       const value = expenseDateValue(record);
       if (value) years.add(String(value).slice(0, 4));
     });
     return [...years].filter(Boolean).sort((a, b) => String(b).localeCompare(String(a)));
-  }, [workspaceExpenses, workspaceMileageTrips, forgeInventoryItems, workspaceSales, taxSummaryYear]);
+  }, [reportRecords, taxSummaryYear]);
   // #38: the year-end summary is the heaviest pure computation for big
   // sellers (p99 139 ms, max 253 ms in the 100k rehearsal). Deferring its
   // inputs lets React paint the keystroke or tap first and recompute the
   // summary in a lower-priority render instead of freezing the phone.
-  const deferredWorkspaceExpenses = useDeferredValue(workspaceExpenses);
-  const deferredWorkspaceMileageTrips = useDeferredValue(workspaceMileageTrips);
-  const deferredForgeInventoryItems = useDeferredValue(forgeInventoryItems);
-  const deferredWorkspaceSales = useDeferredValue(workspaceSales);
-  const yearEndTaxSummary = useMemo(() => buildYearEndTaxSummary({
-    year: taxSummaryYear,
-    expenses: deferredWorkspaceExpenses,
-    mileageTrips: deferredWorkspaceMileageTrips,
-    vehicles,
-    inventoryItems: deferredForgeInventoryItems,
-    sales: deferredWorkspaceSales,
-  }), [taxSummaryYear, deferredWorkspaceExpenses, deferredWorkspaceMileageTrips, vehicles, deferredForgeInventoryItems, deferredWorkspaceSales]);
+  const deferredReportRecords = useDeferredValue(reportRecords);
+  const yearEndTaxSummary = useMemo(() => buildBusinessYearEnd(deferredReportRecords, { year: taxSummaryYear, vehicles }), [taxSummaryYear, deferredReportRecords, vehicles]);
   const yearEndRecordCount =
     (yearEndTaxSummary.expenses.count || 0) +
     (yearEndTaxSummary.mileage.tripCount || 0) +
@@ -31006,7 +31004,7 @@ function renderForgeBusinessLedgerPanel() {
   ), [yearEndTaxSummary.expenses.byCategory]);
   const deductibleExpenseCategoryRows = useMemo(() => {
     const rows = new Map();
-    workspaceExpenses
+    reportRecords.expenses
       .filter((expense) => expense.taxDeductible && String(expenseDateValue(expense) || "").slice(0, 4) === String(taxSummaryYear))
       .forEach((expense) => {
         const category = expense.category || "Supplies";
@@ -31015,7 +31013,7 @@ function renderForgeBusinessLedgerPanel() {
     return [...rows.entries()]
       .map(([category, amount]) => ({ category, amount }))
       .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount) || a.category.localeCompare(b.category));
-  }, [workspaceExpenses, taxSummaryYear]);
+  }, [reportRecords, taxSummaryYear]);
   const filteredExpenseTotal = useMemo(
     () => filteredExpenses.reduce((sum, expense) => sum + Number(expense.amount || 0), 0),
     [filteredExpenses]
@@ -31067,16 +31065,16 @@ function renderForgeBusinessLedgerPanel() {
   const estimatedProfit = totalPotentialSales - totalSpent;
 
 
-  const expenseTotals = useMemo(() => workspaceExpenses.reduce((totals, expense) => {
+  const expenseTotals = useMemo(() => reportRecords.expenses.reduce((totals, expense) => {
     const amount = Number(expense.amount || 0);
     totals.totalExpenses += amount;
     if (expense.category === "Marketing") totals.totalMarketingSpend += amount;
     if (expense.category === "Events/Giveaways") totals.totalEventsGiveawaysSpend += amount;
     return totals;
-  }, { totalExpenses: 0, totalMarketingSpend: 0, totalEventsGiveawaysSpend: 0 }), [workspaceExpenses]);
+  }, { totalExpenses: 0, totalMarketingSpend: 0, totalEventsGiveawaysSpend: 0 }), [reportRecords]);
   const { totalExpenses, totalMarketingSpend } = expenseTotals;
   const estimatedProfitAfterMarketing = estimatedProfit - totalMarketingSpend;
-  const salesSummary = useMemo(() => summarizeSalesRecords(workspaceSales), [workspaceSales]);
+  const salesSummary = useMemo(() => summarizeSalesRecords(reportRecords.sales), [reportRecords]);
   const salesReviewView = useMemo(
     () => buildSalesReviewView(workspaceSales, {
       viewMode: salesViewMode,
@@ -31106,7 +31104,7 @@ function renderForgeBusinessLedgerPanel() {
   const saleGrossPreview = saleTotalsPreview.grossSale;
   const saleNetProceedsPreview = saleTotalsPreview.netProceeds;
   const saleProfitPreview = saleTotalsPreview.estimatedProfitLoss;
-  const mileageTotals = useMemo(() => workspaceMileageTrips.reduce((totals, trip) => {
+  const mileageTotals = useMemo(() => reportRecords.mileageTrips.reduce((totals, trip) => {
     totals.totalBusinessMiles += Number(trip.businessMiles || 0);
     totals.totalFuelCost += Number(trip.fuelCost || 0);
     totals.totalWearCost += Number(trip.wearCost || 0);
@@ -31119,7 +31117,7 @@ function renderForgeBusinessLedgerPanel() {
     totalWearCost: 0,
     totalVehicleCost: 0,
     totalMileageValue: 0,
-  }), [workspaceMileageTrips]);
+  }), [reportRecords]);
   const { totalBusinessMiles, totalMileageValue } = mileageTotals;
 
   const inventorySpendingFor = useCallback((person, list = forgeInventoryItems) =>
@@ -31136,26 +31134,26 @@ function renderForgeBusinessLedgerPanel() {
   ].filter(Boolean), [purchasers, forgeInventoryItems]);
 
   const payoutAssistRows = useMemo(() => {
-    const itemById = new Map(forgeInventoryItems.map((item) => [String(item.id), item]));
+    const itemById = new Map([...forgeInventoryItems, ...reportRecords.inventoryItems].map((item) => [String(item.id), item]));
     const names = new Set([
       ...purchaserSummaryNames,
-      ...workspaceExpenses.map((expense) => expense.buyer),
-      ...workspaceMileageTrips.map((trip) => trip.driver),
+      ...reportRecords.expenses.map((expense) => expense.buyer),
+      ...reportRecords.mileageTrips.map((trip) => trip.driver),
       ...forgeReceiptRecords.map((receipt) => receipt.buyer || receipt.purchaserName || receipt.purchaser_name || receipt.paidBy || receipt.paid_by || receipt.uploadedBy || receipt.uploaded_by),
-      ...workspaceSales.map((sale) => itemPurchaserName(itemById.get(String(sale.itemId || sale.linkedInventoryItemId)) || {})),
+      ...reportRecords.sales.map((sale) => itemPurchaserName(itemById.get(String(sale.itemId || sale.linkedInventoryItemId)) || {})),
     ].filter(Boolean));
     names.delete("No purchaser assigned");
 
     return [...names].sort((a, b) => a.localeCompare(b)).map((name) => {
-      const inventoryItemsForPerson = forgeInventoryItems.filter((item) => itemPurchaserName(item) === name);
-      const expenseRows = workspaceExpenses.filter((expense) => expense.buyer === name);
-      const mileageRows = workspaceMileageTrips.filter((trip) => trip.driver === name);
+      const inventoryItemsForPerson = reportRecords.inventoryItems.filter((item) => itemPurchaserName(item) === name);
+      const expenseRows = reportRecords.expenses.filter((expense) => expense.buyer === name);
+      const mileageRows = reportRecords.mileageTrips.filter((trip) => trip.driver === name);
       const receiptRows = forgeReceiptRecords.filter((receipt) => (
         [receipt.buyer, receipt.purchaserName, receipt.purchaser_name, receipt.paidBy, receipt.paid_by, receipt.uploadedBy, receipt.uploaded_by]
           .filter(Boolean)
           .some((value) => String(value) === String(name))
       ));
-      const salesRows = workspaceSales.filter((sale) => {
+      const salesRows = reportRecords.sales.filter((sale) => {
         const item = itemById.get(String(sale.itemId || sale.linkedInventoryItemId));
         return itemPurchaserName(item || {}) === name;
       });
@@ -31163,7 +31161,7 @@ function renderForgeBusinessLedgerPanel() {
       const expensesPaid = expenseRows.reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
       const mileageValue = mileageRows.reduce((sum, trip) => sum + Number(trip.mileageValue || trip.totalVehicleCost || 0), 0);
       const grossSales = salesRows.reduce((sum, sale) => sum + Number(sale.grossSale || 0), 0);
-      const netProfit = salesRows.reduce((sum, sale) => sum + Number(sale.netProfit ?? sale.estimatedProfitLoss ?? 0), 0);
+      const netProfit = salesRows.reduce((sum, sale) => sum + (sale.costUnknown ? 0 : Number(sale.netProfit ?? sale.estimatedProfitLoss ?? 0)), 0);
       const reimbursementsOwed = expensesPaid + mileageValue;
       return {
         name,
@@ -31175,13 +31173,14 @@ function renderForgeBusinessLedgerPanel() {
         mileageValue,
         receiptCount: receiptRows.length,
         salesCount: salesRows.length,
+        salesWithoutCost: salesRows.filter((sale) => sale.costUnknown).length,
         grossSales,
         netProfit,
         reimbursementsOwed,
         suggestedPayout: reimbursementsOwed + Math.max(0, netProfit),
       };
     });
-  }, [purchaserSummaryNames, workspaceExpenses, workspaceMileageTrips, forgeReceiptRecords, workspaceSales, forgeInventoryItems, purchasers]);
+  }, [purchaserSummaryNames, reportRecords, forgeReceiptRecords, forgeInventoryItems, purchasers]);
 
   const selectedPayoutAssistRows = useMemo(
     () => personLedgerFilter === "all"
@@ -31191,13 +31190,14 @@ function renderForgeBusinessLedgerPanel() {
   );
 
   const payoutAssistSummary = useMemo(() => {
-    const costOfGoods = workspaceSales.reduce((sum, sale) => sum + Number(sale.costBasis || sale.itemCost || 0), 0);
-    const fees = workspaceSales.reduce((sum, sale) => sum + Number(sale.platformFees || 0) + Number(sale.paymentProcessingFees || 0) + Number(sale.shippingCost || 0) + Number(sale.suppliesCost || 0), 0);
+    const costOfGoods = reportRecords.sales.reduce((sum, sale) => sum + Number(sale.costBasis || sale.itemCost || 0), 0);
+    const fees = reportRecords.sales.reduce((sum, sale) => sum + Number(sale.platformFees || 0) + Number(sale.paymentProcessingFees || 0) + Number(sale.shippingCost || 0) + Number(sale.suppliesCost || 0), 0);
     const reimbursementsOwed = payoutAssistRows.reduce((sum, row) => sum + Number(row.reimbursementsOwed || 0), 0);
     const personProfit = payoutAssistRows.reduce((sum, row) => sum + Math.max(0, Number(row.netProfit || 0)), 0);
     const netProfit = Number(salesSummary.estimatedProfitLoss || 0) - totalExpenses - totalMileageValue;
     return {
       grossSales: salesSummary.grossSales || 0,
+      salesWithoutCost: salesSummary.salesWithoutCost || 0,
       costOfGoods,
       expenses: totalExpenses,
       mileageReimbursement: totalMileageValue,
@@ -31207,23 +31207,23 @@ function renderForgeBusinessLedgerPanel() {
       personProfit,
       suggestedPayout: payoutAssistRows.reduce((sum, row) => sum + Number(row.suggestedPayout || 0), 0),
     };
-  }, [workspaceSales, payoutAssistRows, salesSummary, totalExpenses, totalMileageValue]);
+  }, [reportRecords, payoutAssistRows, salesSummary, totalExpenses, totalMileageValue]);
 
   const salesByPlatform = useMemo(
     () => salesSummary.byPlatform.reduce((acc, row) => ({ ...acc, [row.label]: row.grossSales }), {}),
     [salesSummary]
   );
   const expensesByCategory = useMemo(
-    () => workspaceExpenses.reduce((a, e) => ({ ...a, [e.category]: (a[e.category] || 0) + e.amount }), {}),
-    [workspaceExpenses]
+    () => reportRecords.expenses.reduce((a, e) => ({ ...a, [e.category || "Uncategorized"]: (a[e.category || "Uncategorized"] || 0) + Number(e.amount || 0) }), {}),
+    [reportRecords]
   );
   const inventoryByCategory = useMemo(
-    () => forgeInventoryItems.reduce((a, i) => ({ ...a, [i.category || "Uncategorized"]: (a[i.category || "Uncategorized"] || 0) + i.quantity }), {}),
-    [forgeInventoryItems]
+    () => reportRecords.inventoryItems.reduce((a, i) => ({ ...a, [i.category || "Uncategorized"]: (a[i.category || "Uncategorized"] || 0) + Number(i.quantity || 0) }), {}),
+    [reportRecords]
   );
   const inventoryByStatus = useMemo(
-    () => forgeInventoryItems.reduce((a, i) => ({ ...a, [i.status || "In Stock"]: (a[i.status || "In Stock"] || 0) + i.quantity }), {}),
-    [forgeInventoryItems]
+    () => reportRecords.inventoryItems.reduce((a, i) => ({ ...a, [i.status || "In Stock"]: (a[i.status || "In Stock"] || 0) + Number(i.quantity || 0) }), {}),
+    [reportRecords]
   );
 
   const forgeInventoryBuckets = useMemo(() => ({
@@ -31272,18 +31272,18 @@ function renderForgeBusinessLedgerPanel() {
     purchasers,
     inventorySpendingFor,
   ]);
-  const { monthlyExpenses, monthlyMarketingSpend } = useMemo(() => workspaceExpenses.reduce((totals, expense) => {
+  const { monthlyExpenses, monthlyMarketingSpend } = useMemo(() => reportRecords.expenses.reduce((totals, expense) => {
     if (!isThisMonth(expense.date || expense.createdAt)) return totals;
     const amount = Number(expense.amount || 0);
     totals.monthlyExpenses += amount;
     if (expense.category === "Marketing") totals.monthlyMarketingSpend += amount;
     return totals;
-  }, { monthlyExpenses: 0, monthlyMarketingSpend: 0 }), [workspaceExpenses, isThisMonth]);
+  }, { monthlyExpenses: 0, monthlyMarketingSpend: 0 }), [reportRecords, isThisMonth]);
   const monthlySalesProfit = useMemo(
-    () => workspaceSales
-      .filter((sale) => isThisMonth(sale.createdAt))
+    () => reportRecords.sales
+      .filter((sale) => !sale.costUnknown && isThisMonth(sale.createdAt))
       .reduce((sum, sale) => sum + Number(sale.netProfit || 0), 0),
-    [workspaceSales, isThisMonth]
+    [reportRecords, isThisMonth]
   );
   const monthlyProfitLoss = monthlySalesProfit - monthlyExpenses;
   const activeMarketplaceCount = useMemo(
@@ -31545,13 +31545,13 @@ function renderForgeBusinessLedgerPanel() {
   }, [archiveProofRows]);
   const forgeBusinessHasRecords = Boolean(
     forgeInventoryItems.length ||
-    workspaceSales.length ||
-    workspaceExpenses.length ||
-    workspaceMileageTrips.length ||
+    reportRecords.sales.length ||
+    reportRecords.expenses.length ||
+    reportRecords.mileageTrips.length ||
     workspaceTradeRecords.length ||
     forgeReceiptRecords.length
   );
-  const forgeHasProfitSnapshot = Boolean(workspaceSales.length || workspaceExpenses.length);
+  const forgeHasProfitSnapshot = Boolean(reportRecords.sales.length || reportRecords.expenses.length);
   const forgeRecentActivity = useMemo(() => [
     ...forgeReceiptRecords.map((receipt) => ({
       key: `receipt-${receipt.id}`,
@@ -31567,21 +31567,21 @@ function renderForgeBusinessLedgerPanel() {
       detail: `Qty ${item.quantity || 0}${item.physicalLocation || item.physical_location ? ` | ${item.physicalLocation || item.physical_location}` : ""}`,
       date: item.updatedAt || item.updated_at || item.createdAt || item.created_at,
     })),
-    ...workspaceSales.map((sale) => ({
+    ...reportRecords.sales.map((sale) => ({
       key: `sale-${sale.id}`,
       source: "Sale",
       title: sale.itemName || "Sale recorded",
-      detail: `${money(sale.netProfit || 0)} profit | ${sale.platform || "Sale"}`,
+      detail: `${sale.costUnknown ? "Profit not known" : `${money(sale.netProfit || 0)} profit`} | ${sale.platform || "Sale"}`,
       date: sale.updatedAt || sale.updated_at || sale.createdAt || sale.created_at,
     })),
-    ...workspaceExpenses.map((expense) => ({
+    ...reportRecords.expenses.map((expense) => ({
       key: `expense-${expense.id}`,
       source: "Expense",
       title: expense.vendor || "Expense",
       detail: `${money(expense.amount || 0)} | ${expense.category || "Expense"}`,
       date: expense.updatedAt || expense.updated_at || expense.date || expense.createdAt || expense.created_at,
     })),
-    ...workspaceMileageTrips.map((trip) => ({
+    ...reportRecords.mileageTrips.map((trip) => ({
       key: `mileage-${trip.id}`,
       source: "Mileage",
       title: trip.vehicleName || trip.vehicle || "Mileage trip",
@@ -31601,9 +31601,7 @@ function renderForgeBusinessLedgerPanel() {
     .slice(0, 5), [
     forgeReceiptRecords,
     forgeInventoryItems,
-    workspaceSales,
-    workspaceExpenses,
-    workspaceMileageTrips,
+    reportRecords,
     workspaceTradeRecords,
     forgeReceiptReviewIds,
   ]);
@@ -51898,9 +51896,9 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
               <div className="forge-daily-grid forge-business-grid">
                 {[
                   { group: "Money", label: "Profit this month", value: money(monthlyProfitLoss), helper: `${money(monthlySalesProfit)} sales profit | ${money(monthlyExpenses)} expenses`, action: () => setActiveTab("reports") },
-                  { group: "Sales", label: "Sales", value: money(totalSalesRevenue), helper: `${workspaceSales.length} sale${workspaceSales.length === 1 ? "" : "s"} | ${totalItemsSold} item${totalItemsSold === 1 ? "" : "s"} sold`, action: () => setActiveTab("sales") },
+                  { group: "Sales", label: "Sales", value: money(totalSalesRevenue), helper: `${reportRecords.sales.length} sale${reportRecords.sales.length === 1 ? "" : "s"} | ${totalItemsSold} item${totalItemsSold === 1 ? "" : "s"} sold`, action: () => setActiveTab("sales") },
                   { group: "Records", label: "Receipts needing review", value: forgeReceiptsNeedingReviewCount, helper: forgeReceiptsNeedingReviewCount ? "Review receipts before trusting profit reports." : "No receipt review blockers.", action: () => openBasicReceiptFlow("forge-business-card") },
-                  { group: "Travel", label: "Mileage", value: `${totalBusinessMiles.toFixed(1)} mi`, helper: `${workspaceMileageTrips.length} trip${workspaceMileageTrips.length === 1 ? "" : "s"} | ${money(totalMileageValue)} tracked value`, action: () => setActiveTab("mileage") },
+                  { group: "Travel", label: "Mileage", value: `${totalBusinessMiles.toFixed(1)} mi`, helper: `${reportRecords.mileageTrips.length} trip${reportRecords.mileageTrips.length === 1 ? "" : "s"} | ${money(totalMileageValue)} tracked value`, action: () => setActiveTab("mileage") },
                   { group: "Inventory", label: "Inventory health", value: `${forgeInventoryReviewCount} review`, helper: `${lowStockItems.length} low stock | ${needsPhotosItems.length} need photos`, action: () => setInventorySearch("Needs Market Check") },
                   { group: "Inventory", label: "Products", value: forgeTotalProductQuantity, helper: `${forgeInventoryItems.length} grouped product${forgeInventoryItems.length === 1 ? "" : "s"} | ${money(totalMarketValue)} market value`, action: () => setInventorySearch("") },
                   { group: "Pricing", label: "Price tools", value: missingMarketPriceItems.length + missingMsrpItems.length, helper: `${missingMarketPriceItems.length} missing market | ${missingMsrpItems.length} missing MSRP`, action: () => setInventorySearch("Needs Market Check") },
@@ -51909,9 +51907,9 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 ].slice(0, 6).map((card) => {
                   const compactCardCopy = {
                     "Profit this month": { label: "Profit", helper: `${money(monthlySalesProfit)} sales | ${money(monthlyExpenses)} expenses`, group: "Money" },
-                    Sales: { helper: `${workspaceSales.length} sale${workspaceSales.length === 1 ? "" : "s"} | ${totalItemsSold} item${totalItemsSold === 1 ? "" : "s"} sold`, group: "Sales" },
+                    Sales: { helper: `${reportRecords.sales.length} sale${reportRecords.sales.length === 1 ? "" : "s"} | ${totalItemsSold} item${totalItemsSold === 1 ? "" : "s"} sold`, group: "Sales" },
                     "Receipts needing review": { label: "Receipts", helper: forgeReceiptsNeedingReviewCount ? "Review before trusting profit." : "No receipt review blockers.", group: "Records" },
-                    Mileage: { helper: `${workspaceMileageTrips.length} trip${workspaceMileageTrips.length === 1 ? "" : "s"} | ${money(totalMileageValue)} tracked`, group: "Travel" },
+                    Mileage: { helper: `${reportRecords.mileageTrips.length} trip${reportRecords.mileageTrips.length === 1 ? "" : "s"} | ${money(totalMileageValue)} tracked`, group: "Travel" },
                     "Inventory health": { label: "Inventory", helper: `${lowStockItems.length} low stock | ${needsPhotosItems.length} need photos`, group: "Inventory" },
                     Products: { label: "Products", helper: `${forgeInventoryItems.length} grouped | ${money(totalMarketValue)} market value`, group: "Inventory" },
                   }[card.label];
@@ -52243,7 +52241,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 <input type="checkbox" checked={!exportIncludePrivateFields} onChange={(event) => setExportIncludePrivateFields(!event.target.checked)} />
                 <span>Leave out buyer names and notes (totals and dates stay in)</span>
               </label>
-              <ExportDisclosure id="sales-export-disclosure" format="csv/json" fields={fieldsFromRows(buildSalesExportRows(workspaceSales.slice(0, 5), { includePrivateFields: exportIncludePrivateFields }))} recordCount={workspaceSales.length} redactions={exportIncludePrivateFields ? ["customer contact details", "receipt images"] : ["buyer names", "notes", "customer contact details", "receipt images"]} />
+              <ExportDisclosure id="sales-export-disclosure" format="csv/json" fields={fieldsFromRows(buildSalesExportRows(reportRecords.sales.slice(0, 5), { includePrivateFields: exportIncludePrivateFields }))} recordCount={reportRecords.sales.length} redactions={exportIncludePrivateFields ? ["customer contact details", "receipt images"] : ["buyer names", "notes", "customer contact details", "receipt images"]} />
               <div className="expense-summary-grid sales-summary-grid">
                 <div><span>Gross sales</span><strong>{money(salesSummary.grossSales)}</strong><small>{salesSummary.count} sale{salesSummary.count === 1 ? "" : "s"}</small></div>
                 <div><span>Estimated fees</span><strong>{money(salesSummary.estimatedFees)}</strong><small>Platform + payment processing</small></div>
@@ -52310,6 +52308,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
                 <p className="compact-subtitle">
                   Showing {salesReviewView.filteredSales.length} of {workspaceSales.length} sale record{workspaceSales.length === 1 ? "" : "s"}.
                 </p>
+                {salesSummary.count > workspaceSales.length ? <p className="compact-subtitle">The totals above also count {salesSummary.count - workspaceSales.length} sale{salesSummary.count - workspaceSales.length === 1 ? "" : "s"} you recorded under Sell. See {salesSummary.count - workspaceSales.length === 1 ? "it" : "them"} in Sell, Sales.</p> : null}
               </div>
             </section>
             {renderForgeSalesList()}

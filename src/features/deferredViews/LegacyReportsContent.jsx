@@ -87,7 +87,7 @@ export default function LegacyReportsContent({ scope }) {
                 <div className={`tax-command-card ${yearEndTaxSummary.sales.profit < 0 ? "is-negative" : "is-positive"}`}>
                   <span>Profit / loss</span>
                   <strong>{money(yearEndTaxSummary.sales.profit)}</strong>
-                  <small>After known sales costs, fees, and shipping</small>
+                  <small>{yearEndTaxSummary.sales.salesWithoutCost ? `Leaves out ${yearEndTaxSummary.sales.salesWithoutCost} sale${yearEndTaxSummary.sales.salesWithoutCost === 1 ? "" : "s"} with no saved cost` : "After known sales costs, fees, and shipping"}</small>
                 </div>
                 <div className="tax-command-card">
                   <span>Fees + shipping</span>
@@ -102,7 +102,7 @@ export default function LegacyReportsContent({ scope }) {
                 <div className="tax-command-card">
                   <span>Mileage</span>
                   <strong>{yearEndTaxSummary.mileage.totalMiles.toFixed(1)} mi</strong>
-                  <small>{money(yearEndTaxSummary.mileage.totalValue)} recordkeeping estimate</small>
+                  <small>{money(yearEndTaxSummary.mileage.totalValue)} recordkeeping estimate{yearEndTaxSummary.mileage.tripsWithoutValue ? `. ${yearEndTaxSummary.mileage.tripsWithoutValue} trip${yearEndTaxSummary.mileage.tripsWithoutValue === 1 ? " has" : "s have"} miles only, with no dollar value.` : ""}</small>
                 </div>
               </div>
             </section>
@@ -142,7 +142,7 @@ export default function LegacyReportsContent({ scope }) {
                 <div>
                   <span>Net profit <InfoTooltip label="About net profit">{INFO_TOOLTIP_COPY.netProfit}</InfoTooltip></span>
                   <strong>{money(payoutAssistSummary.netProfit)}</strong>
-                  <small>After known costs</small>
+                  <small>{payoutAssistSummary.salesWithoutCost ? `Leaves out ${payoutAssistSummary.salesWithoutCost} sale${payoutAssistSummary.salesWithoutCost === 1 ? "" : "s"} with no saved cost` : "After known costs"}</small>
                 </div>
                 <div>
                   <span>Payout estimate <InfoTooltip label="About payout estimate">{INFO_TOOLTIP_COPY.payoutEstimate}</InfoTooltip></span>
@@ -170,7 +170,7 @@ export default function LegacyReportsContent({ scope }) {
                         <span className="neon-chip">Person</span>
                       </div>
                       <div className="person-ledger-stats">
-                        <div><span>Purchased</span><strong>{money(row.inventoryCost)}</strong></div>
+                        <div><span>Unsold stock</span><strong>{money(row.inventoryCost)}</strong></div>
                         <div><span>Expenses paid</span><strong>{money(row.expensesPaid)}</strong></div>
                         <div><span>Mileage</span><strong>{money(row.mileageValue)}</strong></div>
                         <div><span>Gross sales</span><strong>{money(row.grossSales)}</strong></div>
@@ -178,7 +178,7 @@ export default function LegacyReportsContent({ scope }) {
                         <div><span>Payout estimate</span><strong>{money(row.suggestedPayout)}</strong></div>
                       </div>
                       <p className="compact-subtitle">
-                        Reimbursements owed: {money(row.reimbursementsOwed)}. Receipts linked: {row.receiptCount}. This is planning support, not payroll.
+                        Reimbursements owed: {money(row.reimbursementsOwed)}. Receipts linked: {row.receiptCount}. {row.salesWithoutCost ? `${row.salesWithoutCost} sale${row.salesWithoutCost === 1 ? " has" : "s have"} no saved cost, so the profit leaves ${row.salesWithoutCost === 1 ? "it" : "them"} out. ` : ""}This is planning support, not payroll.
                       </p>
                     </article>
                   ))}
@@ -208,7 +208,7 @@ export default function LegacyReportsContent({ scope }) {
                 <>
                   <div className="tax-year-summary-grid">
                     <div><span>Revenue</span><strong>{money(yearEndTaxSummary.sales.revenue)}</strong><small>{yearEndTaxSummary.sales.count} sale{yearEndTaxSummary.sales.count === 1 ? "" : "s"}</small></div>
-                    <div><span>Cost basis</span><strong>{money(yearEndTaxSummary.inventory.costBasis)}</strong><small>{yearEndTaxSummary.inventory.quantity} inventory unit{yearEndTaxSummary.inventory.quantity === 1 ? "" : "s"}</small></div>
+                    <div><span>Cost basis</span><strong>{money(yearEndTaxSummary.inventory.costBasis)}</strong><small>{yearEndTaxSummary.inventory.quantity} unsold unit{yearEndTaxSummary.inventory.quantity === 1 ? "" : "s"} bought in {taxSummaryYear}</small></div>
                     <div><span>Profit / loss</span><strong>{money(yearEndTaxSummary.sales.profit)}</strong><small>Known sales record estimate</small></div>
                     <div><span>Fees</span><strong>{money(yearEndTaxSummary.sales.estimatedFees || 0)}</strong><small>Platform and payment fees when recorded</small></div>
                     <div><span>Shipping</span><strong>{money(yearEndTaxSummary.sales.estimatedShippingCosts || 0)}</strong><small>Shipping costs when recorded</small></div>
@@ -221,6 +221,8 @@ export default function LegacyReportsContent({ scope }) {
                       <p><span>Missing receipts</span><strong>{yearEndTaxSummary.expenses.missingReceiptCount + yearEndTaxSummary.inventory.missingReceiptCount}</strong></p>
                       <p><span>Sales references</span><strong>{yearEndTaxSummary.sales.receiptCoverage?.withReference || 0}/{yearEndTaxSummary.sales.receiptCoverage?.total || 0}</strong></p>
                       <p><span>Missing cost basis</span><strong>{yearEndTaxSummary.inventory.missingCostCount || 0}</strong></p>
+                      <p><span>Sales with no saved cost</span><strong>{yearEndTaxSummary.sales.salesWithoutCost || 0}</strong></p>
+                      {yearEndTaxSummary.stockOnHand ? <p><span>All unsold stock today</span><strong>{yearEndTaxSummary.stockOnHand.units} for {money(yearEndTaxSummary.stockOnHand.cost)}</strong></p> : null}
                       <p className="compact-subtitle">Review missing receipts, sale references, and costs before sharing exports with a tax professional.</p>
                     </div>
                     <div className="tax-record-card">

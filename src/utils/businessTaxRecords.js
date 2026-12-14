@@ -135,6 +135,7 @@ export function expenseHasReceipt(expense = {}) {
     expense.receipt_photo ||
     expense.receipt_image ||
     expense.receipt_url ||
+    expense.receiptReference ||
     expense.photoUrl ||
     expense.imageUrl
   );
@@ -297,7 +298,7 @@ export function buildMileageExportRows(vehicleGroups = [], { includePrivateField
         miles: toNumber(trip.businessMiles || trip.business_miles || trip.miles),
         tripCount: 1,
         totalVehicleCost: toNumber(trip.totalVehicleCost || trip.total_vehicle_cost),
-        mileageValue: toNumber(trip.mileageValue || trip.mileage_value),
+        mileageValue: toNumber(trip.mileageValue || trip.mileage_value) || "Not recorded",
         notes: includePrivateFields
           ? cleanText([trip.purpose, trip.driver, trip.notes].filter(Boolean).join(" | "))
           : cleanText(normalizeMileagePurpose(trip.purpose || trip.category || "")),
@@ -537,6 +538,8 @@ export function normalizeSalesRecord(row = {}, linkedItem = {}) {
     costBasis: totals.costBasis,
     estimatedProfitLoss: totals.estimatedProfitLoss,
     netProfit: totals.estimatedProfitLoss,
+    // Dec 13 2026: nobody saved what the item cost, so the profit above is not one yet.
+    ...(row.costUnknown === true ? { costUnknown: true } : {}),
     notes: cleanText(row.notes || ""),
     receiptImage: row.receiptImage || row.receipt_image || row.receiptImageUrl || row.receipt_image_url || row.referenceImage || row.reference_image || "",
     receiptImageUrl: row.receiptImageUrl || row.receipt_image_url || row.receiptImage || row.receipt_image || row.referenceImage || row.reference_image || "",
@@ -596,13 +599,16 @@ export function summarizeSalesRecords(sales = [], options = {}) {
     .filter((sale) => !selectedYear || recordYear(sale) === selectedYear);
   const byPlatform = {};
   const byMonth = {};
+  // A sale with no known cost is counted as a sale and left out of the profit.
+  const knownProfit = (sale) => (sale.costUnknown ? 0 : sale.estimatedProfitLoss);
+  const withoutCost = normalized.filter((sale) => sale.costUnknown);
   normalized.forEach((sale) => {
     const platform = sale.platform || "Other";
     byPlatform[platform] = byPlatform[platform] || { label: platform, count: 0, grossSales: 0, netProceeds: 0, estimatedProfitLoss: 0, itemsSold: 0 };
     byPlatform[platform].count += 1;
     byPlatform[platform].grossSales += sale.grossSale;
     byPlatform[platform].netProceeds += sale.netProceeds;
-    byPlatform[platform].estimatedProfitLoss += sale.estimatedProfitLoss;
+    byPlatform[platform].estimatedProfitLoss += knownProfit(sale);
     byPlatform[platform].itemsSold += sale.quantitySold;
 
     const month = (recordDateValue(sale) || "").slice(0, 7) || "undated";
@@ -610,7 +616,7 @@ export function summarizeSalesRecords(sales = [], options = {}) {
     byMonth[month].count += 1;
     byMonth[month].grossSales += sale.grossSale;
     byMonth[month].netProceeds += sale.netProceeds;
-    byMonth[month].estimatedProfitLoss += sale.estimatedProfitLoss;
+    byMonth[month].estimatedProfitLoss += knownProfit(sale);
     byMonth[month].itemsSold += sale.quantitySold;
   });
 
@@ -621,10 +627,13 @@ export function summarizeSalesRecords(sales = [], options = {}) {
     estimatedFees: normalized.reduce((sum, sale) => sum + sale.totalFees, 0),
     estimatedShippingCosts: normalized.reduce((sum, sale) => sum + sale.shippingCost, 0),
     estimatedSuppliesCost: normalized.reduce((sum, sale) => sum + sale.suppliesCost, 0),
+    shippingPaidByBuyers: normalized.reduce((sum, sale) => sum + sale.shippingCharged, 0),
     estimatedDiscountsRefunds: normalized.reduce((sum, sale) => sum + sale.discountsRefunds, 0),
     estimatedNetProceeds: normalized.reduce((sum, sale) => sum + sale.netProceeds, 0),
     estimatedCostBasis: normalized.reduce((sum, sale) => sum + sale.costBasis, 0),
-    estimatedProfitLoss: normalized.reduce((sum, sale) => sum + sale.estimatedProfitLoss, 0),
+    estimatedProfitLoss: normalized.reduce((sum, sale) => sum + knownProfit(sale), 0),
+    salesWithoutCost: withoutCost.length,
+    proceedsWithoutCost: withoutCost.reduce((sum, sale) => sum + sale.netProceeds, 0),
     receiptCoverage: {
       total: normalized.length,
       withReference: normalized.filter(saleHasReference).length,
@@ -865,8 +874,8 @@ export function buildSalesExportRows(sales = [], { includePrivateFields = true }
       suppliesCost: normalized.suppliesCost,
       discountsRefunds: normalized.discountsRefunds,
       netProceeds: normalized.netProceeds,
-      costBasis: normalized.costBasis,
-      estimatedProfitLoss: normalized.estimatedProfitLoss,
+      costBasis: normalized.costUnknown ? "Not recorded" : normalized.costBasis,
+      estimatedProfitLoss: normalized.costUnknown ? "Not known" : normalized.estimatedProfitLoss,
       receiptOrReference: saleHasReference(normalized) ? "Attached/reference present" : "Missing",
       saleStatus: normalized.saleStatus,
       shipStatus: normalized.shipStatus,
@@ -909,6 +918,7 @@ export function buildYearEndTaxSummary({ year, expenses = [], mileageTrips = [],
   const expenseTotal = yearlyExpenses.reduce((sum, expense) => sum + toNumber(expense.amount), 0);
   const mileageMiles = yearlyMileageTrips.reduce((sum, trip) => sum + toNumber(trip.businessMiles || trip.business_miles || trip.miles), 0);
   const mileageValue = yearlyMileageTrips.reduce((sum, trip) => sum + toNumber(trip.mileageValue || trip.mileage_value), 0);
+  const tripsWithoutValue = yearlyMileageTrips.filter((trip) => toNumber(trip.businessMiles || trip.business_miles || trip.miles) > 0 && !toNumber(trip.mileageValue || trip.mileage_value)).length;
   const inventoryCostBasis = yearlyInventoryItems.reduce((sum, item) => sum + toNumber(item.quantity, 1) * toNumber(item.unitCost || item.unit_cost || item.costPaid || item.cost_paid), 0);
   const inventoryMarketValue = yearlyInventoryItems.reduce((sum, item) => sum + toNumber(item.quantity, 1) * toNumber(item.marketPrice || item.market_price || item.marketValue || item.market_value), 0);
   const plannedSaleValue = yearlyInventoryItems.reduce((sum, item) => sum + toNumber(item.quantity, 1) * toNumber(item.salePrice || item.sale_price || item.plannedSalePrice || item.planned_sale_price), 0);
@@ -939,6 +949,7 @@ export function buildYearEndTaxSummary({ year, expenses = [], mileageTrips = [],
       totalMiles: mileageMiles,
       totalValue: mileageValue,
       tripCount: yearlyMileageTrips.length,
+      tripsWithoutValue,
       vehicleGroups: mileageGroups,
     },
     inventory: {
@@ -963,9 +974,14 @@ export function buildYearEndTaxSummary({ year, expenses = [], mileageTrips = [],
       grossSales: salesSummary.grossSales,
       estimatedFees: salesSummary.estimatedFees,
       estimatedShippingCosts: salesSummary.estimatedShippingCosts,
+      estimatedSuppliesCost: salesSummary.estimatedSuppliesCost,
+      shippingPaidByBuyers: salesSummary.shippingPaidByBuyers,
+      estimatedDiscountsRefunds: salesSummary.estimatedDiscountsRefunds,
       estimatedNetProceeds: salesSummary.estimatedNetProceeds,
       estimatedCostBasis: salesSummary.estimatedCostBasis,
       estimatedProfitLoss: salesSummary.estimatedProfitLoss,
+      salesWithoutCost: salesSummary.salesWithoutCost,
+      proceedsWithoutCost: salesSummary.proceedsWithoutCost,
       itemsSold: salesSummary.itemsSold,
       byPlatform: salesSummary.byPlatform,
       byMonth: salesSummary.byMonth,
@@ -975,16 +991,49 @@ export function buildYearEndTaxSummary({ year, expenses = [], mileageTrips = [],
   };
 }
 
+const cents = (value) => Math.round(toNumber(value) * 100) / 100;
+
 export function buildTaxRecordExportRows(summary = {}) {
+  const sales = summary.sales || {};
+  const withoutCost = sales.salesWithoutCost || 0;
+  const tripsWithoutValue = summary.mileage?.tripsWithoutValue || 0;
   const rows = [
     { section: "Summary", label: "Year", value: summary.year, count: "", notes: summary.disclaimer || "" },
-    { section: "Expenses", label: "Total expenses", value: summary.expenses?.total || 0, count: summary.expenses?.count || 0, notes: `${summary.expenses?.missingReceiptCount || 0} missing receipt(s)` },
-    { section: "Mileage", label: "Business miles", value: summary.mileage?.totalMiles || 0, count: summary.mileage?.tripCount || 0, notes: `Mileage value ${summary.mileage?.totalValue || 0}` },
-    { section: "Inventory", label: "Cost basis", value: summary.inventory?.costBasis || 0, count: summary.inventory?.quantity || 0, notes: `Planned sale value ${summary.inventory?.plannedSaleValue || 0}` },
-    { section: "Sales", label: "Sales revenue", value: summary.sales?.revenue || 0, count: summary.sales?.count || 0, notes: `Estimated profit/loss ${summary.sales?.profit || 0}` },
+    { section: "Expenses", label: "Total expenses", value: cents(summary.expenses?.total), count: summary.expenses?.count || 0, notes: `${summary.expenses?.missingReceiptCount || 0} missing receipt(s)${summary.expenses?.partialCount ? `; ${summary.expenses.partialCount} part-business expense(s) count for the business part only` : ""}` },
+    { section: "Mileage", label: "Business miles", value: summary.mileage?.totalMiles || 0, count: summary.mileage?.tripCount || 0, notes: `Mileage value ${cents(summary.mileage?.totalValue)}${tripsWithoutValue ? `; ${tripsWithoutValue} trip(s) saved with miles only, no dollar value` : ""}` },
+    { section: "Inventory", label: "Cost basis", value: cents(summary.inventory?.costBasis), count: summary.inventory?.quantity || 0, notes: `${summary.stockOnHand ? `Unsold stock bought in ${summary.year}; ` : ""}Planned sale value ${cents(summary.inventory?.plannedSaleValue)}` },
+    { section: "Sales", label: "Sales revenue", value: cents(sales.revenue), count: sales.count || 0, notes: `Estimated profit/loss ${cents(sales.profit)}${withoutCost ? `, without ${withoutCost} sale(s) that have no saved cost` : ""}` },
   ];
+  // Dec 13 2026: the steps from revenue to profit, so the two can be checked against each other.
+  if (sales.count) {
+    rows.push(
+      { section: "Sales", label: "Shipping buyers paid you", value: cents(sales.shippingPaidByBuyers), count: "", notes: "Already in the sales revenue" },
+      { section: "Sales", label: "Cost of items sold", value: cents(sales.estimatedCostBasis), count: sales.count - withoutCost, notes: withoutCost ? `${withoutCost} sale(s) have no saved cost` : "" },
+      { section: "Sales", label: "Selling and payment fees", value: cents(sales.estimatedFees), count: "", notes: "" },
+      { section: "Sales", label: "Shipping you paid", value: cents(sales.estimatedShippingCosts), count: "", notes: "" },
+      { section: "Sales", label: "Packing and other selling costs", value: cents(sales.estimatedSuppliesCost), count: "", notes: "" },
+      { section: "Sales", label: "Discounts and refunds", value: cents(sales.estimatedDiscountsRefunds), count: "", notes: "" },
+      { section: "Sales", label: "Profit from sales with a known cost", value: cents(sales.profit), count: sales.count - withoutCost, notes: "After the costs above, before the expenses" },
+    );
+  }
+  if (withoutCost) {
+    rows.push({ section: "Sales", label: "Sales with no saved cost", value: cents(sales.proceedsWithoutCost), count: withoutCost, notes: "What you kept after fees and shipping. Not in the profit: add what you paid in Sell, Sales" });
+    (sales.records || []).filter((sale) => sale.costUnknown).forEach((sale) => {
+      rows.push({ section: "Sale with no saved cost", label: sale.itemName, value: cents(sale.netProceeds), count: sale.quantitySold, notes: `Sold ${sale.saleDate || "on an unknown date"}, ${sale.platform}` });
+    });
+  }
+  if (summary.refundedSales?.count) {
+    rows.push({ section: "Sales", label: "Sales marked refunded", value: summary.refundedSales.grossSales, count: summary.refundedSales.count, notes: "Not in the totals above" });
+  }
+  if (summary.undatedSaleCount) {
+    rows.push({ section: "Sales", label: "Sales with no date", value: "", count: summary.undatedSaleCount, notes: summary.undatedSaleNote || "" });
+  }
+  if (summary.stockOnHand) {
+    const { asOf, units, cost, withoutCost: noCost } = summary.stockOnHand;
+    rows.push({ section: "Inventory", label: `All unsold stock on ${asOf}`, value: cost, count: units, notes: `Bought in any year${noCost ? `; ${noCost} item(s) have no saved cost` : ""}` });
+  }
   (summary.expenses?.vendorGroups || []).forEach((group) => {
-    rows.push({ section: "Expense vendor", label: group.vendorName, value: group.total, count: group.count, notes: `${group.missingReceiptCount} missing receipt(s)` });
+    rows.push({ section: "Expense vendor", label: group.vendorName, value: cents(group.total), count: group.count, notes: `${group.missingReceiptCount} missing receipt(s)` });
   });
   (summary.mileage?.vehicleGroups || []).forEach((group) => {
     rows.push({ section: "Mileage vehicle", label: group.vehicleName, value: group.totalMiles, count: group.tripCount, notes: `Mileage value ${group.totalMileageValue}` });
@@ -1002,13 +1051,13 @@ export function buildTaxRecordExportRows(summary = {}) {
     });
   }
   (summary.inventory?.purchaserTotals || []).forEach((group) => {
-    rows.push({ section: "Inventory purchaser", label: group.name, value: group.costBasis, count: group.quantity, notes: `Planned sale value ${group.plannedSaleValue}` });
+    rows.push({ section: "Inventory purchaser", label: group.name, value: cents(group.costBasis), count: group.quantity, notes: `Planned sale value ${cents(group.plannedSaleValue)}` });
   });
   (summary.sales?.byPlatform || []).forEach((group) => {
-    rows.push({ section: "Sales platform", label: group.label, value: group.grossSales, count: group.count, notes: `Estimated net proceeds ${group.netProceeds}; estimated profit/loss ${group.estimatedProfitLoss}` });
+    rows.push({ section: "Sales platform", label: group.label, value: cents(group.grossSales), count: group.count, notes: `Estimated net proceeds ${cents(group.netProceeds)}; estimated profit/loss ${cents(group.estimatedProfitLoss)}` });
   });
   (summary.sales?.byMonth || []).forEach((group) => {
-    rows.push({ section: "Sales month", label: group.label, value: group.grossSales, count: group.count, notes: `${group.itemsSold} item(s) sold` });
+    rows.push({ section: "Sales month", label: group.label, value: cents(group.grossSales), count: group.count, notes: `${group.itemsSold} item(s) sold` });
   });
   if (summary.sales?.receiptCoverage) {
     rows.push({

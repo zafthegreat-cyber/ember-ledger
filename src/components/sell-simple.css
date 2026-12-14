@@ -36,6 +36,13 @@
 .monthly-profit dt { color: var(--text-muted); font-size: 12px; }
 .monthly-profit dd { margin: 2px 0 0; color: var(--text-secondary); font-size: 15px; font-variant-numeric: tabular-nums; }
 
+.year-end-file { display: grid; gap: 12px; margin-block: 20px; }
+.year-end-file__save { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.year-end-file__save > :first-child { flex: 1 1 130px; margin: 0; }
+.year-end-file__save .ops-button { min-height: 48px; }
+.year-end-file .export-disclosure { margin: 0; }
+.year-end-file__notice { margin: 0; color: var(--text-primary); font-size: 15px; line-height: 1.5; }
+
 .sell-card-choice { display: grid; gap: 12px; }
 .sell-card-choice p { margin: 0; color: var(--text-secondary); font-size: 15px; line-height: 1.5; }
 .business-sell-pointer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 12px 0 0; color: var(--text-secondary); font-size: 15px; }

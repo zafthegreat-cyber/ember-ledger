@@ -195,6 +195,7 @@ jobs:
           scripts/test-ui101-inventory-import-business.mjs
           scripts/test-ui200-collection.mjs
           scripts/test-wrapper-geometry.mjs
+          scripts/test-year-end-records.mjs
       - name: Catalog new sets (Postgres)
         run: node --no-warnings scripts/test-catalog-new-sets-postgres.mjs
       - name: Price drop alerts (Postgres)
