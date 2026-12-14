@@ -1515,3 +1515,51 @@ change: the filters use the `catalog_item_type` column the search views already 
   CPU 4x, six runs in turn, median shown / busy: first search 1233 / 2671 -> 1030 / 1386 ms, second
   1046 / 2211 -> 570 / 970 ms, third 1101 / 2547 -> 724 / 1262 ms.
 - **Guard.** `scripts/test-collection-sets-ui.mjs` fails if either level becomes a grid again.
+
+### December 13: Find opens at once, and its map fills in sooner
+
+- **What was slow.** Several small things in a row, not one big one:
+  - Each download waited for the one before it: the page, then the Restocks screen, the store list, and last
+    the map's code.
+  - After a "Loading..." placeholder React holds a new screen back for 0.3 s, and Find showed two in a row.
+  - All 2,300 Virginia stores were cleaned twice, and written out as text in case one was saved later.
+  - The map got a new store list and a new follow check on every render, so scrolling down and back up rebuilt
+    every store on it twice.
+- **What changed.**
+  - `src/utils/lazyWithPreload.js` (new): a screen that can be loaded ahead, and then opens without the
+    placeholder. The Find page (42 KB compressed, no stores, no map) is fetched 3 s after the app opens, when
+    the phone is idle, and not when it is set to save data. Restocks is part of that page now.
+  - The store list starts within 0.1 s on Find instead of up to 0.9 s, and the Virginia rows and the map's code
+    download alongside it.
+  - `dedupeStoresByChainAddress` skips the second cleaning for the directory loaders only.
+    `storeDirectoryPersistence.js` writes a store out only when a saved one with the same id is compared.
+  - `busiestPoints` counts each square once. The map's stores, reports and follow check stay the same between
+    renders.
+- **Same result.** The store list of all 51 states (56,497 stores) is byte for byte the same as before. Find >
+  Restocks looks the same to the pixel at 360, 375 and 768 px (dark, light, dark), without the street map, which
+  comes from another server. Only Chromium was checked, not Safari.
+- **Measured.** Guest mode, 375 px, CPU 4x, six runs each in rotation, with a second copy of the old build as a
+  control. The tap came after the page had been fetched ahead. First open, median:
+
+  | Phone-like network (100 ms, 9 Mbps) | Old (two copies) | New |
+  |---|---|---|
+  | Map card shows | 876 / 781 ms | 184 ms |
+  | Store pins show | 2280 / 2167 ms | 1510 ms |
+  | Street map starts to draw | 3006 / 2902 ms | 1708 ms |
+  | Main-thread work | 1434 / 1341 ms | 874 ms |
+
+  | No network delay | Old (two copies) | New |
+  |---|---|---|
+  | Map card shows | 805 / 863 ms | 326 ms |
+  | Store pins show | 1825 / 1481 ms | 1005 ms |
+  | Street map starts to draw | 2226 / 1786 ms | 1243 ms |
+  | Main-thread work | 1285 / 1045 ms | 976 ms (too close to call) |
+
+  Opening Find again: no clear change on the phone-like network (pins 450 / 426 -> 374 ms). The PC was short of
+  memory during the runs and single runs varied a lot. Fetching the page ahead added no measurable work on Home
+  (longest task 61 -> 50 ms, four runs each).
+- **Guards.** `test-store-directory-persistence.mjs` (every state's file, the on-demand compare, opening without
+  the placeholder), `test-restock-map.mjs` (the map's inputs stay the same) and `test-slippy-map.mjs` (same
+  busiest town as a plain count).
+- **Left alone.** The Virginia store file is 4 MB for 2,302 stores; Texas is 1 MB for 4,730. The daily price job
+  writes it, so trimming it is a separate change.
