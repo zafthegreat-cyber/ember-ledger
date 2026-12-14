@@ -239,6 +239,10 @@ jobs:
       # screenshot test needs the local OCR files (copied from node_modules, gitignored).
       - name: Prepare local OCR files
         run: npm run prepare:scout-ocr
+      # The runner image also lists Microsoft's package server, which Chromium doesn't need. On Dec 13, 2026
+      # it answered 403 twice, and that alone stopped the install before any test ran.
+      - name: Skip Microsoft's package source
+        run: sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} ';' -print -delete
       - name: Install Chromium for Playwright
         run: npx playwright install --with-deps chromium
       - name: Start the app
