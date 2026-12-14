@@ -34759,22 +34759,31 @@ function renderForgeBusinessLedgerPanel() {
   });
   const alertPauses = useAlertPauses(`${user?.id || 'local-beta'}:${activeWorkspace?.id || 'personal'}`);
   const notificationUnreadCount = unreadNotificationCount(notificationCenterRows);
-  // A79: estimate local storage use after saves and warn before a save fails.
+  // Read-only size advisory, never a measured capacity or confirmed save result.
   const [storageQuota, setStorageQuota] = useState(() => ({ level: "ok", percent: 0, title: "", message: "" }));
   const [storageQuotaDismissed, setStorageQuotaDismissed] = useState("");
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
     // #74: also ask the browser how much of the whole site allowance (IndexedDB, photos) is used,
-    // and re-check after edits that grow a record without changing the count (photos, notes).
+    // and re-check after edits that grow a record without changing the count (photos, notes),
+    // on return to the app, and when another tab saves.
     let cancelled = false;
-    const handle = window.setTimeout(() => {
+    const refresh = () => {
       const quickCopy = storageQuotaStatus();
       setStorageQuota(quickCopy);
       void estimateDeviceStorage().then((estimate) => {
         if (!cancelled && estimate) setStorageQuota(worseStorageStatus(quickCopy, deviceStorageStatus(estimate)));
       });
-    }, 1500);
-    return () => { cancelled = true; window.clearTimeout(handle); };
+    };
+    const handle = window.setTimeout(refresh, 1500);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("storage", refresh);
+    };
   }, [items, workspaceSales.length, workspaceExpenses.length, scoutReportRows.length]);
   // Device alerts (#12): mirror new unread alert rows to the browser's
   // Notification API when the person has allowed it.
@@ -45395,11 +45404,11 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
     return (
       <div className={`storage-quota-banner is-${storageQuota.level}`} role={storageQuota.level === "critical" ? "alert" : "status"}>
         <div>
-          <strong>{storageQuota.title} ({storageQuota.percent}%)</strong>
+          <strong>{storageQuota.title}</strong>
           <p>{storageQuota.message}</p>
         </div>
         <div className="quick-actions">
-          <button type="button" className="secondary-button" onClick={() => { prepareRouteNavigation(); setActiveTab("settings"); }}>Open Backup</button>
+          <button type="button" className="secondary-button" onClick={() => openUtilityPage("dataBackup")}>Open backups</button>
           <button type="button" className="secondary-button" onClick={() => setStorageQuotaDismissed(storageQuota.level)}>Later</button>
         </div>
       </div>
@@ -46623,7 +46632,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
           {show("appearance") ? <article className="settings-preference-panel">
             <span>Appearance</span>
             <strong>{resolvedAppTheme === "dark" ? "Dark appearance" : "Light appearance"}</strong>
-            <p>Choose the appearance that feels right for you. Your preference is saved.</p>
+            <p>Choose a theme and card spacing.</p>
             {renderThemeChoiceControl({ compact: true })}
             {single ? renderTextSizeControl() : null}
             <p className="compact-subtitle">{single ? "Card size" : `Current density: ${dashboardCardStyle}.`}</p>
@@ -46711,6 +46720,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
           <button type="button" className="secondary-button" onClick={() => setActiveTab("trust")}>Privacy policy</button>
           <button type="button" className="secondary-button" onClick={() => window.location.assign("/delete-account")}>Delete account</button>
         </div>
+        <details className="settings-privacy-explainer"><summary>How your information is protected</summary>
         <div className="settings-section-grid compact">
           {privacyRows.map((row) => (
             <article className="settings-section-card" key={row.title}>
@@ -46720,6 +46730,7 @@ const groupedSortedFilteredItems = useMemo(() => [...filteredForgeGroups].sort((
             </article>
           ))}
         </div>
+        </details>
       </section>
     );
   }

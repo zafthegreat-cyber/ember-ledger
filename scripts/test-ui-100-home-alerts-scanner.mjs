@@ -89,6 +89,6 @@ test('Home opens original items/reports/store scope and previews layout before s
  assert.match(document.body.textContent,/1 product · 2 total quantity · 1 purchase record/);
  await click('Open Sample ETB');assert.equal(opened[0],item);
  await act(async()=>[...document.querySelectorAll('.home-recent-list button')].find(x=>x.textContent.includes('Restock report')).click());assert.equal(opened[1],report);
- await click('Customize your Home shortcuts');assert.equal(saves.length,0);assert.ok(document.querySelector('[aria-label="Home shortcut preview"]'));
+ await click('Customize your Home shortcuts');assert.equal(saves.length,0);const preview=document.querySelector('details.home-shortcut-preview');assert.ok(preview);assert.match(preview.textContent,/Preview your choices/);assert.ok(preview.querySelectorAll('li').length>0);
  await click('Save changes');assert.equal(saves.length,1);assert.equal(item.marketPrice,15);
 }));
