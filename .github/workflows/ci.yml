@@ -205,6 +205,8 @@ jobs:
         run: node --no-warnings scripts/test-little-sparks-postgres.mjs
       - name: Beta access requests (Postgres)
         run: node --no-warnings scripts/test-beta-access-requests-postgres.mjs
+      - name: App feedback and data requests (Postgres)
+        run: node --no-warnings scripts/test-feedback-notes-postgres.mjs
       - name: Build
         run: npm run build
       - name: Chunk size report
