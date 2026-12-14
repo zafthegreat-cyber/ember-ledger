@@ -1272,7 +1272,8 @@ Each item was checked against `main` first. Tests: `scripts/test-tracker-improve
 - **Waiting on the owner (database or Supabase, so not changed here):** sponsor interest and Spark
   requests are kept only on the device (`et-tcg-beta-readiness`); a server copy needs a new table.
   #70 team-set badges need a review-date field to show when a set was last reviewed. #62 the Discord
-  restock feed edge function is in the repo; deploying it to Supabase is the owner's step.
+  restock feed does not hide contact details. Corrected December 13: the copy named here was an older one
+  that must not be deployed; see that day's entry.
 - **Release state.** Tracker batches 1-6 are on `main`, and CI passed on batch 3 (`a343a8a8`),
   batches 4-5 (`bdec9f0f`) and batch 6 with this entry (`3b01c79b`). Since about 18:50 UTC Nov 29
   the domain had stayed on 6119450 while later builds were READY. The owner then promoted
@@ -1301,7 +1302,7 @@ Each item was checked against `main` first. Tests: `scripts/test-tracker-improve
 - **Guard.** `scripts/test-tracker-improvements.mjs` now fails if any style file, or the Find page's
   inline styles, has a blue or teal colour (hue 165-245), and checks that the guard still catches one.
 - **Not changed:** the brand image generator (`scripts/generate-brand-assets.cjs`) still lists a navy
-  among its colours; it makes picture files, not styles.
+  among its colours; it makes picture files, not styles. (Removed December 13.)
 
 
 ### December 12: catalog search counts, pages and filters on every screen (#16, the app's part)
@@ -1563,3 +1564,15 @@ change: the filters use the `catalog_item_type` column the search views already 
   busiest town as a plain count).
 - **Left alone.** The Virginia store file is 4 MB for 2,302 stores; Texas is 1 MB for 4,730. The daily price job
   writes it, so trimming it is a separate change.
+
+### December 13: two leftovers removed that could undo working things (no change to the app)
+
+- **Old Discord feed copy.** The repo had two copies of the `code3-community-feed` function. The one in
+  `supabase/functions` was from October 29 and refused the nearby and online reads the app makes. The live
+  one is `integrations/discord/community-feed`: code3tcg.app got a normal answer (200) to both reads on
+  December 13. The old copy is gone, and CI now tests the live one, nearby and online included.
+- **Old icon script.** `scripts/generate-brand-assets.cjs` drew the retired neon card pack, in navy and
+  blue, over the live app icons. New colours would not have fixed that, so it is gone. Icons come from the
+  approved artwork through `scripts/export-code3-pwa-icons.mjs`.
+- **Still open, #62.** The live feed does not hide contact details. It had no reports in the past 30 days
+  when checked. Hiding them needs a change in `integrations/discord/community-feed` and a deploy (owner).

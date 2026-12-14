@@ -99,10 +99,11 @@ sync, restock, native, API and pricing code are unchanged. All 14 generated data
 files match the release baseline. No schema migration or production data write
 is needed. Preserve existing storage keys and theme preferences.
 
-The unused legacy `scripts/export-code3-pwa-icons.mjs` expects an SVG source and
-rejects the new PNG before writing. It is outside the build/release path and
-must not be used to overwrite the approved artwork. This web/PWA release does
-not generate maskable icon exports, signed native packages or store submissions.
+`scripts/export-code3-pwa-icons.mjs` is the only icon maker. Since October 23 it packages
+the approved PNG for the web, iPhone and Android without redrawing it, and `--check`
+verifies the checked-in icons (`docs/qa/HOME_SCREEN_ICONS_2026-10-23.md`). The older
+`scripts/generate-brand-assets.cjs` drew the retired neon card pack in navy and blue over
+the live icon files. It was removed on December 13, 2026; do not bring it back.
 
 No trademark clearance or new artwork rights are established by these previews.
 Keep existing product-image provenance and licensing limitations. Code 3 TCG is
