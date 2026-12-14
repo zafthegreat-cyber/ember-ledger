@@ -13113,7 +13113,10 @@ export default function App() {
     return `Could not save item: ${compactFailure}`;
   }
 
+  // For sealed products only. Dec 13 2026 (owner): a card with no price shows none. Another card in
+  // its set, or one with the same name, is a different card (a Weedle was given a Charizard's $250).
   function findCatalogAutofillCompanion(product = {}, known = {}) {
+    if (isCatalogCardProduct(product)) return {};
     const selectedId = String(product.id || "");
     const title = normalizeSearchText(known.itemName || catalogTitle(product));
     const setName = normalizeSearchText(known.setName || catalogExpansionName(product));
@@ -13141,11 +13144,22 @@ export default function App() {
     return fallbackKnown;
   }
 
-  // The price already in a form when the card picked now has none. Dec 13 2026: one that came with
-  // a card in another language is not kept (a Chinese card never keeps the Japanese card's).
+  // Dec 13 2026: a price in a form once its card is taken away: one typed there stays, the one the
+  // card filled in goes with it.
+  function priceWithoutCard(price, productId) {
+    const product = productId && Number(price) > 0 ? catalogProducts.find((entry) => String(entry.id) === String(productId)) : null;
+    if (!product) return price;
+    const known = buildCatalogAutofillDetails(product);
+    return Number(price) === Number(known.marketPrice || findCatalogAutofillCompanion(product, known).marketPrice) ? "" : price;
+  }
+
+  // The price already in a form when the card picked now has none: one typed there stays. Dec 13
+  // 2026: the last card's own price goes with it, and so does any price for a card in another
+  // language (a Chinese card never keeps the Japanese card's).
   function priceKeptForCard(price, previousProductId, language) {
     const previous = previousProductId ? catalogProducts.find((entry) => String(entry.id) === String(previousProductId)) : null;
-    return previous && !catalogPriceFitsCopy(language, previous.language) ? "" : price || "";
+    if (previous && !catalogPriceFitsCopy(language, previous.language)) return "";
+    return priceWithoutCard(price, previousProductId) || "";
   }
 
   function selectMultiDestinationCatalogProduct(productOrId) {
@@ -13205,7 +13219,7 @@ export default function App() {
       forge: {
         ...current.forge,
         unitCost: isBlankCatalogField(current.forge?.unitCost) && known.msrpPrice ? known.msrpPrice : current.forge?.unitCost,
-        plannedSellPrice: isBlankCatalogField(current.forge?.plannedSellPrice) && known.marketPrice ? known.marketPrice : current.forge?.plannedSellPrice,
+        plannedSellPrice: priceWithoutCard(current.forge?.plannedSellPrice, current.catalogProductId) || known.marketPrice || "",
         businessCategory: known.category || current.forge?.businessCategory || "Pokemon",
         conditionName: current.forge?.conditionName || (isCatalogCardProduct(product || {}) ? "Near Mint" : "Sealed"),
       },
@@ -13232,6 +13246,9 @@ export default function App() {
       printingChoiceNeeded: false,
       printingChoices: [],
       printingVariantIds: {},
+      // Dec 13 2026: the card's own price goes with it, or the next card picked would show it.
+      marketPrice: priceWithoutCard(current.marketPrice, current.catalogProductId),
+      forge: { ...current.forge, plannedSellPrice: priceWithoutCard(current.forge?.plannedSellPrice, current.catalogProductId) },
       tidetradr: {
         ...current.tidetradr,
         existingProductId: "",

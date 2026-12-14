@@ -494,6 +494,7 @@ test("a Chinese copy takes no value from the same card in another language", () 
   const scope = {
     cardLanguagePrice, catalogLanguageFor, catalogPriceFitsCopy,
     catalogProducts: [jp, en, tw], localCatalogSeedProducts: [],
+    isCatalogCardProduct: (product) => product.productType === "Card",
     mergeCatalogProductLists: (...lists) => lists.flat(),
     normalizeSearchText: (value) => String(value || "").toLowerCase(),
     catalogTitle: (product) => product.name, catalogExpansionName: (product) => product.setName, catalogProductTypeLabel: (product) => product.productType,
@@ -504,8 +505,7 @@ test("a Chinese copy takes no value from the same card in another language", () 
   vm.runInNewContext([
     cut("function catalogReferenceName(", "function catalogLookupToken("),
     cut("function enrichVaultItemWithCatalogData(", "function uniqueSortedLabels("),
-    cut("  function findCatalogAutofillCompanion(", "  // The price already in a form when"),
-    cut("  function priceKeptForCard(", "  function selectMultiDestinationCatalogProduct("),
+    cut("  function findCatalogAutofillCompanion(", "  function selectMultiDestinationCatalogProduct("),
     "Object.assign(globalThis, { enrich: enrichVaultItemWithCatalogData, companion: findCatalogAutofillCompanion, kept: priceKeptForCard });",
   ].join("\n"), scope);
 
@@ -521,13 +521,65 @@ test("a Chinese copy takes no value from the same card in another language", () 
   // A card with no price is not filled in from the same card in another language.
   const known = scope.buildCatalogAutofillDetails;
   assert.equal(scope.companion(tw, known(tw)).marketPrice, undefined);
-  assert.equal(scope.companion({ ...en, id: "en-2", marketPrice: 0 }, known({ ...en, marketPrice: 0 })).marketPrice, 4, "in the same language it still is");
 
   // A price already in the form when a card with none is picked.
   assert.equal(scope.kept(3, "jp", "Chinese (Traditional)"), "", "it came with the Japanese card");
   assert.equal(scope.kept(5, "", "Chinese (Traditional)"), 5, "typed before any card was picked");
-  assert.equal(scope.kept(3, "jp", "Korean"), 3);
+  assert.equal(scope.kept(5, "jp", "Korean"), 5, "typed over the Japanese card's price");
   assert.equal(scope.kept(9, "tw", "Japanese"), "", "nor does a Japanese card keep the Chinese one's");
+});
+
+// Dec 13 2026 (owner's yes): a Weedle with no price was given a Charizard's, from the same set.
+test("a card with no price shows no price on the add screen, whatever was picked before or is loaded beside it", () => {
+  const source = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const start = source.indexOf("  function findCatalogAutofillCompanion(");
+  const end = source.indexOf("\n  function runMultiDestinationCatalogSearch(", start);
+  assert.ok(start > 0 && end > start, "the real card pick is extractable");
+  const set = "SV: Scarlet & Violet 151";
+  const charizard = { id: "charizard", name: "Charizard ex - 199/165", setName: set, productType: "Card", marketPrice: 250 };
+  const weedle = { id: "weedle", name: "Weedle - 013/165", setName: set, productType: "Card", marketPrice: 0 };
+  const sameName = { id: "weedle-2", name: "Weedle - 013/165", setName: "Another set", productType: "Card", marketPrice: 12 };
+  const pikachu = { id: "pikachu", name: "Pikachu - 173/165", setName: set, productType: "Card", marketPrice: 30 };
+  const box = { id: "box", name: "151 Elite Trainer Box", setName: set, productType: "Elite Trainer Box", marketPrice: 0 };
+  const boxElsewhere = { id: "box-2", name: "151 Elite Trainer Box", setName: set, productType: "Elite Trainer Box", marketPrice: 180 };
+  let form;
+  const scope = {
+    catalogLanguageFor, catalogPriceFitsCopy, languageForCatalogCard,
+    catalogProducts: [charizard, weedle, sameName, pikachu, box, boxElsewhere], localCatalogSeedProducts: [],
+    isCatalogCardProduct: (product) => product.productType === "Card",
+    mergeCatalogProductLists: (...lists) => lists.flat(),
+    normalizeSearchText: (value) => String(value || "").toLowerCase(),
+    catalogTitle: (product) => product.name, catalogExpansionName: (product) => product.setName, catalogProductTypeLabel: (product) => product.productType,
+    buildCatalogAutofillDetails: (product) => ({ itemName: product.name, setName: product.setName, productType: product.productType, marketPrice: product.marketPrice || "", msrpPrice: product.msrpPrice || "" }),
+    isBlankCatalogField: (value) => value === "" || value === null || value === undefined,
+    firstKnownCatalogValue: (...values) => values.find((value) => value !== undefined && value !== null && String(value).trim() !== "") ?? "",
+    getCatalogVariantOptions: () => [], catalogPrintingChoiceForProduct: () => ({ ask: false, names: [], ids: {} }),
+    normalizedInventoryProductType: (product) => product.productType, logAiAssistEvent: async () => {}, AI_FEATURE_AREAS: {},
+    setCatalogProducts: () => {}, setMultiDestinationCatalogQuery: () => {}, setMultiDestinationMatchSearchOpen: () => {}, multiDestinationCatalogQuery: "",
+    setMultiDestinationForm: (next) => { form = next(form); },
+  };
+  const real = source.slice(start, end) + "\nObject.assign(globalThis, { pick: selectMultiDestinationCatalogProduct, clear: clearMultiDestinationCatalogProduct });";
+  const prices = (...picks) => {
+    form = { marketPrice: "", catalogProductId: "", language: "", forge: { plannedSellPrice: "" }, tidetradr: {} };
+    for (const next of picks) {
+      if (typeof next === "function") { next(form); continue; }
+      // The app draws again between two picks, so each pick sees the form as it is now.
+      scope.multiDestinationForm = form;
+      vm.runInNewContext(real, scope);
+      if (next === "clear") scope.clear(); else scope.pick(next);
+    }
+    return [form.marketPrice, form.forge.plannedSellPrice];
+  };
+  assert.deepEqual(prices(weedle), ["", ""], "no price taken from another card in the set, or from one with the same name");
+  assert.deepEqual(prices(charizard), [250, 250], "a card with a price shows its own");
+  assert.deepEqual(prices(charizard, weedle), ["", ""], "the card picked first takes its price with it");
+  assert.deepEqual(prices(charizard, pikachu), [30, 30], "and the next card shows its own");
+  assert.deepEqual(prices(charizard, "clear", weedle), ["", ""], "also when Clear match is pressed in between");
+  assert.deepEqual(prices(box, weedle), ["", ""], "and after a sealed product");
+  assert.deepEqual(prices(weedle, (typed) => { typed.marketPrice = "0.25"; }, "clear", weedle), ["0.25", ""], "Clear match leaves a typed price");
+  assert.deepEqual(prices((blank) => { blank.marketPrice = "0.25"; }, weedle), ["0.25", ""], "a price typed first stays");
+  assert.deepEqual(prices(charizard, (typed) => { typed.marketPrice = "0.25"; typed.forge = { plannedSellPrice: "1" }; }, weedle), ["0.25", "1"], "so do prices typed over the first card's");
+  assert.deepEqual(prices(box), [180, 180], "a sealed product still takes the price of the same product in the other list");
 });
 
 test("the search's Language choice: its options, its rows, and the screens that show it", () => {
