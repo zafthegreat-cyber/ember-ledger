@@ -7,6 +7,7 @@ import { catalogIdentifiersForProduct, normalizeBarcodeValue } from "../src/util
 import { readLegacyCatalogIdentity } from "../src/utils/legacyCatalogIdentity.mjs";
 import { readLegacyGradingMetadata } from "../src/utils/legacyGradingMetadata.mjs";
 import { readLegacyStorageLocation } from "../src/utils/legacyStorageMetadata.mjs";
+import { savedItemPurpose } from "../src/utils/legacyPurposeMetadata.mjs";
 
 const app = await readFile(new URL("../src/App.jsx", import.meta.url), "utf8");
 const ast = ts.createSourceFile("App.jsx", app, ts.ScriptTarget.Latest, true, ts.ScriptKind.JSX);
@@ -106,7 +107,7 @@ test("private import metadata survives the actual inventory mapper without a sch
   assert.equal((safety.withImportSavedDetails({ ...record, actionNotes: serialized }).match(/Code3 import details v1:/g) || []).length, 1);
   const { mapItem } = actual(["blankToNull", "mapItem"], {
     readImportSavedDetails: safety.readImportSavedDetails,
-    readLegacyCatalogIdentity, readLegacyGradingMetadata, readLegacyStorageLocation,
+    readLegacyCatalogIdentity, readLegacyGradingMetadata, readLegacyStorageLocation, savedItemPurpose,
     normalizeDestinationScopes: () => [], DEFAULT_PERSONAL_WORKSPACE_ID: "personal",
   });
   const reloaded = mapItem({ id: "saved", name: "Example card", action_notes: serialized, language: "Japanese", printing: "Holo" });

@@ -761,10 +761,10 @@ describe("#68 contact consent is explicit at the step and saved word for word", 
     assert.match(SPARK_CONTACT_CONSENT, /parent or guardian/);
     assert.match(DONOR_NAME_NOTE, /Only people in this workspace/);
   });
-  it("a request kept on this device says so instead of promising a reply", () => {
+  it("both forms say whether the request reached the team instead of promising a reply", () => {
     const app = read("src/App.jsx");
     assert.ok(!app.includes("Thank you - we'll reach out soon."));
-    assert.equal(app.split("It isn't sent to Code 3 TCG yet, so email support@code3tcg.com to reach the team.").length - 1, 2);
+    assert.equal(app.split("result.ok ? CONTACT_REQUEST_SENT : result.message || CONTACT_REQUEST_NOT_SENT").length - 1, 2);
   });
 });
 
@@ -793,7 +793,7 @@ describe("#70 trust badges say what they check", () => {
 
 describe("#67 Spark requests and gifts show where they stand and what to do next", () => {
   it("a request kept on this device says so and gives the next step", () => {
-    assert.deepEqual(sparkRequestProgress({ status: "pending" }), { state: "Saved on this device", next: "Code 3 TCG can't see it yet. Email support@code3tcg.com to reach the team." });
+    assert.deepEqual(sparkRequestProgress({ status: "pending" }), { state: "Saved on this device", next: "Code 3 TCG can't see it yet. Submit the form again, or email support@code3tcg.com." });
     assert.equal(sparkRequestProgress({ status: "approved" }).state, "Invited");
     assert.equal(sparkRequestProgress({ status: "denied" }).next, "You can start a new request later.");
     assert.equal(sparkRequestProgress(null).state, "No request yet");
@@ -811,14 +811,16 @@ describe("#67 Spark requests and gifts show where they stand and what to do next
 });
 
 describe("#32 profit says when costs are missing", () => {
-  it("names the lots that still need a split and the items with no cost", () => {
-    assert.equal(profitCostNotice({ lotsNeedingSplit: 0, itemsMissingCost: 0 }), "");
-    assert.equal(profitCostNotice({ lotsNeedingSplit: 1, itemsMissingCost: 0 }), "Profit may be too high: 1 purchase lot still needs its cost split. Profit only counts costs that are recorded.");
-    assert.equal(profitCostNotice({ lotsNeedingSplit: 2, itemsMissingCost: 3 }), "Profit may be too high: 2 purchase lots still need their cost split and 3 items have no cost. Profit only counts costs that are recorded.");
+  it("names the lots that still need a split and the sales left out of the profit", () => {
+    assert.equal(profitCostNotice({ lotsNeedingSplit: 0, salesMissingCost: 0 }), "");
+    assert.equal(profitCostNotice({ lotsNeedingSplit: 1 }), "Profit may be too high: 1 purchase lot still needs its cost split.");
+    assert.equal(profitCostNotice({ lotsNeedingSplit: 2, salesMissingCost: 3 }), "Not counted in profit: 3 sales with no saved cost. Profit may be too high: 2 purchase lots still need their cost split.");
   });
   it("the notice sits under the profit tiles in Sales and Reports, with a way to fix it", () => {
     const page = read("src/pages/EverydayWorkspaces.jsx");
-    assert.ok(page.includes("profitCostNotice({ lotsNeedingSplit: unallocatedLots.length, itemsMissingCost: missingInventoryCost.length })"));
+    // Dec 13 2026: a sale with no known cost is left out of the profit, and the notice says how many.
+    assert.ok(page.includes("(row.costKnown ? row.effectiveProfit : 0)"));
+    assert.ok(page.includes("profitCostNotice({ lotsNeedingSplit: unallocatedLots.length, salesMissingCost: view === \"sales\" ? Math.max(0, unknownCostSales - salesWithoutCost.length) : unknownCostSales })"));
     assert.ok(page.includes("{completedSales.length ? profitNoticeBlock : null}"));
     assert.ok(page.includes("{ label: \"Expenses\", value: money(allExpenses.reduce((sum, row) => sum + number(row.amount), 0)) }]} />{profitNoticeBlock}"));
     assert.ok(page.includes("<QuietButton onClick={reviewCosts}>Review costs</QuietButton>"));
@@ -942,7 +944,7 @@ describe("#40 seller forms list what to fix, with links to the fields", () => {
   it("record forms report the required field and the sale quantity", () => {
     const page = read("src/pages/EverydayWorkspaces.jsx");
     assert.ok(page.includes("label: REQUIRED_FIELD_LABELS[type] || \"Required field\", message: \"This is required.\", step: 0"));
-    assert.ok(page.includes("...(quantityError ? [{ label: \"Quantity sold\", message: quantityError, step: 0 }] : [])"));
+    assert.ok(page.includes("...(quantityError ? [{ label: \"How many?\", message: quantityError, step: 0 }] : [])"));
   });
 });
 
@@ -1212,7 +1214,8 @@ describe("#73 restored drafts say so and can be discarded", () => {
   it("only a draft that differs from a blank form counts as restored", () => {
     const page = read("src/pages/EverydayWorkspaces.jsx");
     assert.ok(page.includes("JSON.stringify({ ...initialValue, ...saved }) !== JSON.stringify(initialValue)"));
-    assert.ok(page.includes("const discard = () => { clear(); setValue(initialValue); setRestored(false); };"));
+    assert.ok(page.includes("const restart = (next) => { clear(); setValue(next); setRestored(false); };"));
+    assert.ok(page.includes("const discard = () => restart(initialValue);"));
     assert.ok(page.includes("<QuietButton onClick={discardDraft}>Discard draft</QuietButton>"));
   });
 });

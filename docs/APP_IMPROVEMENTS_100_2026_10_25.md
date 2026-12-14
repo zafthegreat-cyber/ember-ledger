@@ -1438,8 +1438,9 @@ change: the filters use the `catalog_item_type` column the search views already 
     | Open the Sets tab | 380 / 332 ms | 378 / 323 ms |
     | Open Find, back to Find | unchanged | unchanged |
 
-  - Busy time was lower in all eight runs of each Collect move. Opening the Sets tab is mostly drawing
-    the 151 set tiles, which this change does not touch.
+  - Busy time was lower in all eight runs of each Collect move. Opening the Sets tab itself is not
+    touched by this change. (Corrected: this said it was mostly drawing 151 set tiles. It draws 24; the cost
+    was their layout, see the Sets tab entry below.)
 - **Checks.**
   - `scripts/test-collection-sets.mjs` has two new tests: name order matches `localeCompare` with the same
     options, and search results are unchanged after more than 20,000 cleaned texts. Both tests also pass
@@ -1488,3 +1489,29 @@ change: the filters use the `catalog_item_type` column the search views already 
 - **For the next person.** A fresh worktree has no `public/ocr` (it is generated and ignored by git), so
   continuous-scan fails there with "Still couldn't read that card" on any code until
   `scripts/prepare-scout-ocr.mjs` has run.
+
+### December 13: Collect's Sets tab opens with about half the work
+
+- **What was slow.** Not the number of tiles: the tab already draws 24 at a time. One browser layout took
+  0.2-0.35 s (phone screen, CPU slowed 4x), more than every other part of opening the tab together. The list
+  of tiles, each tile and each card were grids inside grids, and the browser measures a nested grid again at
+  every level.
+- **What changed.** `src/components/collection-sets.css`: the tile (`li`) and its card are flex instead of
+  grid. Nothing else.
+- **Same look.** Old and new builds were compared at 320, 375, 768, 1024 and 1440 px, dark and light, with
+  plain tiles and with tiles filled with logos, release dates, progress bars, values and very long names.
+  No element moved in any of the 20 comparisons. 18 were the same to the pixel; the other two differed by
+  6 and 4 pixels, which the old build also does against itself. Only Chromium was checked, not Safari.
+- **Measured.** Guest mode, CPU 4x, nine runs each in rotation, with a second copy of the old build as a
+  control. Main-thread work after the tap, median:
+
+  | Move | Old (two copies) | New | Layout part, old -> new |
+  |---|---|---|---|
+  | Open Sets, first time | 575 / 601 ms | 290 ms | 327-357 -> 83 ms |
+  | Open Sets again | 530 / 406 ms | 178 ms | 221-315 -> 17 ms |
+  | Back to Sets from Find | 500 / 416 ms | 437 ms | no change |
+
+- **Market search, timed after it was pushed** (f033211e, see the entry above). Local builds, guest mode,
+  CPU 4x, six runs in turn, median shown / busy: first search 1233 / 2671 -> 1030 / 1386 ms, second
+  1046 / 2211 -> 570 / 970 ms, third 1101 / 2547 -> 724 / 1262 ms.
+- **Guard.** `scripts/test-collection-sets-ui.mjs` fails if either level becomes a grid again.

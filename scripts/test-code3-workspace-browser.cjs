@@ -397,12 +397,12 @@ async function verifyFixture(page, fixture) {
       break;
     case "sell-empty":
       await page.getByTestId("sell-workspace-home").waitFor();
-      match(await body(), /No items ready to sell/i, "Sell empty state should be honest");
+      match(await body(), /No sales yet/i, "Sell empty state should be honest");
       await assertSwitcherContext(page, "Sell");
       break;
     case "sell-populated":
       await page.getByTestId("sell-workspace-home").waitFor();
-      match(await body(), /Ready to list\s*1[\s\S]*Listed\s*1/i, "Sell populated state should derive resale workload");
+      match(await body(), /Ready to list\s*2[\s\S]*Listed\s*1/i, "Sell populated state should count items for sale from both places they are saved");
       await areaPage(page, "Inventory").click();
       await page.getByRole("region", { name: "Current inventory", exact: true }).waitFor();
       equal(new URL(page.url()).pathname, "/business/inventory", "Sell Inventory page pill should update the visible Business view and URL");
@@ -418,7 +418,8 @@ async function verifyFixture(page, fixture) {
       break;
     case "business-empty":
       await page.getByTestId("business-workspace").waitFor();
-      match(await body(), /Purchases[\s\S]*Inventory[\s\S]*Sales[\s\S]*Money/i, "Business home should expose its four real destinations");
+      // Dec 13 2026 (seller review): items for sale and sales live under Sell, so Business lists its own pages.
+      match(await body(), /Purchases[\s\S]*Money[\s\S]*Compliance[\s\S]*are under Sell/i, "Business home should list its own pages and point to Sell");
       excludes(await body(), /Needs Attention/i, "empty Business home should not invent attention records");
       await assertSwitcherContext(page, "Business");
       break;

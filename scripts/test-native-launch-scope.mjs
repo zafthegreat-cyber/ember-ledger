@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { isHiddenInNativeApp, nativeAllowsRemoteProductImage } from "../src/config/nativeLaunchScope.js";
+import { FAMILY_PROGRAM_SHOWN, isHiddenInNativeApp, nativeAllowsRemoteProductImage } from "../src/config/nativeLaunchScope.js";
 import { plainLanguageText, removeBetaWording } from "../src/config/plainLanguage.js";
 import { enableNativePush, listenForPushOpens, nativePushAvailable, nativePushSupport } from "../src/native/pushNotifications.js";
 
@@ -19,6 +19,32 @@ test("unfinished screens are hidden only in the phone apps", () => {
   assert.match(app, /const showCommunityExperience = !NATIVE_BUILD && \(/);
   assert.match(app, /const showFamilyExperience = !NATIVE_BUILD && \(/);
   assert.match(app, /if \(nativeHiddenTab\) setActiveTab\("dashboard"\);/);
+});
+
+// The privacy policy tells people the phone apps do not include the family program.
+test("phone apps offer nothing from the family program and never load a request", () => {
+  assert.equal(FAMILY_PROGRAM_SHOWN, true, "the website keeps it");
+  assert.match(read("src/config/nativeLaunchScope.js"), /export const FAMILY_PROGRAM_SHOWN = !isHiddenInNativeApp\("kidsProgram"\);/);
+  assert.match(read("src/config/privacyPolicy.js"), /The Android and iPhone apps do not include this program\./);
+  const app = read("src/App.jsx");
+  assert.match(app, /function renderFamilyProgramLink\(\) \{\s+if \(!FAMILY_PROGRAM_SHOWN\) return null;/);
+  assert.match(app, /settingsFamilyStatusLabel = !FAMILY_PROGRAM_SHOWN \? "Protected"/);
+  assert.match(app, /const familyScreen = !FAMILY_PROGRAM_SHOWN \? ""/);
+  assert.match(read("src/services/shorelineAccessService.js"), /FAMILY_PROGRAM_SHOWN \? supabase\.rpc\("my_little_sparks_application"\) : /);
+  // Screens a member can open in the phone apps. Each line that opens the program or names it is behind the switch.
+  const screens = ["src/App.jsx", ...["DailyOverviewContent", "MembershipContent", "ProfileContent", "TrustContent", "WhatsNewContent", "MenuDrawerContent"].map((name) => `src/features/deferredViews/${name}.jsx`)];
+  // Reached only from a family screen, a saved link or an admin tool, which the phone apps redirect or do not have.
+  const elsewhere = /startsWith\("\/kids-program"\)|destination\.includes\("kid"\)/;
+  const open = [];
+  for (const file of screens) {
+    const lines = read(file).split(/\r?\n/);
+    lines.forEach((line, index) => {
+      if (!/\{ (?:key|label|title): .*setActiveTab\("kidsProgram"\)|onC?lick: \(\) => (?:setActiveTab|openUtilityPage)\("kidsProgram"\)|onAction: \(\) => setActiveTab\("kidsProgram"\)/.test(line)) return;
+      const nearby = lines.slice(Math.max(0, index - 12), index + 1).join("\n");
+      if (!/FAMILY_PROGRAM_SHOWN|sparkHelpfulLinkVisible|ownerFeatureControls\.kidsCommunity/.test(nearby) && !elsewhere.test(nearby)) open.push(`${file}:${index + 1}`);
+    });
+  }
+  assert.deepEqual(open, []);
 });
 
 test("phone apps allow reviewed catalog providers and reject unknown hosts", () => {

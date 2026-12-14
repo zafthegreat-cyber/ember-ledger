@@ -76,6 +76,7 @@ export function sparkProgramStatusLabel(status = "") {
   return SPARK_STATUS_LABELS[String(status || "").trim().toLowerCase()] || SPARK_STATUS_LABELS[normalizeSparkProgramStatus(status)];
 }
 
+// The same length and ZIP rules the server checks (20261213200000_contact_requests_inbox.sql).
 export function validateSparkApplication(form = {}, context = {}) {
   const parentName = String(form.parentName || context.parentName || "").trim();
   const email = String(form.email || context.email || "").trim();
@@ -93,6 +94,9 @@ export function validateSparkApplication(form = {}, context = {}) {
   if (looksLikeExactBirthdate(`${form.childFirstName || ""} ${form.reason || ""} ${form.collectingInterest || ""}`)) {
     return "Use an age range only. Please remove exact birthdates or sensitive child details.";
   }
+  if (form.zipCode && !/^\d{5}(-\d{4})?$/.test(String(form.zipCode).trim())) {
+    return "Enter a 5-digit ZIP code or leave it blank.";
+  }
   if (!form.agreesNoResale || !form.consentContact) {
     return "Please agree to The Spark rules and parent contact consent before applying.";
   }
@@ -102,7 +106,7 @@ export function validateSparkApplication(form = {}, context = {}) {
 // #25/#26: say up front what The Spark can do today so nobody fills in a form
 // and then meets "coming soon". Update as pieces go live.
 export const SPARK_FEATURE_STATUS = [
-  { key: "request", label: "Request access for your family", status: "live", detail: "Parent-managed request, reviewed by a person. You get an in-app status update." },
+  { key: "request", label: "Request access for your family", status: "live", detail: "Parent-managed request, sent to the team and read by a person. Its status shows here." },
   { key: "donation_plan", label: "Plan and log a donation", status: "live", detail: "Saved on this device and reviewed before it counts as impact. Nothing is shipped or charged." },
   { key: "kid_packs", label: "Kid pack planning", status: "live", detail: "Plan starter, event and birthday packs. Fulfilment is coordinated by admin, not automatic." },
   { key: "donation_fulfilment", label: "Donation pickup, shipping and matching", status: "coming_soon", detail: "Not built yet. Admin follows up by email after review." },

@@ -24,6 +24,9 @@ function standInCamera() {
     const card = window.__card;
     context.fillStyle = "#39403b"; context.fillRect(0, 0, canvas.width, canvas.height);
     if (card.hidden) return; // an empty table: the card was taken away
+    // Dec 13 2026: the card held upside down (the whole picture turned around its middle).
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    if (card.upsideDown) context.setTransform(-1, 0, 0, -1, canvas.width, canvas.height);
     const height = 1010, width = Math.round(height * 63 / 88), x = (canvas.width - width) / 2 + (card.dx || 0), y = (canvas.height - height) / 2;
     if (card.slab) {
       // Nov 27 2026: a graded slab, drawn generically: grey plastic, a label at the top
@@ -171,6 +174,18 @@ function standInCamera() {
     await expect(rows).toHaveCount(2);
     await last.getByRole("button", { name: "Undo", exact: true }).click();
     await expect(rows.first().locator("strong").first()).not.toContainText("×2");
+
+    // Dec 13 2026 (5 of 120 of the owner's scans were upside down).
+    step = "A card held upside down is read like any other";
+    await page.evaluate(() => { window.__card = { hidden: true }; });
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => { window.__card = { name: "Bulbasaur", number: "001/165", hue: 130, blank: false, upsideDown: true }; });
+    await expect(last).toContainText("Bulbasaur", { timeout: READ_TIMEOUT });
+    await expect(last).toContainText("001/165");
+    await expect(rows).toHaveCount(3);
+    await page.screenshot({ path: path.join(output, "upside-down.png") });
+    await last.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(rows).toHaveCount(2);
 
     // Nov 27 2026 (owner's slab photos): a slab's label fills in its card and grading.
     step = "A slab shown to the camera is read from its label, graded";

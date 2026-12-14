@@ -24,24 +24,28 @@ function environment() {
   root = createRoot(document.getElementById("root"));
 }
 afterEach(async () => { if (root) await act(() => root.unmount()); root = null; dom?.window.close(); });
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const retryButton = () => [...document.querySelectorAll("button")].find((item) => item.textContent === "Retry account check");
 const statusText = () => document.querySelector('[role="status"]').textContent;
 
-test("#51 a hanging profile check says it is slow and lets the person retry", async () => {
+test("#51 a hanging profile check says it is slow and lets the person retry", async (t) => {
   environment();
+  // A controlled clock: on a busy machine the first draw alone can outlast a real 30 ms.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const pass = (ms) => act(() => t.mock.timers.tick(ms));
   let retries = 0;
   const render = (checking) => root.render(React.createElement(MemberAccessNotice, { checking, restricted: false, onRetry: () => { retries += 1; }, onSignOut: () => {}, slowAfterMs: 30 }));
   await act(() => render(true));
   assert.equal(retryButton().disabled, true, "Retry waits while the first check runs");
   assert.match(statusText(), /Checking your confirmed sign-in/);
-  await act(() => wait(60));
+  await pass(29);
+  assert.equal(retryButton().disabled, true, "Retry waits until the check runs long");
+  await pass(1);
   assert.equal(retryButton().disabled, false, "Retry is offered once the check runs long");
   assert.match(statusText(), /taking longer than usual/);
   await act(() => retryButton().dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })));
   assert.equal(retries, 1);
   assert.equal(retryButton().disabled, true, "A retry restarts the wait");
-  await act(() => wait(60));
+  await pass(30);
   assert.equal(retryButton().disabled, false);
   await act(() => render(false));
   assert.match(statusText(), /needs a confirmed sign-in/, "A finished check shows its result, not the slow note");

@@ -1,3 +1,6 @@
+import { FAMILY_PROGRAM_SHOWN } from "../../config/nativeLaunchScope.js";
+import { isSparkRequestWaiting } from "../../utils/contactRequests.mjs";
+
 // App owns state, authority and handlers; only this existing renderer is deferred.
 export default function DailyOverviewContent({ scope }) {
   const {
@@ -9,6 +12,7 @@ export default function DailyOverviewContent({ scope }) {
     bestMarketMover,
     bestScoutStore,
     betaReadinessData,
+    contactInbox,
     canShowAnnouncement,
     catalogImportStatus,
     commandDeskSellerAccess,
@@ -90,7 +94,8 @@ export default function DailyOverviewContent({ scope }) {
     const adminKidsApplicationRows = adminToolsVisible
       ? [
           ...(shorelineState.adminLittleSparksApplications || []),
-          ...(betaReadinessData.kidsApplications || []),
+          ...(contactInbox.inbox?.spark || []).filter((entry) => entry.status !== "archived"),
+          ...(betaReadinessData.kidsApplications || []).filter((entry) => !entry.sentToTeam),
         ]
       : [];
     const userKidsApplicationRows = [
@@ -100,7 +105,7 @@ export default function DailyOverviewContent({ scope }) {
     const pendingBetaRequests = adminBetaAccessRows
       .filter((entry) => ["pending", "paused", "requested"].includes(entry.status || "pending")).length;
     const pendingKidsRequests = adminKidsApplicationRows
-      .filter((entry) => ["pending", "pending_review"].includes(entry.status || "pending")).length;
+      .filter(isSparkRequestWaiting).length;
     const pendingFeedbackCount = adminToolsVisible ? (betaReadinessData.betaFeedback || [])
       .filter((entry) => ["new", "reviewing", "pending"].includes(entry.status || "new")).length +
       (betaReadinessData.appErrorLogs || []).length : 0;
@@ -285,7 +290,7 @@ export default function DailyOverviewContent({ scope }) {
         onAction: () => setActiveTab("mileage"),
         badge: "forge_starter",
       } : null,
-      (tideMode === "simple" || kidsApplications.length) ? {
+      FAMILY_PROGRAM_SHOWN && (tideMode === "simple" || kidsApplications.length) ? {
         key: "kids",
         priority: pendingKidsRequests && adminToolsVisible ? "urgent" : "optional",
         area: "Kids",
@@ -395,7 +400,7 @@ export default function DailyOverviewContent({ scope }) {
         onClick: () => setActiveTab("inventory"),
         accent: "forge",
       } : null,
-      (tideMode === "simple" || kidsApplications.length || adminToolsVisible) ? {
+      FAMILY_PROGRAM_SHOWN && (tideMode === "simple" || kidsApplications.length || adminToolsVisible) ? {
         key: "kids",
         area: "Kids Program",
         title: kidsApplications.length ? "Kids Program updates available" : "Parent-safe access",

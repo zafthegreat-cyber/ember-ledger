@@ -10,7 +10,7 @@ export function privacyPublisherFromEnv(env = {}) {
 }
 
 export const PRIVACY_PUBLISHER = privacyPublisherFromEnv(import.meta.env || {});
-export const PRIVACY_POLICY_UPDATED = "November 23, 2026";
+export const PRIVACY_POLICY_UPDATED = "December 13, 2026";
 
 export function publicPrivacyRoute(pathname = "") {
   const path = pathname.replace(/\/$/, "") || "/";
@@ -78,6 +78,10 @@ export const PRIVACY_SECTIONS = Object.freeze([
     body: "When you use the Feedback button, your message, the screen you were on, the app version, and basic device details are saved in our database. If you add an email address, we use it only to reply. A copy of the message (without your email) is posted to a private channel in our team's Discord server so we see it quickly. You can send feedback without an account; please don't include passwords or card numbers.",
   },
   {
+    key: "contact-requests", title: "Partner and family requests you send",
+    body: "When a shop, donor or sponsor sends a partner request, we save the name, business name, email, optional phone, website and city, the message, and the consent you agreed to. When a parent or guardian sends a Spark family request on the website, we save the parent's name and email, the child's age range, an optional ZIP code, the kind of help asked for, anything written about what would help them collect, and the consent. The form does not ask for a child's name or birth date; please leave those out. An earlier Little Sparks form on the website also asked for a child's first name or nickname, age and city; it has been removed, and a request already sent that way is used only to answer it. We use these details only to read and answer the request. Only the owner and administrators can read them; other members and moderators cannot. Deleting your account deletes the requests you sent from it. If you sent one without an account, email us to have it deleted.",
+  },
+  {
     key: "notifications", title: "Phone notifications",
     body: "If you turn on phone alerts in the Android or iPhone app, your phone asks for notification permission. With your permission, the app saves this device's push token, its platform (Android or iOS) and the app version with your account, so we can send the alerts you chose, such as a restock at a watched store, even when the app is closed. Android notifications are delivered through Google Firebase Cloud Messaging and iPhone notifications through the Apple Push Notification service; they receive the token and the notification text. We do not use push tokens for advertising or tracking. Turn notifications off at any time in your phone's settings. Tokens a phone no longer accepts are switched off automatically, and deleting your account deletes them.",
   },
@@ -124,7 +128,7 @@ export const PRIVACY_SECTIONS = Object.freeze([
   },
   {
     key: "children", title: "Age and family information",
-    body: "You must be 13 or older to create a Code 3 TCG account; younger collectors take part through a parent's or guardian's account. If a profile says it belongs to a kid or teen, the app shows a kid-safe view and marks the account as a minor on our server. A minor account can read restock reports and keep a collection, but cannot post restock reports, store guesses, marketplace listings or community posts, and only Code 3 TCG staff can remove the minor marking. The website's optional Little Sparks family program is filled in by a parent or guardian and can include a child's first name, age range, ZIP code and collecting interests; staff use it only to review and fulfil that request, and it never creates a child account or a public child profile. The Android and iPhone apps do not include this program. The app has no public child profiles and no private messaging for children. A parent or guardian can review, correct or delete what they entered using the privacy and deletion options for their account. The Discord companion is intended only for people who meet Discord's minimum age of 13 and any higher minimum age required where they live. Do not submit a child's personal information to the companion or community channels; contact support if that happens.",
+    body: "You must be 13 or older to create a Code 3 TCG account; younger collectors take part through a parent's or guardian's account. If a profile says it belongs to a kid or teen, the app shows a kid-safe view and marks the account as a minor on our server. A minor account can read restock reports and keep a collection, but cannot post restock reports, store guesses, marketplace listings or community posts, and only Code 3 TCG staff can remove the minor marking. The website's optional family program, The Spark, has one request form. A parent or guardian fills it in; it asks for the child's age range, not a name, and staff use it only to review and fulfil that request. It never creates a child account or a public child profile. The Android and iPhone apps do not include this program. The app has no public child profiles and no private messaging for children. A parent or guardian can review, correct or delete what they entered using the privacy and deletion options for their account. The Discord companion is intended only for people who meet Discord's minimum age of 13 and any higher minimum age required where they live. Do not submit a child's personal information to the companion or community channels; contact support if that happens.",
   },
   {
     key: "changes", title: "Changes to this policy",

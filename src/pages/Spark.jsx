@@ -1,16 +1,18 @@
 import { CommandBoardV4, FlowNextActionCard } from "../components/command-system";
 import { SPARK_FEATURE_STATUS, sparkFeatureStatusLabel } from "../utils/kidsProgramSafety";
+import { CONTACT_REQUEST_LIMITS } from "../utils/contactRequests.mjs";
 import { SPARK_CONTACT_CONSENT } from "../utils/contactConsent.mjs";
 import { sparkGiftProgress, sparkRequestProgress } from "../utils/sparkProgress.mjs";
 export default function SparkPage(props) {
   const {
     Field,
+    KIDS_PROGRAM_ACCESS_OPTIONS,
     accountEmail,
     betaReadinessData,
     donationTypeLabel,
     guestPreviewActive,
     kidsProgramForm,
-    kidsProgramRequestStep,
+    kidsProgramSubmitState,
     money,
     normalizeSparkEventSupportDraft,
     normalizeSparkKidPackDraft,
@@ -18,7 +20,6 @@ export default function SparkPage(props) {
     openSparkEventSupportFlow,
     openSparkGiftFlow,
     openSparkKidPackFlow,
-    setKidsProgramRequestStep,
     setSparkFlowView,
     shortDate,
     sparkEventPlans,
@@ -30,6 +31,7 @@ export default function SparkPage(props) {
     summarizeSparkEventSupportPlans,
     summarizeSparkGivingLedger,
     summarizeSparkKidPacks,
+    toggleArrayValue,
     updateKidsProgramField,
     user,
   } = props;
@@ -75,13 +77,6 @@ export default function SparkPage(props) {
       { key: "donations", icon: "Track", title: "Donation tracking", detail: "Products, supplies, time, and support." },
       { key: "trusted-friends", icon: "Trust", title: "Trusted family friends", detail: "Approved helpers only." },
       { key: "shops", icon: "Shop", title: "Shop and seller support", detail: "Drop sites, events, and fair access." },
-    ];
-    const requestSteps = [
-      "Child/family request",
-      "Product wanted",
-      "Parent contact",
-      "Review rules",
-      "Submit",
     ];
     const requestAccessSummary = kidsProgramForm.requestedAccess.length ? kidsProgramForm.requestedAccess.join(", ") : "Not selected yet";
 
@@ -430,6 +425,13 @@ export default function SparkPage(props) {
         : undefined,
       children: (
         <div className="spark-v4-command-content">
+          {activeApplication ? (
+            <p className="spark-v4-own-request" data-spark-own-request="true">
+              <span>Your request</span>
+              <strong>{sparkRequestProgress(activeApplication).state}</strong>
+              {sparkRequestProgress(activeApplication).next}
+            </p>
+          ) : null}
           <div className="spark-v4-main-stack">
             {renderSparkFeatureStatus()}
             {renderSparkV4ImpactPanel()}
@@ -509,36 +511,19 @@ export default function SparkPage(props) {
               <div>
                 <span>Parent request</span>
                 <h3>Request The Spark access</h3>
-                <p>Step {kidsProgramRequestStep} of 5: {requestSteps[kidsProgramRequestStep - 1]}</p>
+                <p>It goes to the Code 3 TCG team when you press Submit request.</p>
               </div>
               <strong>{requestAccessSummary}</strong>
             </div>
-            <div className="spark-v4-stepper compact" aria-label="Kids request steps">
-              {requestSteps.map((step, index) => {
-                const stepNumber = index + 1;
-                return (
-                  <button
-                    key={step}
-                    type="button"
-                    className={kidsProgramRequestStep === stepNumber ? "active" : ""}
-                    aria-pressed={kidsProgramRequestStep === stepNumber}
-                    onClick={() => setKidsProgramRequestStep(stepNumber)}
-                  >
-                    <span>{stepNumber}</span>
-                    <strong>{step}</strong>
-                  </button>
-                );
-              })}
-            </div>
             <div className="spark-v4-form-grid">
               <Field label="Parent/guardian name">
-                <input value={kidsProgramForm.parentName} onChange={(event) => updateKidsProgramField("parentName", event.target.value)} placeholder="Parent or guardian" />
+                <input value={kidsProgramForm.parentName} maxLength={CONTACT_REQUEST_LIMITS.name} onChange={(event) => updateKidsProgramField("parentName", event.target.value)} placeholder="Parent or guardian" />
               </Field>
               <Field label="Parent email">
-                <input type="email" value={kidsProgramForm.email || email} onChange={(event) => updateKidsProgramField("email", event.target.value)} placeholder="you@example.com" />
+                <input type="email" value={kidsProgramForm.email || email} maxLength={CONTACT_REQUEST_LIMITS.email} onChange={(event) => updateKidsProgramField("email", event.target.value)} placeholder="you@example.com" />
               </Field>
               <Field label="Home ZIP private">
-                <input value={kidsProgramForm.zipCode} onChange={(event) => updateKidsProgramField("zipCode", event.target.value)} inputMode="numeric" />
+                <input value={kidsProgramForm.zipCode} maxLength={CONTACT_REQUEST_LIMITS.zipCode} onChange={(event) => updateKidsProgramField("zipCode", event.target.value)} inputMode="numeric" />
               </Field>
               <Field label="Child age range">
                 <select value={kidsProgramForm.childAgeRange} onChange={(event) => updateKidsProgramField("childAgeRange", event.target.value)}>
@@ -550,8 +535,21 @@ export default function SparkPage(props) {
                 </select>
               </Field>
             </div>
+            <fieldset className="spark-v4-access-options">
+              <legend>How can The Spark help? Choose one or more.</legend>
+              {KIDS_PROGRAM_ACCESS_OPTIONS.map((option) => (
+                <label key={option}>
+                  <input
+                    type="checkbox"
+                    checked={kidsProgramForm.requestedAccess.includes(option)}
+                    onChange={() => updateKidsProgramField("requestedAccess", toggleArrayValue(kidsProgramForm.requestedAccess, option))}
+                  />
+                  <span>{option.charAt(0).toUpperCase() + option.slice(1)}</span>
+                </label>
+              ))}
+            </fieldset>
             <Field label="What would help them collect safely?">
-              <textarea value={kidsProgramForm.collectingInterest} onChange={(event) => updateKidsProgramField("collectingInterest", event.target.value)} placeholder="Cards, binder, starter deck, learning event, safe trading help..." />
+              <textarea value={kidsProgramForm.collectingInterest} maxLength={CONTACT_REQUEST_LIMITS.collectingInterest} onChange={(event) => updateKidsProgramField("collectingInterest", event.target.value)} placeholder="Cards, binder, starter deck, learning event, safe trading help..." />
             </Field>
             <div className="spark-v4-request-actions">
               <label>
@@ -562,8 +560,9 @@ export default function SparkPage(props) {
                 <input type="checkbox" checked={kidsProgramForm.consentContact} onChange={(event) => updateKidsProgramField("consentContact", event.target.checked)} />
                 <span>{SPARK_CONTACT_CONSENT}</span>
               </label>
-              <button type="submit">{guestPreviewActive ? "Create account to apply" : "Submit request"}</button>
+              <button type="submit" disabled={kidsProgramSubmitState.status === "sending"}>{guestPreviewActive ? "Create account to apply" : kidsProgramSubmitState.status === "sending" ? "Sending..." : "Submit request"}</button>
             </div>
+            {kidsProgramSubmitState.message ? <p className="spark-v4-request-result" role={kidsProgramSubmitState.status === "error" ? "alert" : "status"}>{kidsProgramSubmitState.message}</p> : null}
           </form>
         </div>
       ),

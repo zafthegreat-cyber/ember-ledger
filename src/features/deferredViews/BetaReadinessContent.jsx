@@ -1,3 +1,5 @@
+import { contactInboxCounts, isSparkRequestWaiting } from "../../utils/contactRequests.mjs";
+
 // Rendering is deferred; the owning App retains record state and action handlers.
 export default function BetaReadinessContent({ scope, args = [] }) {
   const {
@@ -14,6 +16,7 @@ export default function BetaReadinessContent({ scope, args = [] }) {
     betaAccessAllowedForProfile,
     betaAccessMode,
     betaReadinessData,
+    contactInbox,
     getHeaderCardClass,
     getSuggestionReviewSection,
     runBetaReadinessAiAssist,
@@ -35,11 +38,11 @@ export default function BetaReadinessContent({ scope, args = [] }) {
       !entry.isAdmin && !betaAccessAllowedForProfile(entry)
     ).length;
     const reviewCounts = {
-      "Kids Program Applications": (shorelineState.adminLittleSparksApplications || []).filter((entry) => entry.status === "pending").length + (betaReadinessData.kidsApplications || []).filter((entry) => entry.status === "pending_review").length,
+      "Kids Program Applications": (shorelineState.adminLittleSparksApplications || []).filter((entry) => entry.status === "pending").length + (betaReadinessData.kidsApplications || []).filter((entry) => !entry.sentToTeam && isSparkRequestWaiting(entry)).length + contactInboxCounts(contactInbox.inbox).spark,
       "Data Requests": (betaReadinessData.dataRequests || []).filter((entry) => ["new", "reviewing"].includes(entry.status || "new")).length,
       "User Management": shorelineState.adminProfileUsersReady ? pendingProfileUsers : 1,
       "App Error Logs": (betaReadinessData.appErrorLogs || []).length,
-      "Sponsor Interest": (betaReadinessData.sponsorInterest || []).filter((entry) => ["new", "pending"].includes(entry.status || "new")).length,
+      "Sponsor Interest": (betaReadinessData.sponsorInterest || []).filter((entry) => ["new", "pending"].includes(entry.status || "new")).length + contactInboxCounts(contactInbox.inbox).sponsor,
       "Beta Feedback": (betaReadinessData.betaFeedback || []).filter((entry) => ["new", "reviewing"].includes(entry.status || "new")).length,
       "Beta Access": (shorelineState.adminBetaRequests || []).filter((entry) => ["pending", "waitlist"].includes(entry.status)).length,
       "Store Reports": scoutNeedsReviewReports.length,

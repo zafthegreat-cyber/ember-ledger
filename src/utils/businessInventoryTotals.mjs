@@ -70,9 +70,40 @@ export function unitsOnHandTotal(records = [], soldQuantityFor = () => 0) {
   return { total, missing, counted: records.length - missing };
 }
 
-/** Per-unit projected resale midpoint; null when not saved, 0 kept as 0. */
+/**
+ * Per-unit projected resale; null when not saved, 0 kept as 0. Items added from the Add sheet
+ * save a planned price or a market price instead of a projection, and save 0 when it was left blank.
+ */
 export function projectedUnitValue(record = {}) {
-  return finite(record?.projectedResaleMid ?? record?.projectedResale ?? record?.estimatedValue ?? record?.marketValue);
+  const projected = finite(record?.projectedResaleMid ?? record?.projectedResale ?? record?.estimatedValue);
+  if (projected !== null) return projected;
+  for (const field of ["salePrice", "plannedSalePrice"]) {
+    const value = finite(record?.[field]);
+    if (value > 0) return value;
+  }
+  return finite(record?.marketValue) ?? (finite(record?.marketPrice) > 0 ? finite(record.marketPrice) : null);
+}
+
+/**
+ * What one unit cost, for items that save a cost per item (the Add sheet's "What you paid for
+ * each"). These records save 0 when the cost was left blank, so 0 means "not recorded".
+ */
+export function savedUnitCost(record = {}) {
+  const value = finite(record?.unitCost ?? record?.unit_cost);
+  return value > 0 ? value : null;
+}
+
+/**
+ * The saved cost of the whole record: a saved total, or the cost per item times the quantity.
+ * Every screen that shows a cost or works out a profit reads it here (Dec 13 2026: a sale left
+ * out the cost typed in the Add sheet, so its profit was too high). Null when no cost was saved.
+ */
+export function savedTotalCost(record = {}) {
+  const total = finite(record?.allocatedItemCost ?? record?.allocatedCost ?? record?.totalPurchaseCost ?? record?.purchasePrice ?? record?.actualPurchasePrice);
+  if (total !== null) return total;
+  const unit = savedUnitCost(record);
+  if (unit === null) return null;
+  return Math.round(unit * (recordQuantity(record) ?? 1) * 100) / 100;
 }
 
 /**
@@ -110,7 +141,7 @@ export function projectedResaleTotalNote({ covered = 0, missing = 0, assumedSing
  * handled by the caller (they already have ledger-backed cost functions).
  */
 export function remainingStockCost(record = {}, soldQuantity = 0) {
-  const cost = finite(record?.allocatedItemCost ?? record?.allocatedCost ?? record?.totalPurchaseCost ?? record?.purchasePrice ?? record?.actualPurchasePrice);
+  const cost = savedTotalCost(record);
   if (cost === null) return null;
   const saved = recordQuantity(record);
   const sold = Math.max(0, finite(soldQuantity) ?? 0);

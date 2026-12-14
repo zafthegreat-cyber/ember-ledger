@@ -2969,6 +2969,98 @@ html body .app-command-shell .scout-command-board-v5 .command-board-v4-hero-copy
   min-height: 82px;
 }
 
+.spark-v4-access-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+  margin: 9px 0;
+  padding: 0;
+  border: 0;
+}
+
+.spark-v4-access-options legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--cb-text);
+  font-size: 14px;
+}
+
+.spark-v4-request-panel .spark-v4-access-options label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 10px;
+  background: var(--cb-panel-strong);
+  border: 1px solid var(--cb-line);
+  border-radius: 5px;
+  font-size: 14px;
+}
+
+html body .app[data-theme] .spark-v4-request-panel input[type="checkbox"] {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  margin: 0;
+}
+
+.spark-v4-own-request {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 2px;
+  margin: 0 0 12px;
+  padding: 12px;
+  color: var(--cb-text);
+  background: var(--cb-panel-strong);
+  border: 1px solid var(--cb-line);
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+.spark-v4-own-request span {
+  color: var(--cb-muted);
+  font-size: 13px;
+}
+
+.spark-v4-own-request strong {
+  font-size: 16px;
+}
+
+.spark-v4-request-panel .spark-v4-request-result {
+  margin: 10px 0 0;
+  color: var(--cb-text);
+  font-size: 14px;
+}
+
+.contact-request-card {
+  display: grid;
+  gap: 12px;
+}
+
+.contact-request-card .quick-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.contact-request-card small {
+  font-size: 13px;
+}
+
+.contact-request-details {
+  display: grid;
+  gap: 4px;
+}
+
+.contact-request-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
 .spark-v4-request-actions {
   display: flex;
   flex-wrap: wrap;

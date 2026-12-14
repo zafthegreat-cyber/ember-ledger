@@ -1,11 +1,5 @@
 import { isSupabaseConfigured, supabase } from "../supabaseClient.js";
-import {
-  accessStateFromAreaAnswer,
-  accountSetupTierLabel,
-  formatBetaAccessAreaAnswer,
-  isOpenAccessState,
-  normalizeAccessState,
-} from "../utils/onboardingGuidance.js";
+import { accessStateFromAreaAnswer } from "../utils/onboardingGuidance.js";
 import {
   BETA_REQUEST_STATUSES,
   LITTLE_SPARKS_STATUSES,
@@ -15,6 +9,8 @@ import {
   normalizeLittleSparksStatus,
   statusLabel,
 } from "../utils/betaAccessUtils.js";
+import { FAMILY_PROGRAM_SHOWN } from "../config/nativeLaunchScope.js";
+import { littleSparksNotReady } from "../utils/littleSparks.mjs";
 import { APP_ROLES, normalizeAppRole } from "../utils/rolePermissions.js";
 
 export {
@@ -266,93 +262,35 @@ export function betaInviteClaimErrorMessage(error) {
   return message;
 }
 
+// Dec 13 2026: access requests go through server functions, so the person who asked never reads the
+// team's private notes. The rules are in 20261213230000_beta_access_requests_private_review.sql.
+// Until that is live the functions are missing: the rest of the account still has to load.
+function betaRequestsNotReady(error) {
+  return ["42883", "PGRST202"].includes(String(error?.code || ""));
+}
+
 export async function loadShorelineAccessState(user) {
   if (!user?.id || !isSupabaseConfigured || !supabase) {
     return { betaRequest: null, littleSparksApplication: null };
   }
 
   const [betaResult, sparksResult] = await Promise.all([
-    supabase.from("beta_access_requests").select("*").eq("user_id", user.id).maybeSingle(),
-    supabase.from("little_sparks_applications").select("*").eq("user_id", user.id).maybeSingle(),
+    supabase.rpc("my_beta_access_request"),
+    // The phone apps leave the family program out, so they never ask for a request.
+    FAMILY_PROGRAM_SHOWN ? supabase.rpc("my_little_sparks_application") : { data: null, error: null },
   ]);
 
-  const missingBetaTable = betaResult.error?.code === "42P01" || /does not exist/i.test(betaResult.error?.message || "");
-  const missingSparksTable = sparksResult.error?.code === "42P01" || /does not exist/i.test(sparksResult.error?.message || "");
+  const missingBetaBackend = betaRequestsNotReady(betaResult.error);
+  const missingSparksBackend = littleSparksNotReady(sparksResult.error);
 
-  if (betaResult.error && !missingBetaTable) throw betaResult.error;
-  if (sparksResult.error && !missingSparksTable) throw sparksResult.error;
+  if (betaResult.error && !missingBetaBackend) throw betaResult.error;
+  if (sparksResult.error && !missingSparksBackend) throw sparksResult.error;
 
   return {
     betaRequest: mapBetaRequest(betaResult.data),
     littleSparksApplication: mapLittleSparksApplication(sparksResult.data),
-    schemaReady: !missingBetaTable && !missingSparksTable,
+    schemaReady: !missingBetaBackend && !missingSparksBackend,
   };
-}
-
-export async function submitBetaAccessRequest(user, payload) {
-  if (!user?.id || !isSupabaseConfigured || !supabase) {
-    throw new Error("Sign in is required before requesting beta access.");
-  }
-
-  const state = normalizeAccessState(payload.state || payload.stateCode || "VA") || "VA";
-  const tierLabel = accountSetupTierLabel(payload.tierInterest);
-  const reason = String(payload.reason || "").trim();
-  const row = {
-    user_id: user.id,
-    full_name: String(payload.fullName || "").trim(),
-    email: String(payload.email || user.email || "").trim(),
-    city_area: [String(payload.cityArea || "").trim(), state].filter(Boolean).join(", "),
-    collector_type: String(payload.collectorType || "other").trim(),
-    reason: tierLabel ? `${reason}\n\nStarting path: ${tierLabel}` : reason,
-    local_area_answer: formatBetaAccessAreaAnswer({
-      state,
-      localAreaAnswer: isOpenAccessState(state) ? String(payload.localAreaAnswer || "").trim() : "not_local",
-      tierInterest: payload.tierInterest,
-    }),
-    social_handle: String(payload.socialHandle || "").trim(),
-    rules_agreed: Boolean(payload.rulesAgreed),
-    status: isOpenAccessState(state) ? "pending" : "waitlist",
-    updated_at: new Date().toISOString(),
-  };
-
-  const { data, error } = await supabase
-    .from("beta_access_requests")
-    .upsert(row, { onConflict: "user_id" })
-    .select()
-    .single();
-  if (error) throw error;
-  return mapBetaRequest(data);
-}
-
-export async function submitLittleSparksApplication(user, payload) {
-  if (!user?.id || !isSupabaseConfigured || !supabase) {
-    throw new Error("Sign in is required before applying for Little Sparks.");
-  }
-
-  const row = {
-    user_id: user.id,
-    guardian_name: String(payload.guardianName || "").trim(),
-    email: String(payload.email || user.email || "").trim(),
-    child_nickname: String(payload.childNickname || "").trim(),
-    child_age: payload.childAge === "" || payload.childAge == null ? null : Number(payload.childAge),
-    city_area: String(payload.cityArea || "").trim(),
-    hoped_products: String(payload.hopedProducts || "").trim(),
-    application_note: String(payload.applicationNote || "").trim(),
-    guardian_confirmed: Boolean(payload.guardianConfirmed),
-    inventory_limited_ack: Boolean(payload.inventoryLimitedAck),
-    quantity_limit_ack: Boolean(payload.quantityLimitAck),
-    anti_resale_ack: Boolean(payload.antiResaleAck),
-    status: "pending",
-    updated_at: new Date().toISOString(),
-  };
-
-  const { data, error } = await supabase
-    .from("little_sparks_applications")
-    .upsert(row, { onConflict: "user_id" })
-    .select()
-    .single();
-  if (error) throw error;
-  return mapLittleSparksApplication(data);
 }
 
 export async function loadAdminBetaAccessProfiles(searchText = "") {
@@ -518,12 +456,12 @@ export async function loadRoleAuditLog() {
 export async function loadShorelineAdminRequests() {
   if (!isSupabaseConfigured || !supabase) return { betaRequests: [], littleSparksApplications: [], profileUsers: [], profileUsersReady: false };
   const [betaResult, sparksResult, profileResult] = await Promise.all([
-    supabase.from("beta_access_requests").select("*").order("created_at", { ascending: false }),
-    supabase.from("little_sparks_applications").select("*").order("created_at", { ascending: false }),
+    supabase.rpc("admin_list_beta_access_requests"),
+    supabase.rpc("admin_list_little_sparks_applications"),
     supabase.rpc("admin_list_beta_access_profiles", { search_text: null }),
   ]);
-  if (betaResult.error) throw betaResult.error;
-  if (sparksResult.error) throw sparksResult.error;
+  if (betaResult.error && !betaRequestsNotReady(betaResult.error)) throw betaResult.error;
+  if (sparksResult.error && !littleSparksNotReady(sparksResult.error)) throw sparksResult.error;
   const missingProfileRpc = profileResult.error && (
     profileResult.error.code === "42883" ||
     profileResult.error.code === "PGRST202" ||
@@ -538,26 +476,25 @@ export async function loadShorelineAdminRequests() {
   };
 }
 
-export async function updateBetaAccessRequestStatus(id, status, adminNotes = "") {
+// Answers the request only; it does not change anyone's access. Leave adminNotes out to keep the saved notes.
+export async function updateBetaAccessRequestStatus(id, status, adminNotes = null) {
   if (!id || !isSupabaseConfigured || !supabase) throw new Error("Request id is required.");
-  const { data, error } = await supabase
-    .from("beta_access_requests")
-    .update({ status: normalizeBetaStatus(status), admin_notes: adminNotes, reviewed_at: new Date().toISOString() })
-    .eq("id", id)
-    .select()
-    .single();
+  const { data, error } = await supabase.rpc("admin_review_beta_access_request", {
+    p_id: id,
+    p_status: normalizeBetaStatus(status),
+    p_admin_notes: adminNotes,
+  });
   if (error) throw error;
   return mapBetaRequest(data);
 }
 
-export async function updateLittleSparksApplicationStatus(id, status, adminNotes = "") {
+// Changes the answer only. The server keeps any private notes as they are.
+export async function updateLittleSparksApplicationStatus(id, status) {
   if (!id || !isSupabaseConfigured || !supabase) throw new Error("Application id is required.");
-  const { data, error } = await supabase
-    .from("little_sparks_applications")
-    .update({ status: normalizeLittleSparksStatus(status), admin_notes: adminNotes, reviewed_at: new Date().toISOString() })
-    .eq("id", id)
-    .select()
-    .single();
+  const { data, error } = await supabase.rpc("admin_review_little_sparks_application", {
+    p_id: id,
+    p_status: normalizeLittleSparksStatus(status),
+  });
   if (error) throw error;
   return mapLittleSparksApplication(data);
 }

@@ -124,6 +124,7 @@ jobs:
           node --no-warnings --test
           scripts/test-app-improvements.mjs
           scripts/test-backup-digest-security.mjs
+          scripts/test-beta-access-requests.mjs
           scripts/test-beta-readiness-sync-safety.mjs
           scripts/test-box-surface.mjs
           scripts/test-business-inventory-search.mjs
@@ -141,6 +142,7 @@ jobs:
           scripts/test-collector-ui-scrub.mjs
           scripts/test-community-gateway.mjs
           scripts/test-community-reports.mjs
+          scripts/test-contact-requests.mjs
           scripts/test-detail-ui-refinement.mjs
           scripts/test-easy-nationwide.mjs
           scripts/test-face-projection-visibility.mjs
@@ -152,6 +154,7 @@ jobs:
           scripts/test-inspection-motion.mjs
           scripts/test-legacy-catalog-identity.mjs
           scripts/test-legacy-quote-edit.mjs
+          scripts/test-little-sparks.mjs
           scripts/test-marketplace-location-privacy.mjs
           scripts/test-native-phone-preflight.mjs
           scripts/test-phone-motion-control.mjs
@@ -173,6 +176,7 @@ jobs:
           scripts/test-restock-shortcuts.mjs
           scripts/test-scout-verification-status.mjs
           scripts/test-sealed-photo-completion.mjs
+          scripts/test-seller-fixes.mjs
           scripts/test-set-catalog-ui.mjs
           scripts/test-set-catalog.mjs
           scripts/test-stock-proof-references.mjs
@@ -195,6 +199,12 @@ jobs:
         run: node --no-warnings scripts/test-catalog-new-sets-postgres.mjs
       - name: Price drop alerts (Postgres)
         run: node --no-warnings scripts/test-price-drop-alerts-postgres.mjs
+      - name: Partner and Spark requests (Postgres)
+        run: node --no-warnings scripts/test-contact-requests-postgres.mjs
+      - name: Little Sparks applications (Postgres)
+        run: node --no-warnings scripts/test-little-sparks-postgres.mjs
+      - name: Beta access requests (Postgres)
+        run: node --no-warnings scripts/test-beta-access-requests-postgres.mjs
       - name: Build
         run: npm run build
       - name: Chunk size report

@@ -32,7 +32,7 @@ window.qaRender = ({ screen = "home", theme = "dark", props = {}, repository = {
   if (reports) activity.reports = selectOwnAdaptiveReports(reports, { userIds: ["qa-account"], email: "qa@example.test" });
   const child = screen === "trade" ? h(Forge, { ...props, setActiveTab: value => call("navigate", value), openTradeCompassFlow: value => call("trade", value), openMarketplaceCreate: (...args) => call("listing", ...args), editMarketplaceListing: value => call("edit-listing", value.id), openExchangeSection: value => call("exchange", value), renderMarketplaceSection: () => h("p", {}, "Existing listing workflow"), openProductAddFlow: value => call("product", value), setForgeSubTab: value => call("forge", value) }) : screen === "home" ? h(Home, { ...props, adaptiveActivity: activity, setActiveTab: value => call("navigate", value), onOpenBusiness: value => call("business", value), onOpenFind: (...args) => call("find", ...args), onReportRestock: () => call("report"), onOpenRestockReports: () => call("browse") }) : h("div", { className: "flow-modal", "data-flow": "addActionSheet", role: "dialog", "aria-label": "Add" },
     h("div", { className: "modal-title-row" }, h("h2", {}, "Add"), h("button", { className: "modal-close-button", "aria-label": "Close", onClick: () => call("close") }, "×")),
-    h("div", { className: "flow-modal-body" }, h(Add, { scope: { ...props, adaptiveActivity: activity, quickAddWizard: { screen: "entry" }, quickAddSellerToolsEnabled: () => Boolean(props.seller), ownerFeatureControls: { kidsCommunity: Boolean(props.kids) }, getCatalogPickerResults: () => [], CommandGlyphIcon: ({seed}) => h(AppNavIcon, { kind: seed }), OWNED_ITEM_PURPOSES: { PERSONAL_COLLECTION: "PERSONAL_COLLECTION", FOR_RESALE: "FOR_RESALE" }, runAddSheetAction: value => call("add", value), closeFlowModal: () => call("close"), openFlipScoutView: (...args) => call("find", ...args), openProductAddFlow: value => call("product", value), openSparkKidPackFlow: value => call("pack", value), setQuickAddPath: value => call("path", value) } })));
+    h("div", { className: "flow-modal-body" }, h(Add, { scope: { ...props, adaptiveActivity: activity, quickAddWizard: { screen: "entry" }, quickAddSellerToolsEnabled: () => Boolean(props.seller), ownerFeatureControls: { kidsCommunity: Boolean(props.kids) }, getCatalogPickerResults: () => [], CommandGlyphIcon: ({seed}) => h(AppNavIcon, { kind: seed }), OWNED_ITEM_PURPOSES: { PERSONAL_COLLECTION: "PERSONAL_COLLECTION", FOR_RESALE: "FOR_RESALE" }, runAddSheetAction: value => call("add", value), closeFlowModal: () => call("close"), openFlipScoutView: (...args) => call("find", ...args), openBusinessForm: value => call("record-form", value), openProductAddFlow: value => call("product", value), openSparkKidPackFlow: value => call("pack", value), setQuickAddPath: value => call("path", value) } })));
   root.render(h("div", { key: revision, className: "app app-command-shell", "data-theme": theme, style: { padding: "16px", minHeight: "100dvh" } }, child));
 };
 window.qaReady = true;
@@ -238,7 +238,7 @@ const homeKeys = page => page.locator("[data-home-card]").evaluateAll(rows => ro
       await page.getByRole("button", { name: /^Report a restock\./ }).click(); assert.deepEqual(await page.evaluate(() => window.qaCalls), [["add", "storeReport"]]);
       const beforeFixture = await page.evaluate(() => localStorage.getItem("ember-and-tide.flip-scout.v1"));
       await page.getByRole("button", { name: /^Record Sale with/ }).click();
-      await expect.poll(() => page.evaluate(() => window.qaCalls)).toEqual([["add", "storeReport"], ["close"], ["find", "records", "sales"]]);
+      await expect.poll(() => page.evaluate(() => window.qaCalls)).toEqual([["add", "storeReport"], ["close"], ["record-form", "sale"]]); // Dec 13 2026 (seller review): opens the sale form itself
       assert.equal(await page.evaluate(() => localStorage.getItem("ember-and-tide.flip-scout.v1")), beforeFixture, "Adaptive rendering and opening a destination never modify saved records");
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "Add fixture fits viewport");
       await page.screenshot({ path: path.join(output, `${prefix}-adaptive-manual-add.png`) });
@@ -289,7 +289,7 @@ const homeKeys = page => page.locator("[data-home-card]").evaluateAll(rows => ro
         assert.equal((await primaryAdd(page).allTextContents())[0], persona === "store" ? "Add store inventory" : "Add selling inventory");
         await expect(page.getByRole("button", { name: /^Record Sale with/ })).toBeVisible();
         await page.getByRole("button", { name: /^Record Sale with/ }).click();
-        await expect.poll(() => page.evaluate(() => window.qaCalls.at(-1))).toEqual(["find", "records", "sales"]);
+        await expect.poll(() => page.evaluate(() => window.qaCalls.at(-1))).toEqual(["record-form", "sale"]);
         await page.locator(".add-anything-more > summary").click();
         await expect(page.getByRole("button", { name: /^Add Expense/ })).toBeVisible();
         await expect(page.getByRole("button", { name: /^Add Mileage/ })).toBeVisible();

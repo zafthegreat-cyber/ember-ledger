@@ -1,3 +1,5 @@
+import { FAMILY_PROGRAM_SHOWN } from "../config/nativeLaunchScope.js";
+
 export const EMBER_ASSIST_THREAD_STORAGE_KEY = "et-ember-assist-thread";
 export const EMBER_ASSIST_CATEGORY = "ember_assist_admin_message";
 
@@ -8,7 +10,7 @@ export const EMBER_ASSIST_ESCALATION_CATEGORIES = [
   "Drop Radar question",
   "Market Watch question",
   "Vault/Business inventory question",
-  "The Spark/Kids Program question",
+  ...(FAMILY_PROGRAM_SHOWN ? ["The Spark/Kids Program question"] : []),
   "Expenses/receipts/mileage question",
   "Account/beta access question",
   "Other",
@@ -43,7 +45,7 @@ const CORE_PROMPTS = [
   "How do I submit a restock report?",
   "What do tiers unlock?",
   "How do I message admin?",
-  "How do I join the Kids Program?",
+  ...(FAMILY_PROGRAM_SHOWN ? ["How do I join the Kids Program?"] : []),
 ];
 
 function safeJsonParse(value, fallback) {

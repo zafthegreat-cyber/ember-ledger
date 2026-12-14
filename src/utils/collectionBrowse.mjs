@@ -1,3 +1,4 @@
+import { savedTotalCost } from "./businessInventoryTotals.mjs";
 import { cardVersionKey, cardVersionLabel } from "./cardVersions.mjs";
 import { collectionCopyDetails } from "./collectionCopyDetails.mjs";
 import { getPortfolioItemValuation } from "./collectionPortfolio.mjs";
@@ -42,8 +43,7 @@ export function copyRecognition(record = {}, { hidden = false } = {}) {
   const parsed = date && timestamp(/^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date}T12:00:00` : date);
   const dateLabel = parsed !== null && parsed !== "" ? new Date(parsed).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "Date not recorded";
   const { storage, identity } = collectionCopyDetails(record);
-  const rawCost = record.allocatedItemCost ?? record.allocatedCost ?? record.totalPurchaseCost ?? record.purchasePrice ?? record.actualPurchasePrice;
-  const cost = rawCost !== "" && rawCost != null && Number.isFinite(Number(rawCost)) ? Number(rawCost) : null;
+  const cost = savedTotalCost(record);
   const currency = record.purchaseCurrency || record.costCurrency || "USD";
   let costLabel = "Cost not recorded";
   if (hidden) costLabel = "Cost hidden";

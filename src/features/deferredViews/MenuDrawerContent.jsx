@@ -3,6 +3,7 @@ import SocialSignInButtons from "../auth/SocialSignIn.jsx";
 import PasswordInput from '../auth/PasswordInput.jsx';
 import { SignupFieldPrivacy } from "../auth/EmailConfirmationHelp.jsx";
 import { useModalFocus } from "../../components/operations/useModalFocus.js";
+import { FAMILY_PROGRAM_SHOWN } from "../../config/nativeLaunchScope.js";
 import MenuNavigation from "./MenuNavigation.jsx";
 import BlockedUsersPanel from "../../components/BlockedUsersPanel.jsx";
 import MenuItemIcon from "./MenuItemIcon.jsx";
@@ -460,7 +461,7 @@ export default function MenuDrawerContent({ scope }) {
                   {!guestPreviewActive ? (
                     <form className="drawer-info-card" onSubmit={saveProfileSettings} noValidate>
                       <strong>Profile Settings</strong>
-                      <p className="compact-subtitle">Your full name is private by default and used for account, Kids Program, and admin review context.</p>
+                      <p className="compact-subtitle">Your full name is private by default and used for account{FAMILY_PROGRAM_SHOWN ? ", Kids Program, and" : " and"} admin review context.</p>
                       <dl className="drawer-status-list">
                         <div><dt>Profile source</dt><dd>{settingsProfilePersistenceLabel}</dd></div>
                         <div><dt>Display name / region</dt><dd>{signedInWithSupabase ? "Code 3 TCG profile" : "Local beta"}</dd></div>
@@ -1060,7 +1061,7 @@ export default function MenuDrawerContent({ scope }) {
                       <button type="button" className="secondary-button" onClick={() => void runSettingsHelpAiAssist()}>Explain alert settings</button>
                     </div>
                     <div className="menu-toggle-list">
-                      {NOTIFICATION_PREFERENCE_ROWS.map((row) => (
+                      {NOTIFICATION_PREFERENCE_ROWS.filter((row) => FAMILY_PROGRAM_SHOWN || row.key !== "kids_program_updates").map((row) => (
                         <label className="toggle-row" key={row.key}>
                           <span>
                             <strong>{row.label}</strong>
@@ -1278,13 +1279,13 @@ export default function MenuDrawerContent({ scope }) {
                   <button type="button" className="drawer-link" onClick={() => runMenuAction(() => setActiveTab("profileProgress"))}>Profile progress</button>
                 </div>
               ), "help")}
-              {renderMenuPullDown("beta_foundations", "Beta Foundations", "Kids Program, trust pages, notifications, membership, and launch links", (
+              {renderMenuPullDown("beta_foundations", "Beta Foundations", FAMILY_PROGRAM_SHOWN ? "Kids Program, trust pages, notifications, membership, and launch links" : "Trust pages, notifications, membership, and launch links", (
                 <div className="drawer-links">
                   <div className="drawer-info-card">
                     <strong>{BETA_MODE_COPY}</strong>
                     <p className="compact-subtitle">SMS, billing, provider integrations, and marketplace auto-posting are intentionally disabled.</p>
                   </div>
-                  <button type="button" className="drawer-link" onClick={() => runMenuAction(() => setActiveTab("kidsProgram"))}>The Spark / Kids Program</button>
+                  {FAMILY_PROGRAM_SHOWN ? <button type="button" className="drawer-link" onClick={() => runMenuAction(() => setActiveTab("kidsProgram"))}>The Spark / Kids Program</button> : null}
                   <button type="button" className="drawer-link" onClick={() => runMenuAction(() => setActiveTab("sponsor"))}>Sponsor / Partner Interest</button>
                   <button type="button" className="drawer-link" onClick={() => runMenuAction(() => setActiveTab("links"))}>Link-in-Bio Page</button>
                   <button type="button" className="drawer-link" onClick={() => runMenuAction(() => setActiveTab("whatsNew"))}>What's New / Changelog</button>

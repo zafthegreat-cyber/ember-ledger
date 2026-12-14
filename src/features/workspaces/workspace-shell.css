@@ -115,6 +115,7 @@
 }
 .code3-workspace-summary > div { min-width: 0; display: grid; gap: 3px; padding: 10px; border-right: 1px solid var(--border-subtle); }
 .code3-workspace-summary > div:last-child { border-right: 0; }
+.code3-workspace-profit-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; color: var(--text-secondary); font-size: 14px; }
 .code3-workspace-summary dt { color: var(--text-muted); font-size: 11px; }
 .code3-workspace-summary dd { margin: 0; color: var(--text-primary); font-size: 20px; font-weight: 850; font-variant-numeric: tabular-nums; }
 
@@ -171,6 +172,9 @@
   .code3-workspace-switcher > summary strong { font-size: 18px; }
   .code3-workspace-home__header { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .code3-workspace-actions .ops-button { flex: 1 1 auto; }
+  .code3-workspace-summary.is-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .code3-workspace-summary.is-four > div:nth-child(2n) { border-right: 0; }
+  .code3-workspace-summary.is-four > div:nth-child(n + 3) { border-top: 1px solid var(--border-subtle); }
 }
 
 @media (min-width: 1180px) {

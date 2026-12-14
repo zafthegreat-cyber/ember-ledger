@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {parse} from '@babel/parser';
 import {readLegacyStorageLocation,writeLegacyStorageLocation} from '../src/utils/legacyStorageMetadata.mjs';
+import {readLegacyPurpose} from '../src/utils/legacyPurposeMetadata.mjs';
 import {readLegacyCatalogIdentity} from '../src/utils/legacyCatalogIdentity.mjs';
 import {readLegacyGradingMetadata} from '../src/utils/legacyGradingMetadata.mjs';
 import {reviewedScreenshotReportFields} from '../src/utils/screenshotReviewExtras.mjs';
@@ -14,7 +15,7 @@ while(pending.length){const node=pending.pop();if(!node||typeof node.type!=='str
 assert.equal(Object.keys(functions).length,names.length);
 assert.equal(Object.keys(constants).length,constantNames.length);
 const rawFactory=new Function('scope',`with(scope){${Object.values(constants).join('\n')}\n${Object.values(functions).join('\n')}return {${names.join(',')}};}`);
-const factory=scope=>rawFactory(Object.assign(scope,{readLegacyGradingMetadata}));
+const factory=scope=>rawFactory(Object.assign(scope,{readLegacyGradingMetadata,readLegacyPurpose}));
 function setup({cloud=false,denied=false,concurrent=false,changedOwner=false,duringRead,duringWrite,beforeLocalPatch}={}){
  const initial={id:'record',workspaceId:'workspace',storageLocation:'Shelf A',actionNotes:writeLegacyStorageLocation('Keep receipt #123','Shelf A'),quantity:3,unitCost:15,marketPrice:99,lastPriceChecked:'latest'};
  const db={id:'record',workspace_id:'workspace',action_notes:initial.actionNotes,quantity:3,unit_cost:15,market_price:111};let writes=0;

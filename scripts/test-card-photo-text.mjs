@@ -187,3 +187,20 @@ test("capital letters stuck to the front of a number are dropped, and a clean re
   assert.equal(voteCardNumbers(["A106/131", "106/131", "107/131", "107/131"])[0].value, "106/131", "read cleanly once, it counts as clean");
   assert.equal(parseCardPhotoText({ nameText: "Staryu", numberText: "WTN E V/EEX020/088" }).number, "020/088", "the upside-down corners give the number");
 });
+
+test("a card held upside down is noticed after the first look and read the right way up (Dec 13 2026)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const reader = readFileSync(new URL("../src/utils/cardPhotoReader.mjs", import.meta.url), "utf8").replace(/\s+/g, " ");
+  const has = (piece, why) => assert.ok(reader.includes(piece), `${why}: missing "${piece}"`);
+  has("const readsLikeACard = (found) => Boolean(found.number) || (trusted(found.name) && !isGenericCardWord(found.name));", "a name or a number says the card is the right way up");
+  has("if (nameIndex && prepared.turnOver && !readsLikeACard(parsed)) {", "only a first look that read neither turns the card around");
+  has('const twoReads = (key) => key === "name0" || key === "number0";', "two reads are enough to tell");
+  has("if (surelyACard(parse())) { heldUpsideDown = true;", "a short name corrected from noise does not turn the card");
+  has("} else { prepared.turnOver(); byKey = firstWay; }", "a card that reads no better turned around is put back as it was");
+  has("if (trusted(together.name) && !otherWayUp) parsed = together;", "a name one read gave loses to one read letter for letter the other way up");
+  has("upsideDown: upsideDown !== heldUpsideDown,", "the result says how the card was held");
+  has("const turnOver = jam || sideways ? null : () => { turnedOver = !turnedOver; };", "a jammed or sideways card is already read both ways");
+  // Every strip is cut from the way the card faces now; only the turned-around reads use the other.
+  const cuts = reader.slice(reader.indexOf("const otherWay = ()"), reader.indexOf("canvases.push(upright); }"));
+  assert.ok(cuts.includes("crop(face(),") && !cuts.includes("crop(upright,"), "no strip is cut from the card as it was first seen");
+});

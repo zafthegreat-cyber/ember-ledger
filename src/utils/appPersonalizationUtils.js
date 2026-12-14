@@ -1,3 +1,5 @@
+import { FAMILY_PROGRAM_SHOWN } from "../config/nativeLaunchScope.js";
+
 const APP_SETUP_MODES = ["collector", "family", "scout", "seller", "admin"];
 const QUICK_ADD_MAX_VISIBLE = 6;
 
@@ -335,7 +337,7 @@ const RECOMMENDATION_BUILDERS = [
     optionKey: "spark",
     title: "Keep The Spark visible on Home?",
     body: "Family mode works best when Kids Program actions remain easy to find.",
-    gate: (context, usage) => (context.familyMode || usage.sparkFocus) && !preferenceIncludes(usage.preferences, "hearth", "spark", context),
+    gate: (context, usage) => FAMILY_PROGRAM_SHOWN && (context.familyMode || usage.sparkFocus) && !preferenceIncludes(usage.preferences, "hearth", "spark", context),
   },
 ];
 

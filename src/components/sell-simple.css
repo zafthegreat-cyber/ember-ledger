@@ -1,0 +1,41 @@
+/* Dec 13 2026 (seller review): the one-page sale form, sales missing a cost, and profit by month. */
+.sale-review-summary dl { display: grid; gap: 0; margin: 0; padding: 4px 14px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--surface-secondary); }
+.sale-review-summary dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border-subtle); }
+.sale-review-summary dl > div:last-child { border-bottom: 0; }
+.sale-review-summary dt { color: var(--text-secondary); font-size: 15px; }
+.sale-review-summary dd { margin: 0; color: var(--text-primary); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sale-review-summary .is-total dt { color: var(--text-primary); font-weight: 700; }
+.sale-review-summary .is-total dd { font-size: 20px; }
+.sale-calculation { grid-column: 1 / -1; }
+.sale-additional-costs summary::before { content: "\25B8"; margin-right: 8px; }
+.sale-additional-costs[open] summary::before { content: "\25BE"; }
+.sale-another-saved { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--surface-secondary); color: var(--text-primary); font-size: 15px; line-height: 1.5; }
+
+.sale-cost-review { margin-block: 12px; }
+.sale-cost-review ul { display: grid; gap: 0; margin: 8px 0 0; padding: 0; list-style: none; }
+.sale-cost-review li { display: grid; gap: 10px; padding: 14px 0; border-top: 1px solid var(--border-subtle); }
+.sale-cost-review li > div:first-child { display: grid; gap: 4px; min-width: 0; }
+.sale-cost-review li strong { color: var(--text-primary); font-size: 16px; overflow-wrap: anywhere; }
+.sale-cost-review li span { color: var(--text-secondary); font-size: 14px; font-variant-numeric: tabular-nums; }
+.sale-cost-review li b { color: var(--text-primary); }
+.sale-cost-review__actions, .sale-cost-review__all { display: flex; flex-wrap: wrap; gap: 8px; }
+.sale-cost-review__actions .ops-button, .sale-cost-review__all .ops-button { min-height: 44px; }
+.sale-cost-review__all:empty { display: none; }
+.sale-review-summary p { margin: 8px 0 0; color: var(--text-secondary); font-size: 14px; }
+.sale-cost-review__ask { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.sale-cost-review__ask > :first-child { flex: 1 1 160px; }
+.sale-cost-review__notice { margin: 10px 0 0; color: var(--text-primary); font-size: 15px; }
+
+.monthly-profit ul { display: grid; gap: 10px; margin: 12px 0; padding: 0; list-style: none; }
+.monthly-profit li { padding: 14px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--surface-primary); }
+.monthly-profit li > header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.monthly-profit h3 { margin: 0; color: var(--text-primary); font-size: 17px; }
+.monthly-profit li > header strong { color: var(--text-primary); font-size: 20px; font-variant-numeric: tabular-nums; }
+.monthly-profit dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 0; }
+.monthly-profit li > p { margin: 10px 0 0; color: var(--text-secondary); font-size: 14px; }
+.monthly-profit dt { color: var(--text-muted); font-size: 12px; }
+.monthly-profit dd { margin: 2px 0 0; color: var(--text-secondary); font-size: 15px; font-variant-numeric: tabular-nums; }
+
+.sell-card-choice { display: grid; gap: 12px; }
+.sell-card-choice p { margin: 0; color: var(--text-secondary); font-size: 15px; line-height: 1.5; }
+.business-sell-pointer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 12px 0 0; color: var(--text-secondary); font-size: 15px; }

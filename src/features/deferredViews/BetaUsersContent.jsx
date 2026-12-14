@@ -297,6 +297,7 @@ export default function BetaUsersContent({ scope }) {
                   className="drawer-field"
                   value={entry.adminNotes || ""}
                   placeholder="Private review note"
+                  maxLength={2000}
                   onChange={(event) => setAdminBetaRequestNote(entry.id, event.target.value)}
                 />
                 <div className="quick-actions">

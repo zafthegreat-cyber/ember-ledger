@@ -111,7 +111,7 @@ match(routeStateSource, /if \(subSection && !allowedBotSections\.includes\(subSe
 for (const emptyCopy of [
   "No cards in your collection yet.",
   "No watched opportunities yet.",
-  "No items ready to sell.",
+  "No sales yet. Record one and it shows here.",
 ]) {
   match(homeSource, new RegExp(emptyCopy.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), `Missing honest empty state: ${emptyCopy}`);
 }

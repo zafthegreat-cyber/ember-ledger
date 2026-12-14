@@ -47,6 +47,8 @@ export function routeStateFromPath(pathname = "") {
               ? "auctions"
               : subSection === "restocks"
                 ? "restocks"
+              : subSection === "records"
+                ? "records"
               : subSection === "sources" || subSection === "integrations"
                 ? "sources"
                 : "deals";
@@ -217,6 +219,7 @@ export function pathFromActiveTab(activeTab = "dashboard", state = {}) {
       appraise: "/find/deal-analysis",
       "buy-offer": "/find/buy-offer",
       sources: "/find/sources",
+      records: "/find/records",
     };
     return routeByView[state.flipScoutView] || "/find/deals";
   }

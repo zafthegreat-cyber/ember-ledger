@@ -50,8 +50,8 @@ const submitted = (destination, patch = {}) => ({ id: 'draft-' + destination, na
 const legacyReaders = {};
 async function loadLegacyReaders() {
   const load = rel => import(require('node:url').pathToFileURL(path.join(root, rel)).href);
-  const [catalog, grading, storage] = await Promise.all(['legacyCatalogIdentity', 'legacyGradingMetadata', 'legacyStorageMetadata'].map(name => load(`src/utils/${name}.mjs`)));
-  Object.assign(legacyReaders, { readLegacyCatalogIdentity: catalog.readLegacyCatalogIdentity, readLegacyGradingMetadata: grading.readLegacyGradingMetadata, readLegacyStorageLocation: storage.readLegacyStorageLocation });
+  const [catalog, grading, storage, purpose] = await Promise.all(['legacyCatalogIdentity', 'legacyGradingMetadata', 'legacyStorageMetadata', 'legacyPurposeMetadata'].map(name => load(`src/utils/${name}.mjs`)));
+  Object.assign(legacyReaders, { readLegacyCatalogIdentity: catalog.readLegacyCatalogIdentity, readLegacyGradingMetadata: grading.readLegacyGradingMetadata, readLegacyStorageLocation: storage.readLegacyStorageLocation, readLegacyPurpose: purpose.readLegacyPurpose, notesWithItemPurpose: purpose.notesWithItemPurpose, savedItemPurpose: purpose.savedItemPurpose });
 }
 
 function harness(options = {}) {

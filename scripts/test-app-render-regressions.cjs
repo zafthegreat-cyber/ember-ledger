@@ -52,6 +52,7 @@ async function checkRenderers() {
     ADMIN_COMMAND_CENTER_FILTERS: ["All"], REVIEW_SECTION_LABELS: {}, BETA_REVIEW_SECTIONS: [],
     suggestions: [], adminReviewFilter: "All", workspaceMarketplaceListings: [], scoutNeedsReviewReports: [], scoutGuessRows: [], tidepoolPosts: [],
     shorelineState: { adminProfileUsers: [{ betaStatus: "approved" }, { appAccess: true }, { betaStatus: "pending" }, { isAdmin: true }] },
+    contactInbox: { inbox: null, status: "ready", error: "" },
     betaReadinessData: { appErrorLogs: [{ id: "synthetic-error" }], auditLogs: [{ id: "synthetic-audit-1" }, { id: "synthetic-audit-2" }] },
     betaAccessAllowedForProfile, buildStoreMapRows: () => [], tidepoolPostNeedsModeration: () => false,
     getPagedItems: (items) => ({ items }), adminReviewPage: 1, marketplaceReviewPage: 1, LONG_LIST_PAGE_SIZE: 20,

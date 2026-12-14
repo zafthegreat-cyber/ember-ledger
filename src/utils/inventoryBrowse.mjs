@@ -2,6 +2,7 @@ import { groupCollectionCopies } from './collectionCopyGroups.mjs';
 import { businessRecordMatchesQuery, filterBusinessInventory } from './businessInventorySearch.mjs';
 import { getRecordGame } from './collectibleGames.mjs';
 import { isReturnedToSeller } from './sellNotices.mjs';
+import { projectedUnitValue } from './businessInventoryTotals.mjs';
 
 export const inventoryName = row => row.name || row.title || row.cardName || row.productName || 'Untitled item';
 export const inventoryType = row => row.productClassification || row.productType || 'Unspecified';
@@ -12,7 +13,7 @@ export function inventoryGroups(records, { available, cost }) {
   return groupCollectionCopies(records).map(group => {
     const quantities = group.records.map(available);
     const costs = group.records.map(cost);
-    const estimates = group.records.map(row => row.projectedResaleMid).filter(value => value !== '' && value != null && Number.isFinite(Number(value)) && Number(value) >= 0).map(Number);
+    const estimates = group.records.map(projectedUnitValue).filter(value => value !== null && value >= 0);
     return { ...group, quantity: quantities.reduce((sum, value) => sum + (Number.isFinite(value) ? value : 0), 0),
       unknownQuantity: quantities.filter(value => !Number.isFinite(value)).length,
       cost: costs.some(Number.isFinite) ? costs.reduce((sum, value) => sum + (Number.isFinite(value) ? value : 0), 0) : null,

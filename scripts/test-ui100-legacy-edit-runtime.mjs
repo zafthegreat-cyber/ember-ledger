@@ -6,6 +6,7 @@ import { reconcileLegacyQuoteEdit, mergeLegacySavedQuoteRecord } from '../src/ut
 import { buildLegacyCatalogIdentityUpdate, readLegacyCatalogIdentity } from '../src/utils/legacyCatalogIdentity.mjs';
 import { readImportSavedDetails } from '../src/utils/importReviewSafety.mjs';
 import { readLegacyStorageLocation } from '../src/utils/legacyStorageMetadata.mjs';
+import { readLegacyPurpose, savedItemPurpose } from '../src/utils/legacyPurposeMetadata.mjs';
 import { gradingDetails } from '../src/utils/gradedCopies.mjs';
 import { readLegacyGradingMetadata, reconcileLegacyGradingEdit } from '../src/utils/legacyGradingMetadata.mjs';
 
@@ -29,7 +30,7 @@ function setup(local, previousCatalogId = '', beforeResponse) {
   let payload = null, writes = 0; const messages = [];
   let server = { id: original.id, name: original.name, quantity: original.quantity, unit_cost: original.unitCost, sale_price: 0, workspace_id: original.workspaceId, owner_user_id: original.ownerUserId, purchase_date: original.purchaseDate, action_notes: original.actionNotes, catalog_product_id: previousCatalogId || null, market_price: 10, market_value: 10, low_price: 8, mid_price: 9, high_price: 12, msrp_price: 5, market_value_source: 'provider', last_price_checked: original.lastPriceChecked };
   const scope = { BETA_LOCAL_MODE: local, items: [{ ...original, catalogProductId: previousCatalogId }], editingItemId: null, itemForm: {}, blankItem: {}, activeWorkspace: { id: original.workspaceId }, activeFlowModal: null, editingItemBaselineRef: { current: null }, reviewedCatalogIdentityRef: { current: { id: 'old-edit', identity: { name: 'stale' } } }, DEFAULT_PERSONAL_WORKSPACE_ID: 'personal', reconcileLegacyQuoteEdit, buildLegacyCatalogIdentityUpdate, readLegacyCatalogIdentity, readImportSavedDetails,
-    readLegacyStorageLocation, gradingDetails, readLegacyGradingMetadata, reconcileLegacyGradingEdit, mergeLegacySavedQuoteRecord, blockGuestSave: () => false, ensureWorkspaceEditor: () => true, isEditingVaultItem: () => false,
+    readLegacyStorageLocation, readLegacyPurpose, savedItemPurpose, gradingDetails, readLegacyGradingMetadata, reconcileLegacyGradingEdit, mergeLegacySavedQuoteRecord, blockGuestSave: () => false, ensureWorkspaceEditor: () => true, isEditingVaultItem: () => false,
     showAppMessage: message => messages.push(message), setVaultToast: message => messages.push(message), setActiveTab: () => {}, itemPurchaserName: item => item.buyer || '',
     resolvePurchaser: form => ({ purchaserName: form.buyer || '', purchaserId: form.purchaserId || '' }), normalizedInventoryProductType: form => form.productType || '', normalizeInventoryDestination: () => 'forge',
   };

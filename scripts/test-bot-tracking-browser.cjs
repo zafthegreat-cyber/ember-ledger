@@ -410,7 +410,12 @@ async function actualAppCase(browser, fixture, testCase) {
     const controls = page.getByRole("region", { name: "Admin display controls", exact: true });
     await expect(controls).toBeVisible({ timeout: 45000 });
     await controls.getByRole("button", { name: "Admin", exact: true }).click(); await expect(tracker(page)).toBeVisible();
-    const before = await botState(page); const appBaseline = await page.evaluate(() => localStorage.getItem("et-tcg-beta-data"));
+    // The app's first save lands 400 ms after loading settles, and it files the seeded records
+    // under their workspace. Copy them only once that save is in, or the workspace fields later
+    // look like a change (same race as test-menu-drawer-browser.cjs; CI on 6bbd40c, Dec 13 2026).
+    const appRecords = () => page.evaluate(() => localStorage.getItem("et-tcg-beta-data"));
+    await expect.poll(async () => { const data = JSON.parse(await appRecords()); return [...data.items, ...data.sales, ...data.expenses].every(row => row.workspaceId); }, { message: "The app's first save files the seeded records under their workspace", timeout: 15000 }).toBe(true);
+    const before = await botState(page); const appBaseline = await appRecords();
     await assertLayout(page);
     await page.screenshot({ path: path.join(output, `${testCase.width}-${testCase.theme}-actual-app-list.png`), fullPage: true });
     await openTask(page, "qa-task-polar-second");

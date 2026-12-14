@@ -1,3 +1,4 @@
+import { FAMILY_PROGRAM_SHOWN } from "../../config/nativeLaunchScope.js";
 import StripeSandboxBilling from "../../components/StripeSandboxBilling.jsx";
 import { isNativePlatform } from "../../native/nativeRuntime.js";
 
@@ -78,7 +79,7 @@ export default function MembershipContent({ scope }) {
       },
       {
         title: "Family and community",
-        detail: "Community read/report, The Spark view, Business Assistant prompts, and safety basics stay included.",
+        detail: `Community read/report, ${FAMILY_PROGRAM_SHOWN ? "The Spark view, " : ""}Business Assistant prompts, and safety basics stay included.`,
         meta: "Safe",
         icon: "spark",
         tone: "gold",
@@ -145,7 +146,7 @@ export default function MembershipContent({ scope }) {
             { key: "vault", icon: "vault", label: "Vault", title: "Core app", detail: "Collection basics", action: () => setActiveTab("vault") },
             { key: "scout", icon: "scout", label: "Restocks", title: "Fair reports", detail: "Watch limits", action: () => setActiveTab("scout") },
             { key: "exchange", icon: "market", label: "Exchange", title: "Seller tiers", detail: "No checkout", action: () => setActiveTab("market") },
-            { key: "spark", icon: "spark", label: "Spark", title: "Family support", detail: "Access path", action: () => setActiveTab("kidsProgram") },
+            ...(FAMILY_PROGRAM_SHOWN ? [{ key: "spark", icon: "spark", label: "Spark", title: "Family support", detail: "Access path", action: () => setActiveTab("kidsProgram") }] : []),
             { key: "you", icon: "account", label: "You", title: "Plan controls", detail: "Profile and billing", action: () => setActiveTab("menu") },
             { key: "help", icon: "help", label: "Help", title: "Support", detail: "Beta questions", action: () => openUtilityPage("help") },
           ]}

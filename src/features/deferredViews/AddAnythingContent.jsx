@@ -74,6 +74,7 @@ export default function AddAnythingContent({ scope }) {
     money,
     normalizeBarcodeValue,
     openFlipScoutView,
+    openBusinessForm,
     openProductAddFlow,
     openPurchaserManager,
     openQuickAddManualItemFlow,
@@ -957,13 +958,17 @@ export default function AddAnythingContent({ scope }) {
       closeFlowModal({ force: true });
       window.setTimeout(() => openFlipScoutView(screen, subview), 0);
     };
+    const openRecordForm = (type) => {
+      closeFlowModal({ force: true });
+      window.setTimeout(() => openBusinessForm(type), 0);
+    };
     const defaultEntryOptions = [
       ...(onOpenCardPhoto ? [{ key: "scan-card", title: presentation.isCollector ? "Photo of one card" : "Scan a card", ariaLabel: presentation.isCollector ? "Photo of one card. Take a photo; the app reads the name and card number and shows matches to confirm." : "Scan a card. Take a photo; the app reads the name and card number and shows matches to confirm.", icon: "scan", tone: "vault", onClick: () => { closeFlowModal({ force: true }); window.setTimeout(onOpenCardPhoto, 0); } }] : []),
       { key: "scan-listing", title: presentation.isCollector ? "Other scans" : "Scan Listing", ariaLabel: presentation.isCollector ? "Other scans. Barcodes, graded slabs, receipts, screenshots and more." : "Scan Listing. Start a review-first scan or screenshot workflow.", icon: "scan", tone: "search", onClick: () => setQuickAddPath("scanAnything") },
       { key: "analyze-deal", title: "Analyze Deal", ariaLabel: "Analyze Deal. Review costs, resale assumptions, profit, and ROI.", icon: "find", tone: "search", onClick: () => openFindAction("appraise") },
       { key: "record-purchase", title: "Record Purchase", ariaLabel: "Record Purchase. Create a purchase and split it into lots or items.", icon: "clipboard", tone: "forge", onClick: () => openFindAction("records", "purchases") },
       { key: "add-collection-item", title: presentation.isCollector ? "Search for a card" : "Add to my collection", ariaLabel: presentation.isCollector ? "Search for a card by name and add it to my collection." : "Add to my collection with a personal collection purpose.", icon: presentation.isCollector ? "search" : "inventory", tone: "vault", onClick: () => { closeFlowModal({ force: true }); window.setTimeout(() => openProductAddFlow({ source: "global-add-collection", seed: { ownedItemPurpose: OWNED_ITEM_PURPOSES.PERSONAL_COLLECTION }, destinations: { vault: true } }), 0); } },
-      { key: "record-sale", title: "Record Sale", ariaLabel: "Record Sale with proceeds, fees, shipping, and realized profit.", icon: "sell", tone: "forge", onClick: () => openFindAction("records", "sales") },
+      { key: "record-sale", title: "Record Sale", ariaLabel: "Record Sale with proceeds, fees, shipping, and realized profit.", icon: "sell", tone: "forge", onClick: () => openRecordForm("sale") },
       ...(onOpenSellTrade ? [{ key: "sell-or-trade", title: "Sell or trade", ariaLabel: "Sell or trade. Open your existing listing and trade tools.", icon: "sell", tone: "forge", onClick: () => { closeFlowModal({ force: true }); window.setTimeout(onOpenSellTrade, 0); } }] : []),
     ];
     const moreEntryOptions = [
@@ -974,8 +979,8 @@ export default function AddAnythingContent({ scope }) {
       { key: "request-missing-item", title: "Request Missing Item", ariaLabel: "Request a missing catalog item.", icon: "search", tone: "search", onClick: openQuickAddMissingProduct },
       { key: "add-auction", title: "Add Auction", ariaLabel: "Add Auction with timing, fees, risk, and a maximum bid.", icon: "calendar", tone: "search", onClick: () => openFindAction("auctions", "new") },
       { key: "add-resale-inventory", title: presentation.isStore ? "Add store inventory" : "Add selling inventory", ariaLabel: presentation.isStore ? "Add store inventory with cost basis and a resale purpose." : "Add selling inventory with cost basis and a resale purpose.", icon: "inventory", tone: "forge", onClick: () => { closeFlowModal({ force: true }); window.setTimeout(() => openProductAddFlow({ source: "global-add-resale", seed: { ownedItemPurpose: OWNED_ITEM_PURPOSES.FOR_RESALE }, destinations: { forge: Boolean(activeForgeWorkspace), vault: !activeForgeWorkspace } }), 0); } },
-      { key: "add-expense", title: "Add Expense", ariaLabel: "Add Expense business record.", icon: "business", tone: "forge", onClick: () => openFindAction("records", "expenses") },
-      { key: "add-mileage", title: "Add Mileage", ariaLabel: "Add Mileage for a sourcing, pickup, delivery, or event trip.", icon: "map", tone: "forge", onClick: () => openFindAction("records", "mileage") },
+      { key: "add-expense", title: "Add Expense", ariaLabel: "Add Expense business record.", icon: "business", tone: "forge", onClick: () => openRecordForm("expense") },
+      { key: "add-mileage", title: "Add Mileage", ariaLabel: "Add Mileage for a sourcing, pickup, delivery, or event trip.", icon: "map", tone: "forge", onClick: () => openRecordForm("mileage") },
       { key: "add-receipt", title: "Add Receipt", ariaLabel: "Add Receipt and review it before linking records.", icon: "clipboard", tone: "forge", onClick: () => setQuickAddPath("receipt") },
       ownerFeatureControls.kidsCommunity && familyVisible ? { key: "add-kids-pack", title: "Add Kids Pack", ariaLabel: "Add a parent-guided Kids and Community pack record.", icon: "spark", tone: "spark", onClick: () => { closeFlowModal({ force: true }); window.setTimeout(() => openSparkKidPackFlow({ source: "global-add" }), 0); } } : null,
     ].filter(Boolean);

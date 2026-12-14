@@ -56,7 +56,7 @@ function readInitialDestination(fallback = {}) {
     "deal-feed": "deals", deals: "deals", ebay: "ebay", "ebay-search": "ebay",
     "saved-searches": "rules", rules: "rules", "deal-analysis": "appraise", analyze: "appraise",
     "buy-offer": "buy-offer",
-    auctions: "auctions", restocks: "restocks", sources: "sources", integrations: "sources",
+    auctions: "auctions", restocks: "restocks", sources: "sources", integrations: "sources", records: "records",
   }[segments[1]] : "";
   const queryView = new URLSearchParams(window.location.search).get("view") || "";
   const screen = stored?.screen || routeView || queryView || fallback.screen || "deals";

@@ -11,6 +11,7 @@ import ExternalWebLink from "../../components/ExternalWebLink.jsx";
 import { gradingDetails } from "../../utils/gradedCopies.mjs";
 import GradingFields from "../../components/GradingFields.jsx";
 import "./vault-edit-form.css";
+import { notesWithoutPurpose } from "../../utils/legacyPurposeMetadata.mjs";
 import { cardLanguageBadge, cardLanguageChoices, cardLanguagePriceLine, cardLanguagePriceNote, catalogLanguageFor, catalogPriceFitsCopy, languageForCatalogCard, normalizeCardLanguage } from "../../utils/cardLanguage.mjs";
 import { MASTER_CARD_VARIANT_LABELS, MASTER_CARD_CONDITION_LABELS, INFO_TOOLTIP_COPY, PURCHASER_NAME_MAX_LENGTH, PERSON_TYPE_OPTIONS, normalizeCollectorShowcaseKind, COLLECTOR_SHOWCASE_KIND_LABELS, sealedProductFrameMeta, collectorShowcaseRarityLabel, collectorShowcaseRarityTone, collectorShowcaseInitials, COLLECTOR_SHOWCASE_RARITY_HELPER, inventoryGroupEntries, summarizeBreakdownRows, itemPurchaserName, hasValue, money, inventoryEntryLabel, shortDate, vaultItemDisplayImage, forgePhysicalLocationLabel, getCatalogImage, statusClass, gradeAssistRecordKey, loadGradeAssistDraft, isWishlistLikeVaultItem, vaultItemSetLabel, vaultItemTypeLabel, vaultItemLocationLabel, friendlyInventoryLabel, vaultCardNumberLabel, vaultVariantLabel, collectorVisualTypeLabel, detectCollectorItemVisualType, vaultStatusLabel, vaultStatusShown, normalizeVaultStatus, vaultItemLastUpdatedLabel, gradeAssistValueComparison, saveGradeAssistDraft, isInventorySealedProduct, inferMasterCardVariantType, renderGenericProductImageFallback, getImageSourceLabel, VAULT_STATUS_OPTIONS, CATEGORIES, VAULT_CONDITIONS, VAULT_STORAGE_LOCATIONS, STATUSES, FORGE_PHYSICAL_LOCATION_OPTIONS, isCatalogCardProduct } from "./vaultItemHelpers.jsx";
 
@@ -1023,7 +1024,7 @@ function VaultItemDetailContent({ item, marketItem, masterCard, setSummary, link
   const languageLabel = item.language || item.cardLanguage || item.card_language || item.printLanguage || item.print_language || "Language not set yet.";
   const languagePriceNote = cardLanguagePriceNote(item.language || item.cardLanguage || item.card_language, Boolean(valuation.marketKnownQuantity));
   const collectorNotes = item.collectorNotes || item.collector_notes || item.notes || item.note || "";
-  const memoryStory = item.memoryStory || item.memory_story || item.story || item.memory || item.actionNotes || item.action_notes || "";
+  const memoryStory = item.memoryStory || item.memory_story || item.story || item.memory || notesWithoutPurpose(item.actionNotes || item.action_notes || "");
   const kidSafeNotes = item.kidSafeNotes || item.kid_safe_notes || item.familyNotes || item.family_notes || "";
   const profileDateAdded = item.dateAdded || item.addedAt || item.createdAt || item.created_at || "";
   const profileQuickDetails = [
@@ -1098,7 +1099,7 @@ function VaultItemDetailContent({ item, marketItem, masterCard, setSummary, link
     ["Collector Notes", collectorNotes],
     ["Memory / Story", memoryStory],
     ["Kid Safe Notes", kidSafeNotes],
-    ["Action Notes", item.actionNotes || item.action_notes],
+    ["Action Notes", notesWithoutPurpose(item.actionNotes || item.action_notes || "")],
     ["Source", item.sourceType || item.source || item.sourceLocation || item.externalProductSource],
   ].filter(([, value]) => hasValue(value));
   const identifierDetails = [
@@ -2106,7 +2107,7 @@ function CompactInventoryCard({
         <p><strong>Planned Profit:</strong> {valuation.estimatedProfitAtPlannedPrice === null ? "Unknown" : money(valuation.estimatedProfitAtPlannedPrice)}</p>
         {item.listingPlatform && <p><strong>Listing:</strong> {item.listingPlatform}</p>}
         {item.listedPrice > 0 && <p><strong>Listed Price:</strong> {money(item.listedPrice)}</p>}
-        {item.actionNotes && <p><strong>Action:</strong> {item.actionNotes}</p>}
+        {notesWithoutPurpose(item.actionNotes || "") && <p><strong>Action:</strong> {notesWithoutPurpose(item.actionNotes)}</p>}
       </div>
 
       <div className="compact-links">

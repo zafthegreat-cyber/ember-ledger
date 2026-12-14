@@ -87,14 +87,18 @@ test('1,2,4,30: real Inventory UI starts available, expands original lots, offer
 test('9–12,51–53: actual sale wizard prevents overselling early and saves only original inventory linkage after complete review',()=>environment(async root=>{
   const state={inventory:rows,sales,purchases:[],lots:[]};let saved;
   await act(async()=>root.render(React.createElement(RecordForm,{type:'sale',seed:{inventoryItemId:'a'},state,onSave:async(collection,record)=>{saved={collection,record};return record;},onCancel:()=>{}})));
-  assert.equal(field('Inventory item').querySelector('option[value="sold"]').disabled,true);
-  assert.match(field('Inventory item').options[field('Inventory item').selectedIndex].textContent,/2026-01-01 · Shelf A/);
-  await setValue(field('Quantity sold'),'3');assert.match(document.querySelector('.ops-field-error').textContent,/Only 2/);assert.equal(button('Continue').disabled,true);assert.equal(saved,undefined);
-  await setValue(field('Quantity sold'),'2');await setValue(field('Sale price — transaction total'),'100');await setValue(field('Sales channel'),'Local event');
-  assert.match(document.body.textContent,/\$50\.00 per item × 2/);
-  await click('Continue');assert.ok(document.querySelector('.sale-additional-costs'));assert.equal(document.querySelector('.sale-additional-costs').open,false);
-  await setValue(field('Selling fees'),'5');await click('Continue');
-  const review=document.querySelector('.sale-review-summary').textContent;for(const text of ['Collector Box','Quantity sold2','Local event','$100.00','$5.00'])assert.ok(review.includes(text),text);
+  // Dec 13 2026 (seller review): the sale is one page; the profit updates as you type.
+  const item=()=>field('What did you sell?');
+  assert.equal(item().querySelector('option[value="sold"]').disabled,true);
+  assert.match(item().options[item().selectedIndex].textContent,/2026-01-01 · Shelf A/);
+  assert.equal(button('Continue'),undefined);
+  await setValue(field('How many?'),'3');assert.match(document.querySelector('.ops-field-error').textContent,/Only 2/);assert.equal(button('Save sale').disabled,true);assert.equal(button('Save and add another').disabled,true);assert.equal(saved,undefined);
+  await setValue(field('How many?'),'2');await click('Save sale');assert.equal(saved,undefined);assert.match(document.body.textContent,/Enter what it sold for, or 0 if you gave it away/);
+  await setValue(field('Sold for'),'100');await setValue(field('Where it sold'),'Local event');
+  assert.match(document.body.textContent,/\$50\.00 each × 2/);
+  assert.ok(document.querySelector('.sale-additional-costs'));assert.equal(document.querySelector('.sale-additional-costs').open,false);
+  await setValue(field('Selling fees'),'5');
+  const review=document.querySelector('.sale-review-summary').textContent;for(const text of ['You keep$95.00','You paid$20.00','Profit$75.00'])assert.ok(review.includes(text),text);
   assert.equal(saved,undefined);await click('Save sale');assert.equal(saved.collection,'sales');assert.equal(saved.record.inventoryItemId,'a');assert.equal(saved.record.quantitySold,'2');assert.equal(saved.record.grossSalePrice,'100');assert.equal(saved.record.allocatedCostOfGoodsSold,20);
 }));
 

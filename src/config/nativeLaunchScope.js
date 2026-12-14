@@ -18,6 +18,10 @@ export function isHiddenInNativeApp(tab, native = NATIVE_BUILD) {
   return Boolean(native) && NATIVE_HIDDEN_TABS.has(String(tab || ""));
 }
 
+// The kids and family program (The Spark, and the earlier Little Sparks requests). The privacy policy
+// says the phone apps do not include it, so there nothing offers it, names it or loads a request.
+export const FAMILY_PROGRAM_SHOWN = !isHiddenInNativeApp("kidsProgram");
+
 // Allow existing catalog providers, hosted inspection images and owner uploads.
 export function nativeAllowsRemoteProductImage(url, native = NATIVE_BUILD) {
   if (!native || !url) return true;
