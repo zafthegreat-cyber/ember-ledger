@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import pg from "pg";
-import { LITTLE_SPARKS_LIMITS, littleSparksPayload } from "../src/utils/littleSparks.mjs";
+
+// What the Little Sparks form sent, and the lengths it allowed. The app has no such form any more, but copies
+// opened or installed before Dec 14 2026 still send this, so the server's rules are tested against it.
+const LITTLE_SPARKS_LIMITS = { guardianName: 120, email: 254, childNickname: 60, cityArea: 120, hopedProducts: 1000, applicationNote: 1000 };
+const littleSparksPayload = (form) => Object.fromEntries(Object.entries(form).map(([key, value]) => [key, typeof value === "boolean" ? value : String(value ?? "").trim()]));
 
 // Little Sparks family applications (20261213220000_little_sparks_private_review.sql), run on the
 // real migrations it builds on. The first half shows what the May rules allowed; the second half
@@ -176,7 +180,6 @@ try {
 
   const rpc = async (name, args = []) => (await db.query(`select public.${name}(${args.map((_, index) => `$${index + 1}`).join(",")}) as value`, args)).rows[0].value;
   const send = (form) => rpc("submit_little_sparks_application", [JSON.stringify(form)]);
-  // Built by the app's own code, so the form and the server are checked against each other.
   const form = (changes = {}) => littleSparksPayload({ guardianName: " Jo Parent ", email: "jo@example.test", childNickname: "Sam", childAge: "7", cityArea: "Norfolk", hopedProducts: "A starter deck", applicationNote: "First deck",
     guardianConfirmed: true, inventoryLimitedAck: true, quantityLimitAck: true, antiResaleAck: true, ...changes });
 
