@@ -310,9 +310,9 @@ end
 $do$;
 
 comment on table catalog_private.catalog_search_keys is
-  'What catalog searches filter, sort and count on, one row per live item of master_catalog_items, with its ids and codes, kept by triggers on master_catalog_items and master_catalog_identifiers (20261130010000, 20261213200000). No row security, outside the API, so the planner can read its statistics (20261130030000).';
+  'What catalog searches filter, sort and count on, one row per live item of master_catalog_items, with its ids and codes, kept by triggers on master_catalog_items and master_catalog_identifiers (20261130010000, 20261213230000). No row security, outside the API, so the planner can read its statistics (20261130030000).';
 comment on view public.catalog_search_all_games is
-  'Catalog search, every game and language (language, then game, are the last columns before the sort columns). App builds from Nov 29 2026 read this. Filters, sorts and counts from catalog_private.catalog_search_keys alone, then looks up the other fields for the rows returned only (20261213200000). sort_last_verified, sort_name and sort_set_name repeat last_verified_at, name and set_name for a sort that collects the matches first (20261212230000).';
+  'Catalog search, every game and language (language, then game, are the last columns before the sort columns). App builds from Nov 29 2026 read this. Filters, sorts and counts from catalog_private.catalog_search_keys alone, then looks up the other fields for the rows returned only (20261213230000). sort_last_verified, sort_name and sort_set_name repeat last_verified_at, name and set_name for a sort that collects the matches first (20261212230000).';
 
 -- 3. The triggers. They write the copy in the same transaction as the change.
 create or replace function public.catalog_search_keys_sync()

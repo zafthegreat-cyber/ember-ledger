@@ -995,7 +995,7 @@ try {
     // Every other card's sort number is unchanged: the rows compared above hold them all.
   }
   // ---- Searches count and sort from the copy alone, and barcodes and item ids are looked up by index
-  // (20261213200000_catalog_search_copy_answers_alone.sql): the copy also holds each item's app id, rarity and
+  // (20261213230000_catalog_search_copy_answers_alone.sql): the copy also holds each item's app id, rarity and
   // codes, and the view looks up everything else for the rows it returns. Same rows for every caller. ----
   {
     // The identifier kinds the real table allows (20260510190000_master_catalog_market_foundation.sql).
@@ -1034,7 +1034,7 @@ try {
       { barcode: null, upc: null, sku: null, external_product_id: null, tcgplayer_product_id: null },
     ], "before: the view shows each item's own code, else its first identifier that was not rejected");
 
-    const migration = "20261213200000_catalog_search_copy_answers_alone.sql";
+    const migration = "20261213230000_catalog_search_copy_answers_alone.sql";
     // It stops on a view it does not know, and leaves everything as it was.
     await db.query("begin");
     await db.query("create or replace view public.catalog_search_all_games with (security_invoker = true) as " + (await one("select pg_get_viewdef('public.catalog_search_all_games'::regclass, true) d")).d.replace(/;\s*$/, " AND k.name <> 'nothing'"));
@@ -1151,11 +1151,11 @@ try {
     equal([(await all(`select name from ${allGames} where tcgplayer_product_id = '594002'`)).map((row) => row.name), await findShivan("etali"), await copyDrift(), await codeDrift()],
       [["Etali, Primal Storm"], ["Etali, Primal Storm"], 0, 0], "a card the daily job adds is found by name and by TCGplayer id, and the copy matches");
 
-    // ---- The copy's words stay in memory (20261213210000_catalog_search_copy_preload.sql). ----
+    // ---- The copy's words stay in memory (20261213233000_catalog_search_copy_preload.sql). ----
     await db.query(`create table cron.calls (name text, schedule text, command text);
       create or replace function cron.schedule(text, text, text) returns bigint language sql as 'insert into cron.calls values ($1, $2, $3); select 1::bigint'`);
-    await applyFile("20261213210000_catalog_search_copy_preload.sql");
-    await applyFile("20261213210000_catalog_search_copy_preload.sql");
+    await applyFile("20261213233000_catalog_search_copy_preload.sql");
+    await applyFile("20261213233000_catalog_search_copy_preload.sql");
     equal(await all("select distinct * from cron.calls"), [{ name: "catalog-search-preload", schedule: "2-59/5 * * * *", command: "select catalog_private.catalog_search_preload()" }], "it is scheduled every 5 minutes under one name");
     const preload = async () => Number((await one("select catalog_private.catalog_search_preload() n")).n);
     const pages = Number((await one(`select sum(pg_relation_size(c.oid) / 8192) n from pg_class c join pg_am a on a.oid = c.relam left join pg_index i on i.indexrelid = c.oid
