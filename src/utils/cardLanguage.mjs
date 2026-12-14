@@ -230,6 +230,9 @@ const SLAB_WORDS = [
 // "SM12a 001/173"). English cards print three capitals and a language code there ("MEW EN 025/165"),
 // so the letters-and-digit codes are Japanese (or Korean or Traditional Chinese, which print the same).
 const JAPANESE_CODE_BEFORE_NUMBER = /\b((?:SV|SM|S|M|XY|BW)\d{1,2}[A-Z+]?)[\s:.]{1,3}(\d{3})\s?\/\s?(\d{3})\b/gi;
+// Dec 13 2026 (owner's scans): the set mark of Darkness Ablaze is read as "M7" ("M7 093/189"), and
+// its cards were looked up as Japanese. Words that only an English card prints settle it.
+const ENGLISH_CARD_WORDS = /\b(?:weakness|resistance|retreat|evolves\s+from|your\s+opponent|your\s+turn|this\s+pok[eé]mon|damage)\b/i;
 
 /**
  * The language a scanned card shows.
@@ -239,7 +242,8 @@ const JAPANESE_CODE_BEFORE_NUMBER = /\b((?:SV|SM|S|M|XY|BW)\d{1,2}[A-Z+]?)[\s:.]
  *   source "slab"      the slab's label names the language ("2023 POKEMON JAPANESE SV2a ...")
  *          "code"      the code beside the number ("MEW EN 025/165", "PAF FR 232/091")
  *          "set code"  a Japanese set code beside the number ("SV2a 025/165"): Japanese, with
- *                      check true, since Korean and Traditional Chinese cards print the same
+ *                      check true, since Korean and Traditional Chinese cards print the same.
+ *                      Not when the card also has English card words on it ("weakness", "retreat")
  *          ""          nothing said: English, as before
  */
 export function cardLanguageFromScan({ text = "", slab = false } = {}) {
@@ -262,6 +266,7 @@ export function cardLanguageFromScan({ text = "", slab = false } = {}) {
   }
   const voted = [...votes.entries()].sort((a, b) => b[1] - a[1])[0];
   if (voted) return { language: voted[0], source: "code", check: false, setCode: "" };
+  if (ENGLISH_CARD_WORDS.test(body)) return none;
   const codes = new Map();
   for (const match of body.matchAll(JAPANESE_CODE_BEFORE_NUMBER)) {
     const code = match[1];

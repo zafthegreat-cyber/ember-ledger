@@ -338,7 +338,7 @@ function closeWord(a = "", b = "") {
  * comes from one read only, so the number most reads agree on wins; a tie goes to the read listed
  * first. Each read counts a number once. Returns the numbers, best first.
  */
-export function voteCardNumbers(reads = []) {
+export function voteCardNumbers(reads = [], seenNumbers = []) {
   const tally = new Map();
   reads.forEach((text, order) => {
     const seen = new Set();
@@ -352,11 +352,40 @@ export function voteCardNumbers(reads = []) {
       tally.set(key, entry);
     }
   });
+  // Dec 13 2026: the number reader (cardNumberNet.mjs) is a second opinion of another kind. On 360
+  // cards the two gave the same number 282 times, right every time. Where they differ, each read
+  // of the text reader counts about as much as the number reader being three times as sure, so a
+  // clear look beats one or two stray reads and loses to three that agree.
+  if (seenNumbers.length) {
+    const seen = new Map(seenNumbers.map((entry) => [plainNumber(entry.number), entry]));
+    const known = new Set();
+    for (const entry of tally.values()) {
+      const key = plainNumber(entry.number.value);
+      known.add(key);
+      // It knows no letters (a promo's "BW11" looks like "8/11" to it), so it has no say against a
+      // number with letters in it.
+      const lettered = /^[A-Z]/i.test(entry.number.value);
+      entry.weight = Math.log(Math.max(seen.get(key)?.sure || 0, lettered ? 0.5 : 0) + 0.02) + (entry.clean ? 1.2 : 0.5) * entry.votes;
+    }
+    for (const entry of seenNumbers) {
+      if (!numberIsPlain(entry) || known.has(plainNumber(entry.number))) continue;
+      tally.set(entry.number, { number: { value: entry.number, kind: "fraction" }, votes: 0, order: reads.length, place: tally.size, clean: true, weight: Math.log(entry.sure) });
+    }
+    return [...tally.values()].sort((a, b) => b.weight - a.weight || b.clean - a.clean || b.votes - a.votes || a.order - b.order || a.place - b.place).map((entry) => entry.number);
+  }
   return [...tally.values()].sort((a, b) => b.clean - a.clean || b.votes - a.votes || a.order - b.order || a.place - b.place).map((entry) => entry.number);
 }
 
-export function parseCardPhotoText({ nameText = "", numberText = "", numberReads = [], fullText = "", extraNameTexts = [], nameIndex = null } = {}) {
+// The number reader knows digits only: "TG06/TG30" is "06/30" to it and "92a/108" is "92/108",
+// and that is the same number.
+const plainNumber = (value = "") => String(value).toUpperCase().split("/").map((part) => part.replace(/^(?:TG|GG|SV|RC|H)(?=\d)/, "").replace(/(\d)[A-Z]$/, "$1").replace(/^0+(?=\d)/, "")).join("/");
+
+/** True when the number reader saw this number plainly enough to take it as read. */
+export const numberIsPlain = (entry) => Boolean(entry) && entry.sure >= 0.6 && entry.seen >= 0.25;
+
+export function parseCardPhotoText({ nameText = "", numberText = "", numberReads = [], seenNumbers = [], fullText = "", extraNameTexts = [], nameIndex = null } = {}) {
   // numberReads: the separate reads of the card's bottom, best first; they vote (voteCardNumbers).
+  // seenNumbers: what the number reader saw there, surest first; it votes too.
   const reads = numberReads.filter((text) => String(text || "").trim());
   if (reads.length && !numberText) numberText = reads.join("\n");
   // Nov 24 2026: with the catalog's card names loaded, each read name is corrected to
@@ -372,7 +401,7 @@ export function parseCardPhotoText({ nameText = "", numberText = "", numberReads
     const known = names.findIndex((name) => isKnownCardName(name, nameIndex));
     if (known > 0) names = [names[known], ...names.slice(0, known), ...names.slice(known + 1)];
   }
-  const numbers = [...(reads.length ? voteCardNumbers(reads) : findCardNumbers(numberText)), ...findCardNumbers(fullText)];
+  const numbers = [...(reads.length || seenNumbers.length ? voteCardNumbers(reads.length ? reads : [numberText], seenNumbers) : findCardNumbers(numberText)), ...findCardNumbers(fullText)];
   const seen = new Set();
   const suggestions = [];
   const add = (type, value, label) => {
@@ -392,7 +421,7 @@ export function parseCardPhotoText({ nameText = "", numberText = "", numberReads
   // Nov 24 2026: when the number strip was read but held no number, a number found
   // elsewhere on the card (attack damage, HP, flavour text) is only a guess. It stays
   // in the search text, but the read is not called certain, so nothing searches on its own.
-  const numberIsGuess = Boolean(number) && Boolean(String(numberText).trim()) && !findCardNumbers(numberText).length;
+  const numberIsGuess = Boolean(number) && Boolean(String(numberText).trim()) && !findCardNumbers(numberText).length && !seenNumbers.some((entry) => numberIsPlain(entry) && entry.number === number);
   const found = (name ? 1 : 0) + (number && !numberIsGuess ? 1 : 0);
   return {
     query,

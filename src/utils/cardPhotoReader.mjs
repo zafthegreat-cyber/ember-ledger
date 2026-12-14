@@ -7,7 +7,9 @@
 // 4. Turns the text into a search like "Charizard ex 125/197".
 // The photo, crops and text never leave the device; only the reviewed search does.
 import { validateProductPhotoFile, PRODUCT_PHOTO_LIMITS } from "./productPhotoLookup.mjs";
-import { findCardClues, isGenericCardWord, parseCardPhotoText } from "./cardPhotoText.mjs";
+import { findCardClues, isGenericCardWord, numberIsPlain, parseCardPhotoText } from "./cardPhotoText.mjs";
+import { CARD_NUMBER_NET } from "./cardNumberNet.mjs";
+import { readCardNumbers, warmNumberReader } from "./cardNumberReader.mjs";
 import { isKnownCardName } from "./cardNameSnap.mjs";
 import { findSlabInCardText, parseSlabLabel } from "./slabLabelText.mjs";
 import { CAMERA_ASSIST, captureRect, findCardInView } from "./cardCameraAssist.mjs";
@@ -18,6 +20,8 @@ export const CARD_PHOTO_READER = Object.freeze({
   // 20 s once the text reader is loaded, 40 s for the first scan, which also loads it.
   cardTimeoutMs: 20_000,
   cardColdTimeoutMs: 40_000,
+  // Dec 13 2026: past the limit a card gets this long to finish with what was read so far.
+  wrapUpMs: 4_000,
   // Fractions of the card's height. Pokémon, Lorcana and Magic print the name at
   // the top and the number at the bottom; One Piece prints its code bottom right.
   nameBand: [0.025, 0.155],
@@ -105,6 +109,7 @@ export function warmCardReader({ workerUrl } = {}) {
     // Nov 29 2026 (speeds): the name lists the first read uses are fetched now too, not in the middle of that read.
     void loadCardNameIndex();
     void loadDexNames();
+    warmNumberReader();
     scheduleIdleClose(url);
   } catch { /* warming is only a head start */ }
 }
@@ -431,9 +436,11 @@ export async function prepareCardCrops(file, { framed = false, staged = false } 
   // Dec 13 2026 (5 of 120 of the owner's scans were upside down): turnOver() makes every crop
   // come from the card turned around, so a card held upside down gets the same reads as any other.
   let turnedOver = false;
+  const uprights = [];
   for (const [index, turn] of (jam ? [] : turns).entries()) {
     const upright = uprightCard(source, card, turn, S.uprightMaxSide);
     const cw = upright.width, ch = upright.height;
+    uprights.push(upright);
     let turned = null;
     const flipped = () => {
       if (!turned) { turned = turnAround(upright); canvases.push(turned); }
@@ -523,6 +530,11 @@ export async function prepareCardCrops(file, { framed = false, staged = false } 
   const release = () => { released = true; for (const canvas of canvases) { canvas.width = 0; canvas.height = 0; } };
   const firstLook = (only = null) => encode(1, only);
   const turnOver = jam || sideways ? null : () => { turnedOver = !turnedOver; };
+  // The corners for the number reader: the card as it was found, or the other way up.
+  const numberCorners = (otherWayUp = false) => {
+    if (released || !uprights.length) return [];
+    return sideways ? numberCornersOf(uprights[otherWayUp ? 1 : 0], false) : numberCornersOf(uprights[0], otherWayUp);
+  };
   const lastTry = (only = null) => encode(3, only);
   const flipTry = () => encode(4);
   const meta = { foundCard: Boolean(found) || Boolean(lying) || framed || Boolean(jam), sideways, partial: Boolean(jam) };
@@ -530,7 +542,27 @@ export async function prepareCardCrops(file, { framed = false, staged = false } 
     try { return { images: [...await encode(1), ...await encode(2)], ...meta }; } finally { release(); }
   }
   // Staged: stage-2 crops are only cut and encoded if more() is called; release() frees the card copies.
-  return { images: await encode(1), more: () => encode(2), firstLook, turnOver, lastTry, flipTry, release, ...meta };
+  return { images: await encode(1), more: () => encode(2), firstLook, turnOver, numberCorners, lastTry, flipTry, release, ...meta };
+}
+
+/** The two bottom corners of an upright card, or of the card turned around, as the number reader wants them. */
+function numberCornersOf(card, turned) {
+  const { corners, rows: [top, bottom], cardHeight } = CARD_NUMBER_NET;
+  return corners.map(([left, right]) => {
+    const width = Math.round((right - left) * card.width * (cardHeight / card.height)), height = Math.round((bottom - top) * cardHeight);
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return null;
+    context.imageSmoothingQuality = "high";
+    if (turned) { context.translate(width, height); context.rotate(Math.PI); }
+    context.drawImage(card, (turned ? 1 - right : left) * card.width, (turned ? 1 - bottom : top) * card.height, (right - left) * card.width, (bottom - top) * card.height, 0, 0, width, height);
+    const { data } = context.getImageData(0, 0, width, height);
+    canvas.width = 0;
+    canvas.height = 0;
+    return { data, width, height };
+  }).filter(Boolean);
 }
 
 /** A copy of the upright card turned 180 degrees. */
@@ -580,13 +612,20 @@ export async function readCardPhoto(file, { signal, onProgress, timeoutMs = read
   if (typeof window === "undefined" || typeof Worker !== "function" || typeof document === "undefined" || typeof WebAssembly !== "object") {
     return result("unsupported", "unsupported", "This device cannot read cards automatically. Type the card name and number below.");
   }
-  let job, timer, stopped = false, rejectStop, prepared = null;
+  let job, timer, stopped = false, outOfTime = false, rejectStop, prepared = null;
   const interrupted = new Promise((_, reject) => { rejectStop = reject; });
   const stop = (code) => { stopped = true; job?.cancel(code); rejectStop(fail(code)); };
   const abort = () => stop("cancelled");
   const progress = (label, value = null) => { if (!stopped) try { onProgress?.({ label, progress: Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : null }); } catch { /* presentation only */ } };
   signal?.addEventListener("abort", abort, { once: true });
-  timer = setTimeout(() => stop("timeout"), Math.min(180_000, Math.max(1, timeoutMs)));
+  // Dec 13 2026: a card that runs out of time used to lose everything already read from it (23 of
+  // 120 cards on a busy computer, most with a name and number in hand). Now the reading stops
+  // there and the card keeps what it has; only a card with nothing read is given up.
+  timer = setTimeout(() => {
+    outOfTime = true;
+    timer = setTimeout(() => stop("timeout"), CARD_PHOTO_READER.wrapUpMs);
+    job?.cancel("timeout");
+  }, Math.min(180_000, Math.max(1, timeoutMs)));
   try {
     return await Promise.race([interrupted, (async () => {
       progress("Finding the card in your photo…");
@@ -596,6 +635,7 @@ export async function readCardPhoto(file, { signal, onProgress, timeoutMs = read
       progress("Loading the private card reader…");
       let byKey = {};
       const read = async (images, label, start, span) => {
+        if (outOfTime) return;
         let readsDone = 0;
         const count = images.length;
         job = recognizeImages(images, {
@@ -606,17 +646,32 @@ export async function readCardPhoto(file, { signal, onProgress, timeoutMs = read
             progress(`${label} (${Math.min(count, readsDone + 1)} of ${count})…`, start + span * ((readsDone + Number(data.progress || 0)) / count));
           },
         });
-        const response = await job.promise;
+        let response;
+        try { response = await job.promise; } catch (error) { if (outOfTime && !stopped) return; throw error; }
         for (const entry of response.texts || []) byKey[entry.key] = String(entry.text || "");
       };
       let nameIndex = null;
       // The reads of the card's bottom, best first; the number most of them agree on wins.
       const corners = () => [byKey.numberLeft0, byKey.numberRight0].filter(Boolean).join("\n");
       const firstNumberReads = () => [corners(), byKey.numberBlock0, byKey.number0, byKey.number1];
-      const parse = () => parseCardPhotoText({ nameIndex, nameText: byKey.name0, extraNameTexts: [byKey.nameWide0, byKey.name1, byKey.nameWide1].filter(Boolean), numberReads: firstNumberReads(), fullText: byKey.full });
+      // Dec 13 2026: the number reader looks at the same corners in its own worker while the text
+      // reader works, and again with the card turned around when it saw no plain number. It never
+      // saw a number on the wrong end of a card in 360 tries, so it also says which way up the card is.
+      const look = { up: [], turned: [] };
+      let heldUpsideDown = false;
+      const lookForNumber = async () => {
+        look.up = await readCardNumbers(prepared.numberCorners?.(false));
+        if (!stopped && !numberIsPlain(look.up[0])) look.turned = await readCardNumbers(prepared.numberCorners?.(true));
+      };
+      const turnedIsPlain = () => numberIsPlain(look.turned[0]) && !numberIsPlain(look.up[0]);
+      const seenNumbers = () => (heldUpsideDown || (prepared.sideways && turnedIsPlain()) ? look.turned : look.up);
+      const parse = () => parseCardPhotoText({ nameIndex, nameText: byKey.name0, extraNameTexts: [byKey.nameWide0, byKey.name1, byKey.nameWide1].filter(Boolean), numberReads: firstNumberReads(), seenNumbers: seenNumbers(), fullText: byKey.full });
       const namesReady = loadCardNameIndex();
       const dexReady = loadDexNames();
+      const numberSeen = lookForNumber().catch(() => {});
       await read(prepared.images, "Reading the card", 0, 0.5);
+      // Nearly always done by now; a slow phone does not wait long for it.
+      await Promise.race([numberSeen, new Promise((resolve) => { setTimeout(resolve, 1500); })]);
       nameIndex = await namesReady;
       const dexNames = await dexReady;
       let parsed = parse();
@@ -632,27 +687,27 @@ export async function readCardPhoto(file, { signal, onProgress, timeoutMs = read
       // sideways read "EER eta", which the name list corrects to "Geeta".
       const plain = (value) => String(value || "").toLowerCase().replace(/[^a-zà-ž]/g, "");
       const surelyACard = (found) => readsLikeACard(found) && (Boolean(found.number) || plain(found.name).length >= 8 || plain(byKey.name0).includes(plain(found.name)));
-      let heldUpsideDown = false;
-      if (nameIndex && prepared.turnOver && !readsLikeACard(parsed)) {
+      if (nameIndex && prepared.turnOver && (turnedIsPlain() || !readsLikeACard(parsed))) {
         if (stopped) throw fail("cancelled");
         const firstWay = byKey;
         const twoReads = (key) => key === "name0" || key === "number0";
         byKey = {};
         prepared.turnOver();
+        heldUpsideDown = true;
         await read(await prepared.firstLook(twoReads), "Checking which way up it is", 0.4, 0.1);
         if (stopped) throw fail("cancelled");
         if (surelyACard(parse())) {
-          heldUpsideDown = true;
           await read(await prepared.firstLook((key) => !twoReads(key)), "Reading the card", 0.45, 0.05);
           parsed = parse();
           // What the first way up read is the other way up now: kept for the number pieces it may hold.
           for (const [key, value] of Object.entries(firstWay)) byKey[`${key}Flip`] = value;
         } else {
           prepared.turnOver();
+          heldUpsideDown = false;
           byKey = firstWay;
         }
       }
-      if (!stageOneIsEnough(parsed)) {
+      if (!outOfTime && !stageOneIsEnough(parsed)) {
         if (stopped) throw fail("cancelled");
         const more = await prepared.more();
         if (stopped) throw fail("cancelled");
@@ -667,7 +722,7 @@ export async function readCardPhoto(file, { signal, onProgress, timeoutMs = read
       const nameKnown = () => isKnownCardName(parsed.name, nameIndex) && !isGenericCardWord(parsed.name);
       let upsideDown = false;
       let lookedAgain = false;
-      if (nameIndex && prepared.lastTry && (!nameKnown() || !parsed.number)) {
+      if (!outOfTime && nameIndex && prepared.lastTry && (!nameKnown() || !parsed.number)) {
         if (stopped) throw fail("cancelled");
         // Nov 26 2026: a name that two reads already agree on is settled; only the number
         // is missing, so only the number reads are made (and the bottom band turned
@@ -684,9 +739,9 @@ export async function readCardPhoto(file, { signal, onProgress, timeoutMs = read
           // that several reads agree on wins over one stray word read from the pattern
           // ("Ether" for a foil Golurk). The turned-around reads are weighed the same way.
           const sharpNames = [byKey.nameSharp0, byKey.nameWideSharp0, byKey.nameSharp1, byKey.nameWideSharp1, byKey.nameInk0, byKey.nameWideInk0, byKey.nameInk1, byKey.nameWideInk1].filter(Boolean);
-          const together = parseCardPhotoText({ nameIndex, nameText: sharpNames[0] || "", extraNameTexts: [...sharpNames.slice(1), byKey.name0, byKey.nameWide0, byKey.name1, byKey.nameWide1].filter(Boolean), numberReads: everyNumber, fullText: byKey.full });
+          const together = parseCardPhotoText({ nameIndex, nameText: sharpNames[0] || "", extraNameTexts: [...sharpNames.slice(1), byKey.name0, byKey.nameWide0, byKey.name1, byKey.nameWide1].filter(Boolean), numberReads: everyNumber, seenNumbers: seenNumbers(), fullText: byKey.full });
           const flippedRead = parseCardPhotoText({ nameIndex, nameText: byKey.nameFlip, extraNameTexts: [byKey.nameInkFlip].filter(Boolean), numberText: [byKey.numberLeftFlip, byKey.numberRightFlip].filter(Boolean).join("\n") });
-          const withEveryNumber = () => parseCardPhotoText({ nameIndex, nameText: byKey.name0, extraNameTexts: [byKey.nameWide0, byKey.name1, byKey.nameWide1].filter(Boolean), numberReads: everyNumber, fullText: byKey.full });
+          const withEveryNumber = () => parseCardPhotoText({ nameIndex, nameText: byKey.name0, extraNameTexts: [byKey.nameWide0, byKey.name1, byKey.nameWide1].filter(Boolean), numberReads: everyNumber, seenNumbers: seenNumbers(), fullText: byKey.full });
           // Dec 13 2026: a dozen reads of noise will give some name ("Roxie" for an upside-down
           // Carbink, "Amaura" for a Delcatty). A name that only one of them gave loses to one read
           // letter for letter in the two reads made the other way up.
@@ -699,7 +754,7 @@ export async function readCardPhoto(file, { signal, onProgress, timeoutMs = read
         }
       }
       // Stage 4: the card is upside down. Read it turned around for its clues.
-      if (nameIndex && lookedAgain && prepared.flipTry && !prepared.partial && upsideDown) {
+      if (!outOfTime && nameIndex && lookedAgain && prepared.flipTry && !prepared.partial && upsideDown) {
         if (stopped) throw fail("cancelled");
         const turned = await prepared.flipTry();
         if (stopped) throw fail("cancelled");
@@ -727,6 +782,9 @@ export async function readCardPhoto(file, { signal, onProgress, timeoutMs = read
         const other = cluesFor(true);
         if (weight(other) > weight(clues)) { clues = other; upsideDown = true; }
       }
+      // Every number the number reader thought possible, for the catalog match (pickCardByClues).
+      const possible = upsideDown ? [] : seenNumbers();
+      if (possible.length) clues = { ...clues, numbersSeen: possible.filter((entry) => entry.sure >= 0.01).map((entry) => [entry.number, Math.round(entry.sure * 100) / 100]) };
       const lettersIn = (value) => String(value || "").toLowerCase().replace(/[^a-zà-ž]/g, "");
       let nameSource = "name-bar";
       // Nov 26 2026 (dark foil cards): the name bar gave no real name, but the Pokédex line
@@ -783,8 +841,10 @@ export async function readCardPhoto(file, { signal, onProgress, timeoutMs = read
           : parsed.certainty === "name-only"
             ? "Found the name but not the card number. Add the number from the bottom of the card for an exact match."
             : "Could not read this card. Try a closer, straight-on photo in good light, or type the name and number.";
+      // A stray word is not worth keeping: the scanner tries that card once more instead.
+      if (outOfTime && !readsLikeACard(parsed)) throw fail("timeout");
       const everything = textOf((key) => isTurned(key) === upsideDown);
-      return { ...parsed, clues, nameSource, nameKnown: nameKnown() || nameSource === "dex-line" || Boolean(slab?.name), gradedSlab: graded, upsideDown: upsideDown !== heldUpsideDown, text: everything.slice(0, 6000), ...(debug ? { reads: { ...byKey } } : {}), status: parsed.certainty === "none" ? "low_confidence" : "complete", code: "card_read", foundCard, message, query: parsed.query.slice(0, PRODUCT_PHOTO_LIMITS.maxQueryLength) };
+      return { ...parsed, clues, nameSource, nameKnown: nameKnown() || nameSource === "dex-line" || Boolean(slab?.name), gradedSlab: graded, upsideDown: upsideDown !== heldUpsideDown, text: everything.slice(0, 6000), ...(debug ? { reads: { ...byKey }, numberLook: look } : {}), status: parsed.certainty === "none" ? "low_confidence" : "complete", code: "card_read", foundCard, message, query: parsed.query.slice(0, PRODUCT_PHOTO_LIMITS.maxQueryLength) };
     })()]);
   } catch (error) {
     const code = error?.code || "ocr_failed";

@@ -90,6 +90,22 @@ test("with nothing else read, the only card with that number is offered, never f
   assert.deepEqual(tyrantrum.choices.map(labelOf), ["Tyrantrum | ME03: Perfect Order"]);
 });
 
+test("a number seen plainly with no name offers each card that has it", () => {
+  // 100/159 is Lokix and Rayquaza V: nothing else was read (glare on the name, or the time ran out).
+  const seen = (numbersSeen) => pick({ name: "", number: "100/159", clues: { numbersSeen }, text: "" });
+  const offered = seen([["100/159", 0.97], ["109/159", 0.02]]);
+  assert.equal(offered.card, null, "offered, never filed");
+  assert.deepEqual(offered.choices.map(labelOf).sort(), ["Lokix | SV09: Journey Together", "Rayquaza V | SWSH: Crown Zenith"], "one of each card, not the jumbo one");
+  // A number the number reader was unsure of, or did not see, offers nothing, as before.
+  assert.deepEqual(seen([["100/159", 0.4]]).choices, []);
+  assert.deepEqual(seen([["109/159", 0.97]]).choices, []);
+  assert.deepEqual(seen([]).choices, []);
+  // A year that rules one of them out leaves the other.
+  const dated = pick({ name: "", number: "100/159", clues: { numbersSeen: [["100/159", 0.97]], hp: 999, years: [] }, text: "" });
+  assert.equal(dated.card, null);
+  assert.equal(dated.choices.length, 2, "a misread HP fits neither: both stay");
+});
+
 test("a number the catalog does not have, or no number, finds nothing", () => {
   assert.equal(pick({ name: "Lokix", number: "100/160", clues: { hp: 120 }, text: "" }).card, null, "another number is another card");
   assert.deepEqual(pick({ name: "Lokix", number: "100/160", clues: { hp: 120 }, text: "" }).choices, []);

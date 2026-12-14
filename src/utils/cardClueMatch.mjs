@@ -130,6 +130,29 @@ export function numberPieceScore(cardNumber = "", parts = [], digitRuns = []) {
   return best;
 }
 
+/**
+ * Dec 13 2026: the number reader (cardNumberNet.mjs) gives every number it thought possible, each
+ * with how sure it was ([["22/105", 0.4], ["22/109", 0.3]]). Alone none of them may be sure enough,
+ * but a card has few printings and their numbers are known: the one printing whose number is on
+ * that list is very likely the card.
+ * cardNumbers: the numbers of all printings of the card. Returns a Map of number -> points:
+ * 4 when one printing has at least four fifths of the chance there is, 2 when it has half.
+ */
+export function possibleNumberPoints(numbersSeen = [], cardNumbers = []) {
+  const tidy = (value) => String(value || "").toLowerCase().replace(/\s+/g, "").split("/").map(stripZeros).join("/");
+  const chances = new Map();
+  for (const [number, sure] of Array.isArray(numbersSeen) ? numbersSeen : []) chances.set(tidy(number), Math.max(Number(sure) || 0, chances.get(tidy(number)) || 0));
+  const points = new Map();
+  if (!chances.size) return points;
+  const listed = [...new Set(cardNumbers.map(tidy))].filter((number) => chances.has(number));
+  const all = listed.reduce((sum, number) => sum + chances.get(number), 0) + 0.02;
+  for (const number of listed) {
+    const share = chances.get(number) / all;
+    if (share >= 0.5) points.set(number, share >= 0.8 ? 4 : 2);
+  }
+  return points;
+}
+
 // A first print or stamped run of a card that also has a main printing.
 const VARIANT_SET = /\(shadowless\)|shadowless|1st edition/i;
 
@@ -206,10 +229,12 @@ export function pickCardByClues({ name = "", otherNames = [], number = "", clues
   }
   if (!byPrinting.size) return none;
 
+  const possible = possibleNumberPoints(clues?.numbersSeen, [...byPrinting.values()].filter((entry) => !entry.fromText).map((entry) => catalogRowNumber(entry.row)));
   const scoredAll = [...byPrinting.values()].map((entry) => {
     const why = new Set();
     let score = 0, conflicts = 0;
-    const numberPoints = numberPieceScore(catalogRowNumber(entry.row), parts, digitRuns);
+    const seenPoints = entry.fromText ? 0 : possible.get(String(catalogRowNumber(entry.row)).toLowerCase().replace(/\s+/g, "").split("/").map(stripZeros).join("/")) || 0;
+    const numberPoints = Math.max(seenPoints, numberPieceScore(catalogRowNumber(entry.row), parts, digitRuns));
     if (numberPoints) { score += numberPoints; why.add(numberPoints >= 3 ? "number" : "total"); }
     const facts = entry.facts;
     if (facts?.year) {
@@ -347,7 +372,8 @@ export function nameIsInText(cardName = "", textLetters = "", textWords = new Se
  *   factsById   Map of catalog id -> cardFactsFromDetails()
  * Returns { card, sure, others, why, choices, more }. sure is true when the card's name is in
  * what was read, or two different kinds of clue agree. A card that is the only one with the
- * number, with nothing else to go on, is offered as a choice and not filed.
+ * number, with nothing else to go on, is offered as a choice and not filed. A few cards can
+ * share it: each is offered when the number reader saw the number plainly (Dec 13 2026).
  */
 export function pickCardByNumber({ name = "", number = "", clues = {}, text = "" } = {}, candidates = [], factsById = new Map()) {
   const none = { card: null, sure: false, others: 0, why: [], choices: [], more: [] };
@@ -398,12 +424,25 @@ export function pickCardByNumber({ name = "", number = "", clues = {}, text = ""
     return narrow(kept, (entry) => !VARIANT_SET.test(catalogRowSet(entry.row)));
   };
   // Different cards that share the number: 055/159 is two cards, each with reprint rows of its own.
-  const cardsWithNumber = new Set(scored.map((entry) => catalogCardNameKey(plainCardName(catalogRowName(entry.row))))).size;
+  // Some rows carry the number in the name ("Rayquaza V 100/159", the jumbo card).
+  const cardOf = (entry) => catalogCardNameKey(plainCardName(catalogRowName(entry.row)).replace(/[\s-]+[A-Z]{0,4}\d{1,3}\/[A-Z]{0,4}\d{1,3}\s*$/i, ""));
+  const cardsWithNumber = new Set(scored.map(cardOf)).size;
   const top = Math.max(...scored.map((entry) => entry.score));
   if (top < 2) {
     // Nothing read says which card it is. When the number belongs to one card only, that card is offered.
     const only = mainPrintings(scored);
-    return cardsWithNumber === 1 && only.length ? { ...none, choices: [only[0].row] } : none;
+    if (cardsWithNumber === 1 && only.length) return { ...none, choices: [only[0].row] };
+    // Several cards share it. A number the number reader saw plainly was right 290 times in 291,
+    // so one printing of each is offered; a number only the text reader gave is not enough.
+    const seenPlainly = (clues?.numbersSeen || []).some(([seen, sure]) => sure >= 0.6 && sameCardNumber(seen, number));
+    if (!seenPlainly) return none;
+    const eachCard = new Map();
+    for (const entry of narrow(scored, (candidate) => !candidate.conflicts)) {
+      const key = cardOf(entry);
+      eachCard.set(key, [...(eachCard.get(key) || []), entry]);
+    }
+    const offer = [...eachCard.values()].map((entries) => mainPrintings(entries)[0]).sort((a, b) => b.score - a.score);
+    return { ...none, ...splitOffer(offer.map((entry) => entry.row)) };
   }
   const list = mainPrintings(scored.filter((entry) => entry.score > top - 2));
   if (list.length !== 1) return { ...none, ...splitOffer([...list].sort((a, b) => b.score - a.score).map((entry) => entry.row)) };

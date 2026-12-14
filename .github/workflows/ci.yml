@@ -62,6 +62,7 @@ jobs:
           scripts/test-restock-map.mjs
           scripts/test-slippy-map.mjs
           scripts/test-card-photo-text.mjs
+          scripts/test-card-number-net.mjs
           scripts/test-card-name-snap.mjs
           scripts/test-catalog-result-identity.mjs
           scripts/test-card-scan-rows.mjs

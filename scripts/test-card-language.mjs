@@ -128,6 +128,9 @@ test("what a scanned card says about its language", () => {
   assert.deepEqual(japanese, { language: "Japanese", source: "set code", check: true, setCode: "SV2a" }, "Korean and Traditional Chinese cards print the same code, so it asks to be checked");
   assert.equal(cardLanguageFromScan({ text: "s12a 100/098" }).setCode, "s12a");
   assert.equal(cardLanguageFromScan({ text: "M2a 210/193" }).language, "Japanese");
+  // Dec 13 2026: Darkness Ablaze's set mark is read as "M7"; the card's own English words say it is not Japanese.
+  assert.deepEqual(cardLanguageFromScan({ text: "Hippopotas 100 weakness x2 retreat Illus. Shin Nagasawa M7 093/189" }), { language: "English", source: "", check: false, setCode: "" });
+  assert.equal(cardLanguageFromScan({ text: "Illus. Shin Nagasawa M7 093/189 Nintendo Creatures GAME FREAK" }).language, "Japanese", "words Japanese cards print too settle nothing");
   assert.equal(cardLanguageFromScan({ text: "MEW EN 025/165 and SV2a 025/165" }).language, "English", "an English code wins over a Japanese-looking one");
   // A slab's label names the language, but only on a slab (a card's own text says "Japanese" rarely, and never as its language).
   assert.deepEqual(cardLanguageFromScan({ text: "2023 POKEMON JAPANESE SV2a PIKACHU #025 PSA 10", slab: true }), { language: "Japanese", source: "slab", check: false, setCode: "" });

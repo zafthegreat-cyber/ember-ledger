@@ -193,14 +193,42 @@ test("a card held upside down is noticed after the first look and read the right
   const reader = readFileSync(new URL("../src/utils/cardPhotoReader.mjs", import.meta.url), "utf8").replace(/\s+/g, " ");
   const has = (piece, why) => assert.ok(reader.includes(piece), `${why}: missing "${piece}"`);
   has("const readsLikeACard = (found) => Boolean(found.number) || (trusted(found.name) && !isGenericCardWord(found.name));", "a name or a number says the card is the right way up");
-  has("if (nameIndex && prepared.turnOver && !readsLikeACard(parsed)) {", "only a first look that read neither turns the card around");
+  has("if (nameIndex && prepared.turnOver && (turnedIsPlain() || !readsLikeACard(parsed))) {", "a first look that read neither, or a number seen plainly on the other end, turns the card around");
+  has("const turnedIsPlain = () => numberIsPlain(look.turned[0]) && !numberIsPlain(look.up[0]);", "a number seen plainly the way the card was found keeps it that way up");
   has('const twoReads = (key) => key === "name0" || key === "number0";', "two reads are enough to tell");
-  has("if (surelyACard(parse())) { heldUpsideDown = true;", "a short name corrected from noise does not turn the card");
-  has("} else { prepared.turnOver(); byKey = firstWay; }", "a card that reads no better turned around is put back as it was");
+  has("if (surelyACard(parse())) { await read(", "a short name corrected from noise does not turn the card");
+  has("} else { prepared.turnOver(); heldUpsideDown = false; byKey = firstWay; }", "a card that reads no better turned around is put back as it was");
   has("if (trusted(together.name) && !otherWayUp) parsed = together;", "a name one read gave loses to one read letter for letter the other way up");
   has("upsideDown: upsideDown !== heldUpsideDown,", "the result says how the card was held");
   has("const turnOver = jam || sideways ? null : () => { turnedOver = !turnedOver; };", "a jammed or sideways card is already read both ways");
   // Every strip is cut from the way the card faces now; only the turned-around reads use the other.
   const cuts = reader.slice(reader.indexOf("const otherWay = ()"), reader.indexOf("canvases.push(upright); }"));
   assert.ok(cuts.includes("crop(face(),") && !cuts.includes("crop(upright,"), "no strip is cut from the card as it was first seen");
+});
+
+test("the number reader is a second vote beside the text reads (Dec 13 2026)", () => {
+  const plain = (number, sure = 0.9, seen = 0.9) => ({ number, sure, seen });
+  const first = (reads, seen) => voteCardNumbers(reads, seen)[0]?.value || "";
+  assert.equal(first([], [plain("36/149")]), "36/149", "seen plainly where the text reader saw nothing");
+  assert.equal(first([], [plain("2/264", 0.83, 0.18)]), "", "a dim look is not a number by itself");
+  assert.equal(first(["02/145"], [plain("67/145")]), "67/145", "a plain look beats one stray read");
+  assert.equal(first(["152/182", "152/182", "152/182"], [plain("152/162", 0.61, 0.41), { number: "152/182", sure: 0.23, seen: 0.2 }]), "152/182", "and loses to reads that agree, when it thought that number possible too");
+  assert.equal(first(["068/185"], [plain("68/185", 0.85, 0.68)]), "068/185", "the same number, however many zeros in front");
+  assert.equal(first(["TG06/TG30"], [plain("06/30")]), "TG06/TG30", "it knows digits only: the letters that were read stay");
+  assert.equal(first(["92a/108"], [plain("92/108")]), "92a/108", "a letter after the number stays too");
+  assert.equal(first(["BW11"], [plain("8/11")]), "BW11", "and a promo's letters are not its business");
+  assert.deepEqual(voteCardNumbers(["070/088", "070/088", "1/40"]), voteCardNumbers(["070/088", "070/088", "1/40"], []), "without it, the vote is as it was");
+  const parsed = parseCardPhotoText({ nameText: "Marill", numberReads: ["|| 5 smudge"], seenNumbers: [plain("36/149")] });
+  assert.equal(parsed.number, "36/149");
+  assert.equal(parsed.certainty, "name-and-number", "a number seen plainly is read, not guessed");
+});
+
+test("a card that runs out of time keeps the name and number already read (Dec 13 2026)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const reader = readFileSync(new URL("../src/utils/cardPhotoReader.mjs", import.meta.url), "utf8").replace(/\s+/g, " ");
+  const has = (piece, why) => assert.ok(reader.includes(piece), `${why}: missing "${piece}"`);
+  has("outOfTime = true; timer = setTimeout(() => stop(\"timeout\"), CARD_PHOTO_READER.wrapUpMs); job?.cancel(\"timeout\");", "the limit ends the reading, and a stuck card still ends a little later");
+  has("if (outOfTime) return; let readsDone = 0;", "no new read starts after the limit");
+  has("catch (error) { if (outOfTime && !stopped) return; throw error; }", "the read that was cut short does not throw the card away");
+  has("if (outOfTime && !readsLikeACard(parsed)) throw fail(\"timeout\");", "a stray word is not kept: the scanner tries that card again");
 });

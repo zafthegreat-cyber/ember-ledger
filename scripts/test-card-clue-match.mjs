@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { attackIsInText, cardFactsFromDetails, matchScanRowByClues, numberPieceScore, pickCardByClues, pickCardByNumber } from "../src/utils/cardClueMatch.mjs";
+import { attackIsInText, cardFactsFromDetails, matchScanRowByClues, numberPieceScore, pickCardByClues, pickCardByNumber, possibleNumberPoints } from "../src/utils/cardClueMatch.mjs";
 import { createNameIndex, snapCardName, trimToCardName } from "../src/utils/cardNameSnap.mjs";
 import { findCardClues, isGenericCardWord, parseCardPhotoText } from "../src/utils/cardPhotoText.mjs";
 import { findUnsmearedSpan } from "../src/utils/cardPhotoReader.mjs";
@@ -646,4 +646,13 @@ Gloom|SWSH11: Lost Origin|002/196|2022|80|Absorb`.trim().split("\n")) {
   found = pick("27/95", { hp: 70, digitRuns: ["110"] });
   assert.equal(found.card, null, "never filed against its own number");
   assert.deepEqual(found.choices.map((card) => card.id), ["Holon Phantoms 42/110", "Undaunted 27/90"]);
+});
+
+test("numbers that were only possible pick the one printing that has one of them (Dec 13 2026)", () => {
+  const seen = [["22/105", 0.4], ["22/109", 0.3], ["22/100", 0.1]];
+  assert.deepEqual([...possibleNumberPoints(seen, ["22/109", "45/102", "12/64"])], [["22/109", 4]], "one printing on the list");
+  assert.deepEqual([...possibleNumberPoints(seen, ["022/105", "22/109"])], [["22/105", 2]], "two printings on it: no more than a hint");
+  assert.equal(possibleNumberPoints(seen, ["45/102"]).size, 0);
+  assert.equal(possibleNumberPoints([["22/109", 0.01]], ["22/109"]).size, 0, "a faint chance is none");
+  assert.equal(possibleNumberPoints(undefined, ["22/109"]).size, 0, "older scans have no such list");
 });
