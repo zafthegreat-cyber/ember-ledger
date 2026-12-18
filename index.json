@@ -151,7 +151,8 @@
   "2026-11-19",
   "2026-11-26",
   "2026-12-03",
-  "2026-12-10"
+  "2026-12-10",
+  "2026-12-17"
  ],
  "groups": [
   {
@@ -528,7 +529,7 @@
   },
   {
    "groupId": 1539,
-   "products": 639
+   "products": 640
   },
   {
    "groupId": 1540,
@@ -592,11 +593,11 @@
   },
   {
    "groupId": 1840,
-   "products": 563
+   "products": 567
   },
   {
    "groupId": 1842,
-   "products": 253
+   "products": 255
   },
   {
    "groupId": 1853,
@@ -684,7 +685,7 @@
   },
   {
    "groupId": 2328,
-   "products": 442
+   "products": 443
   },
   {
    "groupId": 2332,
@@ -696,7 +697,7 @@
   },
   {
    "groupId": 2374,
-   "products": 1541
+   "products": 1547
   },
   {
    "groupId": 2377,
@@ -1008,7 +1009,7 @@
   },
   {
    "groupId": 24722,
-   "products": 225
+   "products": 226
   },
   {
    "groupId": 24831,
@@ -1020,7 +1021,7 @@
   },
   {
    "groupId": 24864,
-   "products": 26
+   "products": 29
   },
   {
    "groupId": 24938,
@@ -1031,6 +1032,6 @@
    "products": 17
   }
  ],
- "builtAt": "2026-12-17T01:53:08.078Z",
+ "builtAt": "2026-12-18T00:54:28.573Z",
  "source": "TCGCSV daily TCGplayer price archives"
 }
