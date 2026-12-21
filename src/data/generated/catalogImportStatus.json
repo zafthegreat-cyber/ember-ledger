@@ -1,5 +1,5 @@
 {
-  "lastImportedAt": "2026-12-20T15:17:36.099Z",
+  "lastImportedAt": "2026-12-21T19:03:33.933Z",
   "source": "tcgcsv-plus-local-seeds",
   "marketPriceSource": "TCGCSV public product/price JSON",
   "tcgcsvCategoryId": 3,
@@ -8,14 +8,14 @@
   "catalogProductsImported": 33198,
   "cardsImported": 29306,
   "sealedProductsImported": 3892,
-  "marketPricesImported": 46261,
-  "marketPricesJoinedByProductId": 46261,
+  "marketPricesImported": 46263,
+  "marketPricesJoinedByProductId": 46263,
   "referencePriceJoinCoverage": 1,
   "aliasesImported": 59,
   "productsWithPhotos": 33174,
   "productsMissingPhotos": 24,
-  "productsWithReferencePrices": 32150,
-  "productsMissingReferencePrices": 1048,
+  "productsWithReferencePrices": 32152,
+  "productsMissingReferencePrices": 1046,
   "priceFallbackLabel": "Price data unavailable",
   "imageFallbackLabel": "Code 3 TCG product placeholder",
   "photoSourcePolicy": "Use source image URLs when provided by public catalog data; otherwise render the branded app placeholder.",
@@ -106,6 +106,6 @@
   "overpassError": "",
   "notes": "Generated from public TCGCSV product/price JSON and cached Virginia store directory data. No retailer scraping and no TCGplayer page scraping. Pricing is reference data, not a live offer.",
   "tcgcsvBuildTimestamp": "",
-  "tcgcsvLatestAvailableBuildTimestamp": "2026-12-19T20:06:21.000Z",
+  "tcgcsvLatestAvailableBuildTimestamp": "2026-12-20T20:05:43.000Z",
   "tcgcsvBuildComplete": false
 }
