@@ -533,7 +533,8 @@ test("a Chinese copy takes no value from the same card in another language", () 
 });
 
 // Dec 13 2026 (owner's yes): a Weedle with no price was given a Charizard's, from the same set.
-test("a card with no price shows no price on the add screen, whatever was picked before or is loaded beside it", () => {
+// Dec 26 2026 (owner's yes): nor does a sealed product take another product's.
+test("a card or sealed product with no price shows no price on the add screen, whatever was picked before or is loaded beside it", () => {
   const source = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   const start = source.indexOf("  function findCatalogAutofillCompanion(");
   const end = source.indexOf("\n  function runMultiDestinationCatalogSearch(", start);
@@ -543,12 +544,22 @@ test("a card with no price shows no price on the add screen, whatever was picked
   const weedle = { id: "weedle", name: "Weedle - 013/165", setName: set, productType: "Card", marketPrice: 0 };
   const sameName = { id: "weedle-2", name: "Weedle - 013/165", setName: "Another set", productType: "Card", marketPrice: 12 };
   const pikachu = { id: "pikachu", name: "Pikachu - 173/165", setName: set, productType: "Card", marketPrice: 30 };
-  const box = { id: "box", name: "151 Elite Trainer Box", setName: set, productType: "Elite Trainer Box", marketPrice: 0 };
-  const boxElsewhere = { id: "box-2", name: "151 Elite Trainer Box", setName: set, productType: "Elite Trainer Box", marketPrice: 180 };
+  // The live catalog calls nearly every sealed product "Sealed Product"; the built-in list has the
+  // retail prices, and leaves the "SV:" off the set's name.
+  const sealed = (id, name, marketPrice, more = {}) => ({ id, name, setName: "SV: Prismatic Evolutions", productType: "Sealed Product", marketPrice, ...more });
+  const tin = sealed("tin", "Prismatic Evolutions Mini Tin [Espeon]", 0);
+  const bundleCase = sealed("case", "Prismatic Evolutions Booster Bundle Case", 2188.36);
+  const display = sealed("display", "Prismatic Evolutions Booster Bundle Display", 0, { productType: "Booster Bundle" });
+  const bundle = sealed("bundle", "Prismatic Evolutions Booster Bundle", 0, { setName: "Prismatic Evolutions", productType: "Booster Bundle", msrpPrice: 26.94 });
+  const box = sealed("box", "Prismatic Evolutions Elite Trainer Box", 149.06);
+  const boxBuiltIn = sealed("box-2", "Prismatic Evolutions Elite Trainer Box", 0, { setName: "Prismatic Evolutions", productType: "Elite Trainer Box", msrpPrice: 49.99 });
+  const pack = sealed("pack", "Booster Pack", 0, { setName: "Base Set" });
+  const packOtherSet = sealed("pack-2", "Booster Pack", 600, { setName: "Base Set 2" });
+  const cardSameName = { ...pack, id: "pack-3", productType: "Card", marketPrice: 9 };
   let form;
   const scope = {
     catalogLanguageFor, catalogPriceFitsCopy, languageForCatalogCard,
-    catalogProducts: [charizard, weedle, sameName, pikachu, box, boxElsewhere], localCatalogSeedProducts: [],
+    catalogProducts: [charizard, weedle, sameName, pikachu, bundleCase, tin, display, box, packOtherSet, cardSameName, pack], localCatalogSeedProducts: [bundle, boxBuiltIn],
     isCatalogCardProduct: (product) => product.productType === "Card",
     mergeCatalogProductLists: (...lists) => lists.flat(),
     normalizeSearchText: (value) => String(value || "").toLowerCase(),
@@ -562,8 +573,8 @@ test("a card with no price shows no price on the add screen, whatever was picked
     setMultiDestinationForm: (next) => { form = next(form); },
   };
   const real = source.slice(start, end) + "\nObject.assign(globalThis, { pick: selectMultiDestinationCatalogProduct, clear: clearMultiDestinationCatalogProduct });";
-  const prices = (...picks) => {
-    form = { marketPrice: "", catalogProductId: "", language: "", forge: { plannedSellPrice: "" }, tidetradr: {} };
+  const fill = (...picks) => {
+    form = { marketPrice: "", msrpPrice: "", catalogProductId: "", language: "", forge: { plannedSellPrice: "", unitCost: "" }, tidetradr: { msrpPrice: "" } };
     for (const next of picks) {
       if (typeof next === "function") { next(form); continue; }
       // The app draws again between two picks, so each pick sees the form as it is now.
@@ -571,8 +582,10 @@ test("a card with no price shows no price on the add screen, whatever was picked
       vm.runInNewContext(real, scope);
       if (next === "clear") scope.clear(); else scope.pick(next);
     }
-    return [form.marketPrice, form.forge.plannedSellPrice];
+    return form;
   };
+  const prices = (...picks) => { const { marketPrice, forge } = fill(...picks); return [marketPrice, forge.plannedSellPrice]; };
+  const retail = (...picks) => { const { msrpPrice, forge, tidetradr } = fill(...picks); return [msrpPrice, forge.unitCost, tidetradr.msrpPrice]; };
   assert.deepEqual(prices(weedle), ["", ""], "no price taken from another card in the set, or from one with the same name");
   assert.deepEqual(prices(charizard), [250, 250], "a card with a price shows its own");
   assert.deepEqual(prices(charizard, weedle), ["", ""], "the card picked first takes its price with it");
@@ -582,7 +595,18 @@ test("a card with no price shows no price on the add screen, whatever was picked
   assert.deepEqual(prices(weedle, (typed) => { typed.marketPrice = "0.25"; }, "clear", weedle), ["0.25", ""], "Clear match leaves a typed price");
   assert.deepEqual(prices((blank) => { blank.marketPrice = "0.25"; }, weedle), ["0.25", ""], "a price typed first stays");
   assert.deepEqual(prices(charizard, (typed) => { typed.marketPrice = "0.25"; typed.forge = { plannedSellPrice: "1" }; }, weedle), ["0.25", "1"], "so do prices typed over the first card's");
-  assert.deepEqual(prices(box), [180, 180], "a sealed product still takes the price of the same product in the other list");
+
+  assert.deepEqual(prices(tin), ["", ""], "a sealed product takes no price from another one in its set");
+  assert.deepEqual(retail(display), ["", "", ""], "nor the retail price of another one of its type");
+  assert.deepEqual(prices(pack), ["", ""], "nor from one with its name in another set, or from a card with its name");
+  assert.deepEqual(prices(box), [149.06, 149.06], "it shows its own");
+  assert.deepEqual(retail(box), [49.99, 49.99, 49.99], "and the retail price the other list has for the same product");
+  assert.deepEqual(prices(boxBuiltIn), [149.06, 149.06], "or the market price");
+  assert.deepEqual(prices(box, tin), ["", ""], "the product picked first takes its prices with it");
+  assert.deepEqual(retail(box, tin), ["", "", ""], "retail price and cost too");
+  assert.deepEqual(retail(box, "clear", tin), ["", "", ""], "also when Clear match is pressed in between");
+  assert.deepEqual(retail(box, bundle), [26.94, 26.94, 26.94], "and the next product shows its own");
+  assert.deepEqual(retail(box, (typed) => { typed.msrpPrice = "55"; typed.forge = { ...typed.forge, unitCost: "40" }; }, tin), ["55", "40", ""], "a retail price or cost typed there stays");
 });
 
 test("the search's Language choice: its options, its rows, and the screens that show it", () => {

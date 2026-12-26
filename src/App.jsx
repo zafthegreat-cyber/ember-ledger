@@ -13124,44 +13124,37 @@ export default function App() {
     return `Could not save item: ${compactFailure}`;
   }
 
-  // For sealed products only. Dec 13 2026 (owner): a card with no price shows none. Another card in
-  // its set, or one with the same name, is a different card (a Weedle was given a Charizard's $250).
+  // The prices of the same sealed product in the other product list: the built-in list has some
+  // retail prices, the live one most market prices. Dec 13 and 26 2026 (owner): a card or product
+  // with no price shows none. Only one with the same name in the same set is the same product (the
+  // live catalog calls nearly all of them "Sealed Product", so a tin was given a case's $2,188).
   function findCatalogAutofillCompanion(product = {}, known = {}) {
     if (isCatalogCardProduct(product)) return {};
-    const selectedId = String(product.id || "");
     const title = normalizeSearchText(known.itemName || catalogTitle(product));
     const setName = normalizeSearchText(known.setName || catalogExpansionName(product));
-    const productType = normalizeSearchText(known.productType || catalogProductTypeLabel(product));
-    if (!title && !productType) return {};
-    let fallbackKnown = {};
-    const searchPool = mergeCatalogProductLists(catalogProducts, localCatalogSeedProducts);
-    for (const candidate of searchPool) {
-      if (selectedId && String(candidate.id || "") === selectedId) continue;
-      // Dec 13 2026: the same card in another language has its own price.
-      if (catalogLanguageFor(candidate.language) !== catalogLanguageFor(product.language)) continue;
-      const candidateKnown = buildCatalogAutofillDetails(candidate);
-      const hasNeededMsrp = !known.msrpPrice && candidateKnown.msrpPrice;
-      const hasNeededMarket = !known.marketPrice && candidateKnown.marketPrice;
-      if (!hasNeededMsrp && !hasNeededMarket) continue;
-      const candidateTitle = normalizeSearchText(candidateKnown.itemName || catalogTitle(candidate));
-      const candidateSet = normalizeSearchText(candidateKnown.setName || catalogExpansionName(candidate));
-      const candidateType = normalizeSearchText(candidateKnown.productType || catalogProductTypeLabel(candidate));
-      const sameTitle = title && candidateTitle === title;
-      const sameSetType = productType && candidateType === productType && setName && candidateSet && (candidateSet.includes(setName) || setName.includes(candidateSet));
-      if (!sameTitle && !sameSetType) continue;
-      if (hasNeededMsrp) return candidateKnown;
-      if (!fallbackKnown.marketPrice && hasNeededMarket) fallbackKnown = candidateKnown;
+    const found = {};
+    if (!title || !setName) return found;
+    for (const candidate of mergeCatalogProductLists(catalogProducts, localCatalogSeedProducts)) {
+      if (String(candidate.id || "") === String(product.id || "") || normalizeSearchText(catalogTitle(candidate)) !== title) continue;
+      const candidateSet = normalizeSearchText(catalogExpansionName(candidate));
+      // "SV: Prismatic Evolutions" and "Prismatic Evolutions" are one set.
+      if (!candidateSet || (candidateSet !== setName && !candidateSet.endsWith(` ${setName}`) && !setName.endsWith(` ${candidateSet}`))) continue;
+      // Dec 13 2026: the same product in another language has its own price.
+      if (isCatalogCardProduct(candidate) || catalogLanguageFor(candidate.language) !== catalogLanguageFor(product.language)) continue;
+      const { msrpPrice, marketPrice } = buildCatalogAutofillDetails(candidate);
+      found.msrpPrice ||= msrpPrice;
+      found.marketPrice ||= marketPrice;
     }
-    return fallbackKnown;
+    return found;
   }
 
-  // Dec 13 2026: a price in a form once its card is taken away: one typed there stays, the one the
-  // card filled in goes with it.
-  function priceWithoutCard(price, productId) {
+  // Dec 13 2026: a price in a form once its card or product is taken away: one typed there stays,
+  // the one the card filled in goes with it. Dec 26 2026: the retail price ("msrpPrice") too.
+  function priceWithoutCard(price, productId, kind = "marketPrice") {
     const product = productId && Number(price) > 0 ? catalogProducts.find((entry) => String(entry.id) === String(productId)) : null;
     if (!product) return price;
     const known = buildCatalogAutofillDetails(product);
-    return Number(price) === Number(known.marketPrice || findCatalogAutofillCompanion(product, known).marketPrice) ? "" : price;
+    return Number(price) === Number(known[kind] || findCatalogAutofillCompanion(product, known)[kind]) ? "" : price;
   }
 
   // The price already in a form when the card picked now has none: one typed there stays. Dec 13
@@ -13225,11 +13218,11 @@ export default function App() {
       printingChoices: printing.names,
       printingVariantIds: printing.ids,
       upcSku: known.upc || known.sku || current.upcSku,
-      msrpPrice: known.msrpPrice || current.msrpPrice,
+      msrpPrice: known.msrpPrice || priceWithoutCard(current.msrpPrice, current.catalogProductId, "msrpPrice"),
       marketPrice: known.marketPrice || priceKeptForCard(current.marketPrice, current.catalogProductId, copyLanguage),
       forge: {
         ...current.forge,
-        unitCost: isBlankCatalogField(current.forge?.unitCost) && known.msrpPrice ? known.msrpPrice : current.forge?.unitCost,
+        unitCost: priceWithoutCard(current.forge?.unitCost, current.catalogProductId, "msrpPrice") || known.msrpPrice || "",
         plannedSellPrice: priceWithoutCard(current.forge?.plannedSellPrice, current.catalogProductId) || known.marketPrice || "",
         businessCategory: known.category || current.forge?.businessCategory || "Pokemon",
         conditionName: current.forge?.conditionName || (isCatalogCardProduct(product || {}) ? "Near Mint" : "Sealed"),
@@ -13237,7 +13230,7 @@ export default function App() {
       tidetradr: {
         ...current.tidetradr,
         existingProductId: productId,
-        msrpPrice: known.msrpPrice || current.tidetradr.msrpPrice,
+        msrpPrice: known.msrpPrice || priceWithoutCard(current.tidetradr.msrpPrice, current.catalogProductId, "msrpPrice"),
         upc: known.upc || current.tidetradr.upc,
         sku: known.sku || current.tidetradr.sku,
         setName: known.setName || current.tidetradr.setName,
@@ -13257,12 +13250,18 @@ export default function App() {
       printingChoiceNeeded: false,
       printingChoices: [],
       printingVariantIds: {},
-      // Dec 13 2026: the card's own price goes with it, or the next card picked would show it.
+      // Dec 13 2026: the card's own prices go with it, or the next card picked would show them.
       marketPrice: priceWithoutCard(current.marketPrice, current.catalogProductId),
-      forge: { ...current.forge, plannedSellPrice: priceWithoutCard(current.forge?.plannedSellPrice, current.catalogProductId) },
+      msrpPrice: priceWithoutCard(current.msrpPrice, current.catalogProductId, "msrpPrice"),
+      forge: {
+        ...current.forge,
+        plannedSellPrice: priceWithoutCard(current.forge?.plannedSellPrice, current.catalogProductId),
+        unitCost: priceWithoutCard(current.forge?.unitCost, current.catalogProductId, "msrpPrice"),
+      },
       tidetradr: {
         ...current.tidetradr,
         existingProductId: "",
+        msrpPrice: priceWithoutCard(current.tidetradr.msrpPrice, current.catalogProductId, "msrpPrice"),
       },
     }));
   }
