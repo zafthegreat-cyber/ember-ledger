@@ -49,6 +49,11 @@ export function businessPartOfExpense(expense = {}) {
   return amount(expense.amount) * share;
 }
 
+/** What the business spent, all time: the business part of each saved expense. */
+export function businessExpenseTotal(expenses = []) {
+  return cents(expenses.reduce((sum, expense) => sum + businessPartOfExpense(expense), 0));
+}
+
 /**
  * Money by month, newest first. Profit is what the sales made after their costs (`unknown` counts
  * the sales with no known cost, which have no profit yet and are left out); expenses are the

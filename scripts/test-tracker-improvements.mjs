@@ -822,7 +822,7 @@ describe("#32 profit says when costs are missing", () => {
     assert.ok(page.includes("(row.costKnown ? row.effectiveProfit : 0)"));
     assert.ok(page.includes("profitCostNotice({ lotsNeedingSplit: unallocatedLots.length, salesMissingCost: view === \"sales\" ? Math.max(0, unknownCostSales - salesWithoutCost.length) : unknownCostSales })"));
     assert.ok(page.includes("{completedSales.length ? profitNoticeBlock : null}"));
-    assert.ok(page.includes("{ label: \"Expenses\", value: money(allExpenses.reduce((sum, row) => sum + number(row.amount), 0)) }]} />{profitNoticeBlock}"));
+    assert.ok(page.includes("{ label: \"Expenses\", value: money(businessExpenseTotal(allExpenses)) }]} />{profitNoticeBlock}"));
     assert.ok(page.includes("<QuietButton onClick={reviewCosts}>Review costs</QuietButton>"));
   });
 });

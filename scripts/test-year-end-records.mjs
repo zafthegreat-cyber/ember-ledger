@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { buildSalesExportRows, buildTaxRecordExportRows, summarizeSalesRecords } from "../src/utils/businessTaxRecords.js";
 import { buildBusinessYearEnd, businessYearRecords, businessYearRecordsFromStorage, joinRecords, stockAfterSales, yearsWithRecords } from "../src/utils/yearEndRecords.mjs";
+import { businessExpenseTotal, profitByMonth } from "../src/utils/salesHistory.mjs";
 import { readSellRecords } from "../src/utils/sellStock.mjs";
 import { calculateSaleResults } from "../src/features/flipScout/calculations.js";
 import { FLIP_SCOUT_STORAGE_KEY } from "../src/features/flipScout/constants.js";
@@ -110,6 +111,22 @@ test("only the business part of an expense counts, and the file says so", () => 
   const summary = yearEnd({ expenses: [{ id: "exp-2", date: "2026-12-01", category: "Phone", merchant: "Carrier", amount: "80", businessPercentage: "50" }] }, {});
   assert.equal(summary.expenses.total, 40);
   assert.match(row(buildTaxRecordExportRows(summary), "Expenses", "Total expenses").notes, /1 part-business expense\(s\) count for the business part only/);
+});
+
+test("the Expenses tile, Profit by month and the file agree on a part-business expense", () => {
+  const expenses = [
+    { id: "exp-3", date: "2026-12-01", category: "Phone", merchant: "Carrier", amount: "80", businessPercentage: "50" },
+    { id: "exp-4", date: "2026-11-01", category: "Supplies", merchant: "Target", amount: "25", businessPercentage: "100" },
+    { id: "exp-5", date: "2026-11-02", category: "Personal", merchant: "Target", amount: "9", businessPercentage: "0" },
+    { id: "exp-6", date: "2026-10-01", category: "Shipping", vendor: "USPS", amount: 12 },
+  ];
+  const tile = businessExpenseTotal(expenses);
+  assert.equal(tile, 77, "40 + 25 + nothing + 12, where the full amounts are 126");
+  assert.equal(profitByMonth({ expenses }).reduce((sum, month) => sum + month.expenses, 0), tile);
+  assert.equal(yearEnd({ expenses }, {}).expenses.total, tile);
+  assert.equal(businessExpenseTotal(), 0);
+  const page = read("src/pages/EverydayWorkspaces.jsx");
+  assert.match(page, /\{ label: "Expenses", value: money\(businessExpenseTotal\(allExpenses\)\) \}\]\} \/>\{profitNoticeBlock\}<MonthlyProfit/);
 });
 
 test("a trip saved with miles only gets no made-up dollar value", () => {
