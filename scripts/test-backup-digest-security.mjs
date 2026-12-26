@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { canonicalStringify } from "../src/features/backup/canonicalJson.js";
-import { sealBackupEnvelope, verifyBackupEnvelope } from "../src/features/backup/backupFormat.js";
-import { findProhibitedData, sanitizeBackupData } from "../src/features/backup/backupSecurity.js";
+import { createVerifiedBackup, sealBackupEnvelope, verifyBackupEnvelope } from "../src/features/backup/backupFormat.js";
+import { findProhibitedData, isProhibitedDataValue, sanitizeBackupData } from "../src/features/backup/backupSecurity.js";
 import { previewBackupRestore } from "../src/features/backup/restorePreview.js";
 import { createVerifiedWorkspaceSnapshotBackup, planWorkspaceRestore } from "../src/features/backup/workspaceRestorePlan.js";
+import { captureWorkspaceSources } from "../src/features/persistence/cloudWorkspaceSources.js";
+import { queryRecordIndex, readAuthorizedRecordIndex } from "../src/features/recordSearch/recordIndex.js";
 
 // A fixed real export that previously failed intermittently as timestamps changed:
 // its SHA-256 manifest digest contains a Luhn-valid card-like digit substring.
@@ -130,6 +132,63 @@ await check("valid resealed backups still reject payment values and signed crede
     assert.equal(preview.result, "BLOCKED");
     assert.ok(preview.prohibitedFields.some((path) => path.endsWith(".data.items[0].note")));
   }
+});
+
+// The IDs from the CI run of Dec 14, 2026 where Record search said "No matching records" for a
+// saved item: their digits pass the payment-card check by chance.
+const cardLikeItemId = "inventory-65c8f437-4b7f-42fe-9111-811897664352";
+const cardLikeOperationId = "operation-86e45158-4441-4360-a084-342db99a0710";
+// Every card number below is a published test number.
+const cardNumbers = ["4111111111111111", "4111 1111 1111 1111", "4111-1111-1111-1111", "4222222222222", "378282246310005", "5555555555554444", "6011111111111117"];
+
+await check("a saved item whose own ID looks like a card number is found, backed up and cloud saved", async () => {
+  const item = { id: cardLikeItemId, name: "Synthetic Aurora acceptance", quantity: 1, createdAt: "2026-12-14T03:53:38.302Z", updatedAt: "2026-12-14T03:53:38.302Z" };
+  const key = "ember-and-tide.flip-scout.v1";
+  const raw = JSON.stringify({ inventory: [item] });
+  const store = (rows) => ({ getItem: (name) => rows[name] ?? null, key: (index) => Object.keys(rows)[index] ?? null, length: Object.keys(rows).length });
+  const localStorage = store({ [key]: raw });
+  const sessionStorage = store({});
+
+  const index = readAuthorizedRecordIndex({ session: { status: "authorized", ownerAuthorized: true }, localStorage, sessionStorage });
+  assert.deepEqual(index.warnings, []);
+  assert.equal(queryRecordIndex(index, "Aurora acceptance").total, 1);
+
+  const made = await createVerifiedBackup({ localStorage, sessionStorage });
+  assert.equal(made.verified, true, JSON.stringify(made.verificationReasons));
+  assert.equal(made.backup.sections.find((section) => section.sourceId === "deal-finder").data.inventory[0].id, cardLikeItemId);
+  assert.equal(ready(await previewBackupRestore(made.json)), true);
+
+  assert.equal(captureWorkspaceSources(localStorage)["deal-finder"].data.inventory[0].id, cardLikeItemId);
+});
+
+await check("the app's own record IDs are never taken for card numbers", () => {
+  for (const id of [cardLikeItemId, cardLikeOperationId, cardLikeItemId.slice(10), cardLikeItemId.toUpperCase(), `vault:${cardLikeItemId}:${cardLikeOperationId}`]) {
+    assert.equal(isProhibitedDataValue(id, "id"), false, id);
+  }
+  // One in ten of these times passes the card check, so 200 in a row cover many of them.
+  for (let step = 0; step < 200; step += 1) {
+    const time = 1797220418302 + step;
+    for (const id of [`activity-${time}-1bvbr4`, `item-${time}`]) assert.equal(isProhibitedDataValue(id, "id"), false, id);
+  }
+});
+
+await check("card numbers are still caught on their own, in text, and next to a record ID", () => {
+  for (const card of cardNumbers) {
+    for (const text of [card, `paid with ${card} today`, `item-${card}`, `item-${card}-bvbr4`, `${cardLikeItemId} ${card}`, `${cardLikeItemId}-${card}`, `${card}:${cardLikeItemId}`, `${card} activity-1797220418302-1bvbr4`]) {
+      for (const field of ["id", "note"]) assert.equal(isProhibitedDataValue(text, field), true, text);
+    }
+  }
+  // Almost an ID is not an ID: a wrong version, a missing digit, or extra characters stuck on.
+  for (const text of ["65c8f437-4b7f-12fe-9111-811897664352", "65c8f437-4b7f-42fe-9111-8118976643527x4111111111111111", "id 1797220418302 4111111111111111"]) {
+    assert.equal(isProhibitedDataValue(text, "id"), true, text);
+  }
+});
+
+await check("a record ID does not hide passwords, tokens or signed links beside it", () => {
+  for (const text of [`${cardLikeItemId} password=synthetic-secret`, `https://storage.invalid/${cardLikeItemId}?token=synthetic-signature`, `Bearer ${cardLikeItemId}`]) {
+    assert.equal(isProhibitedDataValue(text, "id"), true, text);
+  }
+  assert.equal(sanitizeBackupData({ password: cardLikeItemId }).excludedPaths.length, 1);
 });
 
 console.log(`Backup digest security: ${checks} checks passed; synthetic in-memory only.`);

@@ -181,6 +181,13 @@ const JWT_TEXT_PATTERN = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_
 const PRIVATE_KEY_PATTERN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/;
 const HIGH_CONFIDENCE_TOKEN_PATTERN = /\b(?:(?:AKIA|ASIA)[A-Z0-9]{16}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|npm_[A-Za-z0-9]{20,}|sb_secret_[A-Za-z0-9_-]{16,}|(?:sk|rk)_live_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|SG\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b/;
 const CARD_CANDIDATE_PATTERN = /(?:^|\D)(\d(?:[ -]?\d){12,18})(?=\D|$)/g;
+// The app's own record IDs are a random UUID or "name-<13-digit time>-<random>". Their digits
+// passed the payment-card check by chance (1 in 464 UUIDs, 1 in 10 times), which hid the record
+// from Record search, dropped its whole section from backups and stopped cloud saving. Only
+// these exact shapes are set aside, and only for the card check. No card network issues a
+// 13-digit number that starts with 1. (No lookbehind: older iPhones cannot load it.)
+const GENERATED_UUID_PATTERN = /(^|[^0-9a-z])[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?![0-9a-z])/gi;
+const GENERATED_TIME_ID_PATTERN = /([a-z][-_:])1\d{12}(?=-[0-9a-z]|$)/gi;
 const PRODUCT_CHECKSUM_IDENTIFIER_KEYS = new Set(["gtin", "productid", "retaileritemid", "sku", "tcin", "upc"]);
 
 function normalizeKey(key) {
@@ -200,6 +207,11 @@ export function isProhibitedDataKey(key) {
 
 export function isProhibitedStorageKey(key) {
   return PROHIBITED_STORAGE_KEY_PATTERNS.some((pattern) => pattern.test(String(key || "")));
+}
+
+// Each ID becomes a letter, so the digits on either side of it never join up.
+function withoutGeneratedIds(text) {
+  return text.replace(GENERATED_UUID_PATTERN, "$1x").replace(GENERATED_TIME_ID_PATTERN, "$1x");
 }
 
 function luhnValid(value) {
@@ -255,7 +267,7 @@ export function isProhibitedDataValue(value, key = "", { projectUrl } = {}) {
     || PRIVATE_KEY_PATTERN.test(candidate)
     || HIGH_CONFIDENCE_TOKEN_PATTERN.test(candidate)
     || (!allowProductChecksum && !allowPrivateObjectIdentifier
-      && [...candidate.matchAll(CARD_CANDIDATE_PATTERN)].some((match) => luhnValid(match[1]))));
+      && [...withoutGeneratedIds(candidate).matchAll(CARD_CANDIDATE_PATTERN)].some((match) => luhnValid(match[1]))));
 }
 
 function verifiedBackupDigestFields(value, verifiedManifestHash) {
