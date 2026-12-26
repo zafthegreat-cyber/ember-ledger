@@ -52,7 +52,8 @@
   "2026-12-21",
   "2026-12-22",
   "2026-12-23",
-  "2026-12-24"
+  "2026-12-24",
+  "2026-12-25"
  ],
  "groups": [
   {
@@ -65,11 +66,11 @@
   },
   {
    "groupId": 630,
-   "products": 17
+   "products": 18
   },
   {
    "groupId": 635,
-   "products": 20
+   "products": 22
   },
   {
    "groupId": 648,
@@ -93,11 +94,11 @@
   },
   {
    "groupId": 1372,
-   "products": 103
+   "products": 104
   },
   {
    "groupId": 1373,
-   "products": 23
+   "products": 24
   },
   {
    "groupId": 1374,
@@ -105,7 +106,7 @@
   },
   {
    "groupId": 1375,
-   "products": 84
+   "products": 85
   },
   {
    "groupId": 1376,
@@ -125,11 +126,11 @@
   },
   {
    "groupId": 1380,
-   "products": 46
+   "products": 50
   },
   {
    "groupId": 1381,
-   "products": 27
+   "products": 28
   },
   {
    "groupId": 1382,
@@ -137,7 +138,7 @@
   },
   {
    "groupId": 1383,
-   "products": 30
+   "products": 31
   },
   {
    "groupId": 1384,
@@ -157,19 +158,19 @@
   },
   {
    "groupId": 1389,
-   "products": 16
+   "products": 17
   },
   {
    "groupId": 1390,
-   "products": 38
+   "products": 39
   },
   {
    "groupId": 1391,
-   "products": 34
+   "products": 35
   },
   {
    "groupId": 1392,
-   "products": 42
+   "products": 43
   },
   {
    "groupId": 1393,
@@ -189,11 +190,11 @@
   },
   {
    "groupId": 1397,
-   "products": 81
+   "products": 82
   },
   {
    "groupId": 1398,
-   "products": 37
+   "products": 40
   },
   {
    "groupId": 1399,
@@ -201,7 +202,7 @@
   },
   {
    "groupId": 1400,
-   "products": 13
+   "products": 14
   },
   {
    "groupId": 1401,
@@ -209,31 +210,31 @@
   },
   {
    "groupId": 1402,
-   "products": 43
+   "products": 44
   },
   {
    "groupId": 1403,
-   "products": 34
-  },
-  {
-   "groupId": 1404,
-   "products": 62
-  },
-  {
-   "groupId": 1405,
-   "products": 36
-  },
-  {
-   "groupId": 1406,
-   "products": 32
-  },
-  {
-   "groupId": 1407,
    "products": 35
   },
   {
+   "groupId": 1404,
+   "products": 63
+  },
+  {
+   "groupId": 1405,
+   "products": 38
+  },
+  {
+   "groupId": 1406,
+   "products": 34
+  },
+  {
+   "groupId": 1407,
+   "products": 37
+  },
+  {
    "groupId": 1408,
-   "products": 23
+   "products": 24
   },
   {
    "groupId": 1409,
@@ -265,7 +266,7 @@
   },
   {
    "groupId": 1416,
-   "products": 28
+   "products": 29
   },
   {
    "groupId": 1417,
@@ -289,7 +290,7 @@
   },
   {
    "groupId": 1423,
-   "products": 36
+   "products": 37
   },
   {
    "groupId": 1424,
@@ -301,15 +302,15 @@
   },
   {
    "groupId": 1428,
-   "products": 58
+   "products": 59
   },
   {
    "groupId": 1429,
-   "products": 49
+   "products": 50
   },
   {
    "groupId": 1430,
-   "products": 40
+   "products": 41
   },
   {
    "groupId": 1432,
@@ -321,7 +322,7 @@
   },
   {
    "groupId": 1434,
-   "products": 19
+   "products": 20
   },
   {
    "groupId": 1439,
@@ -333,7 +334,7 @@
   },
   {
    "groupId": 1441,
-   "products": 15
+   "products": 17
   },
   {
    "groupId": 1442,
@@ -341,7 +342,7 @@
   },
   {
    "groupId": 1444,
-   "products": 42
+   "products": 43
   },
   {
    "groupId": 1446,
@@ -353,7 +354,7 @@
   },
   {
    "groupId": 1451,
-   "products": 44
+   "products": 46
   },
   {
    "groupId": 1452,
@@ -397,7 +398,7 @@
   },
   {
    "groupId": 1528,
-   "products": 31
+   "products": 33
   },
   {
    "groupId": 1532,
@@ -413,7 +414,7 @@
   },
   {
    "groupId": 1539,
-   "products": 95
+   "products": 101
   },
   {
    "groupId": 1540,
@@ -433,7 +434,7 @@
   },
   {
    "groupId": 1663,
-   "products": 40
+   "products": 42
   },
   {
    "groupId": 1692,
@@ -445,7 +446,7 @@
   },
   {
    "groupId": 1701,
-   "products": 10
+   "products": 11
   },
   {
    "groupId": 1728,
@@ -453,7 +454,7 @@
   },
   {
    "groupId": 1780,
-   "products": 14
+   "products": 16
   },
   {
    "groupId": 1796,
@@ -465,7 +466,7 @@
   },
   {
    "groupId": 1840,
-   "products": 40
+   "products": 44
   },
   {
    "groupId": 1842,
@@ -477,7 +478,7 @@
   },
   {
    "groupId": 1861,
-   "products": 43
+   "products": 44
   },
   {
    "groupId": 1863,
@@ -485,7 +486,7 @@
   },
   {
    "groupId": 1919,
-   "products": 25
+   "products": 26
   },
   {
    "groupId": 1938,
@@ -509,7 +510,7 @@
   },
   {
    "groupId": 2148,
-   "products": 1
+   "products": 2
   },
   {
    "groupId": 2155,
@@ -529,7 +530,7 @@
   },
   {
    "groupId": 2209,
-   "products": 10
+   "products": 12
   },
   {
    "groupId": 2278,
@@ -537,7 +538,7 @@
   },
   {
    "groupId": 2282,
-   "products": 82
+   "products": 84
   },
   {
    "groupId": 2289,
@@ -561,7 +562,7 @@
   },
   {
    "groupId": 2374,
-   "products": 230
+   "products": 233
   },
   {
    "groupId": 2377,
@@ -573,11 +574,11 @@
   },
   {
    "groupId": 2420,
-   "products": 20
+   "products": 21
   },
   {
    "groupId": 2464,
-   "products": 25
+   "products": 26
   },
   {
    "groupId": 2480,
@@ -589,7 +590,7 @@
   },
   {
    "groupId": 2545,
-   "products": 21
+   "products": 22
   },
   {
    "groupId": 2585,
@@ -601,7 +602,7 @@
   },
   {
    "groupId": 2626,
-   "products": 12
+   "products": 13
   },
   {
    "groupId": 2675,
@@ -621,7 +622,7 @@
   },
   {
    "groupId": 2765,
-   "products": 7
+   "products": 8
   },
   {
    "groupId": 2776,
@@ -649,7 +650,7 @@
   },
   {
    "groupId": 2931,
-   "products": 3
+   "products": 4
   },
   {
    "groupId": 2948,
@@ -713,7 +714,7 @@
   },
   {
    "groupId": 22880,
-   "products": 60
+   "products": 61
   },
   {
    "groupId": 23120,
@@ -725,11 +726,11 @@
   },
   {
    "groupId": 23237,
-   "products": 33
+   "products": 34
   },
   {
    "groupId": 23286,
-   "products": 13
+   "products": 14
   },
   {
    "groupId": 23323,
@@ -769,11 +770,11 @@
   },
   {
    "groupId": 23821,
-   "products": 28
+   "products": 29
   },
   {
    "groupId": 24073,
-   "products": 13
+   "products": 15
   },
   {
    "groupId": 24269,
@@ -844,6 +845,6 @@
    "products": 17
   }
  ],
- "builtAt": "2026-12-25T01:33:48.254Z",
+ "builtAt": "2026-12-26T01:29:18.569Z",
  "source": "TCGCSV daily TCGplayer price archives"
 }
