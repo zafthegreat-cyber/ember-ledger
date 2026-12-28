@@ -39,13 +39,21 @@ async function records(page) {
         localStorage.setItem("et-tcg-beta-data", JSON.stringify({ items: [{ id: "preserve-card", name: "Saved card", quantity: 3 }], sales: [{ id: "preserve-sale", salePrice: 12.25 }], expenses: [{ id: "preserve-expense", amount: 3.5 }], catalogProducts: [{ id: "preserve-price", name: "Saved price", marketValue: 37.25 }] }));
       }, { theme, storeId });
       const page = await context.newPage();
-      page.setDefaultTimeout(10000); page.on("pageerror", error => errors.push(error.message));
+      page.setDefaultTimeout(10000); page.setDefaultNavigationTimeout(30000); page.on("pageerror", error => errors.push(error.message));
       const result = { ...testCase, requests, errors, states: [] };
       try {
         await page.goto(new URL(`/scout/stores/${storeId}?betaLocalMode=true&themeInspect=${theme}`, base).href);
         const summary = page.locator(".scout-store-observation");
         await expect(summary).toBeVisible({ timeout: 30000 });
         await expect(page.locator(".app[data-theme]")).toHaveAttribute("data-theme", theme);
+        // The app tidies a new fixture over its first two loads: the first files the records under a
+        // workspace, the second fills in that workspace's details. Each save lands 400 ms after loading
+        // settles, so a copy taken before it would look like opening the summary changed the records
+        // (the menu-drawer test failed that way). Let both saves land first; later loads change nothing.
+        const firstSaves = () => page.evaluate(() => { const data = JSON.parse(localStorage.getItem("et-tcg-beta-data")); return { filed: Boolean(data.items?.[0]?.workspaceId), workspace: data.workspaces?.[0]?.status || "" }; });
+        await expect.poll(firstSaves, { message: "The app's first save files the records under a workspace", timeout: 15000 }).toMatchObject({ filed: true });
+        await page.reload();
+        await expect.poll(firstSaves, { message: "The second load's save fills in the workspace", timeout: 15000 }).toEqual({ filed: true, workspace: "active" });
         const now = Date.now(), date = hours => new Date(now + hours * 3600000).toISOString();
         const report = (id, overrides = {}) => ({ id, storeId, storeName: "Observation Test Store", visibility: "public", stockStatus: "in_stock", productName: id, reportedBy: "Fixture collector", ...overrides });
         const wrongStore = report("Other store must stay separate", { storeId: "qa-observation-other-store", observedAt: date(-0.5), submittedAt: date(-0.1), verified: true });
