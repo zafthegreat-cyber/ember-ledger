@@ -153,7 +153,8 @@
   "2026-12-03",
   "2026-12-10",
   "2026-12-17",
-  "2026-12-24"
+  "2026-12-24",
+  "2026-12-31"
  ],
  "groups": [
   {
@@ -818,7 +819,7 @@
   },
   {
    "groupId": 3064,
-   "products": 202
+   "products": 203
   },
   {
    "groupId": 3068,
@@ -946,7 +947,7 @@
   },
   {
    "groupId": 24073,
-   "products": 373
+   "products": 374
   },
   {
    "groupId": 24163,
@@ -1022,7 +1023,7 @@
   },
   {
    "groupId": 24864,
-   "products": 29
+   "products": 32
   },
   {
    "groupId": 24938,
@@ -1033,6 +1034,6 @@
    "products": 17
   }
  ],
- "builtAt": "2026-12-31T01:50:44.705Z",
+ "builtAt": "2027-01-01T01:59:48.538Z",
  "source": "TCGCSV daily TCGplayer price archives"
 }
